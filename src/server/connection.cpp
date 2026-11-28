@@ -71,7 +71,13 @@ void Connection::handle_read()
                       [self](boost::beast::error_code ec, std::size_t)
                       {
                           self->reading_ = false;
-                          if (!ec)
+                          if (!ec && self->shutting_down_)
+                          {
+                              // The read completed after Stop() but before Stop() could cancel
+                              // it. Close the connection without starting the request.
+                              self->handle_close();
+                          }
+                          else if (!ec)
                           {
                               self->request_ = self->parser_->release();
                               self->parser_.reset();

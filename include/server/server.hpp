@@ -59,7 +59,8 @@ class Server : public std::enable_shared_from_this<Server>
                     const std::uint64_t max_body_size)
         : thread_pool_size(thread_pool_size), keepalive_timeout(keepalive_timeout),
           max_header_size(max_header_size), max_body_size(max_body_size),
-          io_context(thread_pool_size), acceptor(boost::asio::make_strand(io_context))
+          io_context(thread_pool_size), work_guard(boost::asio::make_work_guard(io_context)),
+          accept_context(1), acceptor(accept_context)
     {
         boost::beast::error_code ec;
 
@@ -120,9 +121,11 @@ class Server : public std::enable_shared_from_this<Server>
         // Start accepting connections
         DoAccept();
 
-        // Create and run threads for the io_context
+        // Create and run threads for the io_context. The acceptor has a thread of its own, so
+        // that Stop() closes it even while every worker is busy with a request.
         std::vector<std::thread> threads;
-        threads.reserve(thread_pool_size);
+        threads.reserve(thread_pool_size + 1);
+        threads.emplace_back([this]() { accept_context.run(); });
         for (unsigned i = 0; i < thread_pool_size; ++i)
         {
             threads.emplace_back([this]() { io_context.run(); });
@@ -140,15 +143,22 @@ class Server : public std::enable_shared_from_this<Server>
 
     // Stops accepting connections and closes the idle ones. Requests that are already being
     // processed are answered with "Connection: close". Run() returns once all of them are done.
+    // Safe to call more than once and from any thread.
     void Stop()
     {
-        // Posting to the acceptor's strand avoids a race with async_accept and with the
-        // registration of new connections in OnAccept.
-        boost::asio::post(acceptor.get_executor(),
+        // Set right away, so that requests that are being processed are answered with
+        // "Connection: close" and requests that have been read but not started are dropped,
+        // even when every worker is busy.
+        if (shutting_down.exchange(true))
+        {
+            return;
+        }
+
+        // The acceptor runs on its own thread. Posting to it avoids a race with async_accept
+        // and with the registration of new connections in OnAccept.
+        boost::asio::post(accept_context,
                           [self = shared_from_this()]()
                           {
-                              self->shutting_down = true;
-
                               boost::beast::error_code ec;
                               (void)self->acceptor.close(ec);
                               if (ec)
@@ -164,6 +174,10 @@ class Server : public std::enable_shared_from_this<Server>
                                   }
                               }
                               self->connections.clear();
+
+                              // Lets the workers return from Run() once the open connections
+                              // are done.
+                              self->work_guard.reset();
                           });
     }
 
@@ -233,6 +247,10 @@ class Server : public std::enable_shared_from_this<Server>
     unsigned max_header_size;
     std::uint64_t max_body_size;
     boost::asio::io_context io_context;
+    // Keeps the workers running while the acceptor, which uses accept_context, waits for
+    // connections.
+    boost::asio::executor_work_guard<boost::asio::io_context::executor_type> work_guard;
+    boost::asio::io_context accept_context;
     boost::asio::ip::tcp::acceptor acceptor;
     std::atomic<bool> shutting_down = false;
     std::vector<std::weak_ptr<Connection>> connections;

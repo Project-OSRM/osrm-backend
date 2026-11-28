@@ -39,6 +39,7 @@ struct BlockingServiceHandler final : ServiceHandlerInterface
 
     engine::Status RunQuery(api::ParsedURL, engine::api::ResultT &result) override
     {
+        ++calls;
         if (!entered_once.exchange(true))
         {
             entered.set_value();
@@ -55,6 +56,7 @@ struct BlockingServiceHandler final : ServiceHandlerInterface
     { return RunQuery(std::move(parsed_url), result); }
 
     std::shared_future<void> release;
+    std::atomic<int> calls = 0;
     std::atomic<bool> entered_once = false;
     std::promise<void> entered;
 };
@@ -69,12 +71,15 @@ unsigned short freePort()
 
 struct RunningServer
 {
-    RunningServer(std::shared_future<void> release, short keepalive_timeout = 30) : port(freePort())
+    // Two workers, unless a test needs the only worker to be busy.
+    RunningServer(std::shared_future<void> release,
+                  short keepalive_timeout = 30,
+                  unsigned threads = 2)
+        : port(freePort())
     {
         std::string address = "127.0.0.1";
-        // Two threads, so that one is free to run Stop() while the other processes a request.
-        server =
-            std::make_shared<Server>(address, port, 2, keepalive_timeout, 8 * 1024, 1024 * 1024);
+        server = std::make_shared<Server>(
+            address, port, threads, keepalive_timeout, 8 * 1024, 1024 * 1024);
         auto service_handler = std::make_unique<BlockingServiceHandler>(release);
         handler = service_handler.get();
         server->RegisterServiceHandler(std::move(service_handler));
@@ -219,6 +224,75 @@ BOOST_AUTO_TEST_CASE(stop_without_connections_ends_run)
 
     BOOST_CHECK(running.run.wait_for(WAIT_TIMEOUT) == std::future_status::ready);
     BOOST_CHECK(refusesConnections(running));
+}
+
+BOOST_AUTO_TEST_CASE(stop_while_every_worker_is_busy)
+{
+    std::promise<void> release;
+    RunningServer running(release.get_future().share(), 30, 1);
+
+    auto stream = running.connect();
+    boost::beast::flat_buffer buffer;
+    sendRequest(stream);
+    BOOST_REQUIRE(running.handler->entered.get_future().wait_for(WAIT_TIMEOUT) ==
+                  std::future_status::ready);
+
+    // The only worker is busy, so nothing that Stop() does may depend on it.
+    running.server->Stop();
+    BOOST_CHECK(refusesConnections(running));
+
+    release.set_value();
+
+    bhttp::response<bhttp::string_body> response;
+    BOOST_REQUIRE(!readResponse(stream, buffer, response));
+    BOOST_CHECK(response.result() == bhttp::status::ok);
+    BOOST_CHECK_EQUAL(response[bhttp::field::connection], "close");
+    BOOST_CHECK(isClosedByServer(stream, buffer));
+
+    BOOST_CHECK(running.run.wait_for(WAIT_TIMEOUT) == std::future_status::ready);
+}
+
+BOOST_AUTO_TEST_CASE(request_waiting_for_a_busy_worker_is_not_started)
+{
+    std::promise<void> release;
+    RunningServer running(release.get_future().share(), 30, 1);
+
+    // Accepted first, so the worker starts reading on it before it takes the request below.
+    auto waiting_stream = running.connect();
+    boost::beast::flat_buffer waiting_buffer;
+
+    auto busy_stream = running.connect();
+    boost::beast::flat_buffer busy_buffer;
+    sendRequest(busy_stream);
+    BOOST_REQUIRE(running.handler->entered.get_future().wait_for(WAIT_TIMEOUT) ==
+                  std::future_status::ready);
+
+    // The request arrives while the only worker is busy, so the server can only see it after
+    // Stop().
+    sendRequest(waiting_stream);
+
+    running.server->Stop();
+    release.set_value();
+
+    bhttp::response<bhttp::string_body> response;
+    BOOST_REQUIRE(!readResponse(busy_stream, busy_buffer, response));
+    BOOST_CHECK_EQUAL(response[bhttp::field::connection], "close");
+
+    BOOST_CHECK(isClosedByServer(waiting_stream, waiting_buffer));
+    BOOST_CHECK(running.run.wait_for(WAIT_TIMEOUT) == std::future_status::ready);
+    BOOST_CHECK_EQUAL(running.handler->calls.load(), 1);
+}
+
+BOOST_AUTO_TEST_CASE(stop_twice)
+{
+    std::promise<void> release;
+    release.set_value();
+    RunningServer running(release.get_future().share());
+
+    running.server->Stop();
+    running.server->Stop();
+
+    BOOST_CHECK(running.run.wait_for(WAIT_TIMEOUT) == std::future_status::ready);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

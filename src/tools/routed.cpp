@@ -26,12 +26,20 @@
 #include <functional>
 #include <future>
 #include <iostream>
+#include <mutex>
 #include <new>
 #include <string>
 #include <thread>
 
 #ifdef _WIN32
-std::function<void()> console_ctrl_function;
+// The console control handler runs on a thread of its own. It asks the main thread to shut down
+// the server, like a signal does on other platforms.
+std::promise<void> stop_requested;
+std::once_flag stop_requested_once;
+// Set by the main thread once the open requests are done or the shutdown timeout has passed.
+std::promise<void> shutdown_done;
+std::shared_future<void> shutdown_done_future = shutdown_done.get_future().share();
+std::chrono::seconds console_shutdown_timeout{2};
 
 BOOL WINAPI console_ctrl_handler(DWORD ctrl_type)
 {
@@ -39,9 +47,15 @@ BOOL WINAPI console_ctrl_handler(DWORD ctrl_type)
     {
     case CTRL_C_EVENT:
     case CTRL_BREAK_EVENT:
+        std::call_once(stop_requested_once, [] { stop_requested.set_value(); });
+        return TRUE;
     case CTRL_CLOSE_EVENT:
     case CTRL_SHUTDOWN_EVENT:
-        console_ctrl_function();
+        // Windows terminates the process as soon as the handler returns for these events, so
+        // wait for the open requests here. Windows still ends the process if the wait exceeds
+        // its own timeout for the event.
+        std::call_once(stop_requested_once, [] { stop_requested.set_value(); });
+        shutdown_done_future.wait_for(console_shutdown_timeout + std::chrono::seconds(1));
         return TRUE;
     default:
         return FALSE;
@@ -420,16 +434,20 @@ try
         util::Log() << "received signal " << sig;
 #else
         // Set console control handler to allow server to be stopped.
-        console_ctrl_function = std::bind(&server::Server::Stop, routing_server);
+        console_shutdown_timeout = std::chrono::seconds(shutdown_timeout);
         SetConsoleCtrlHandler(console_ctrl_handler, TRUE);
         util::Log() << "running and waiting for requests";
-        routing_server->Run();
+        stop_requested.get_future().wait();
+        util::Log() << "received console control event";
 #endif
         util::Log() << "initiating shutdown";
         routing_server->Stop();
         util::Log() << "waiting up to " << shutdown_timeout << " seconds for open requests";
 
         auto status = future.wait_for(std::chrono::seconds(shutdown_timeout));
+#ifdef _WIN32
+        shutdown_done.set_value();
+#endif
 
         if (status == std::future_status::ready)
         {
