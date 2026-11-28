@@ -36,7 +36,7 @@ class Connection : public std::enable_shared_from_this<Connection>
     Connection(const Connection &) = delete;
     Connection &operator=(const Connection &) = delete;
 
-    /// Start the first asynchronous operation for the connection.
+    /// Start the first asynchronous operation for the connection, on the connection's strand.
     void start();
 
     /// Close the connection if it is waiting for a request. A request that is being processed

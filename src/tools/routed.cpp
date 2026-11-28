@@ -36,9 +36,6 @@
 // the server, like a signal does on other platforms.
 std::promise<void> stop_requested;
 std::once_flag stop_requested_once;
-// Set by the main thread once the open requests are done or the shutdown timeout has passed.
-std::promise<void> shutdown_done;
-std::shared_future<void> shutdown_done_future = shutdown_done.get_future().share();
 std::chrono::seconds console_shutdown_timeout{2};
 
 BOOL WINAPI console_ctrl_handler(DWORD ctrl_type)
@@ -52,10 +49,11 @@ BOOL WINAPI console_ctrl_handler(DWORD ctrl_type)
     case CTRL_CLOSE_EVENT:
     case CTRL_SHUTDOWN_EVENT:
         // Windows terminates the process as soon as the handler returns for these events, so
-        // wait for the open requests here. Windows still ends the process if the wait exceeds
-        // its own timeout for the event.
+        // don't return while the main thread shuts down. Its exit, after the shutdown completed
+        // or with the hard abort, also ends this thread. The bound only matters if the main
+        // thread hangs; Windows also ends the process once its own limit for the event passes.
         std::call_once(stop_requested_once, [] { stop_requested.set_value(); });
-        shutdown_done_future.wait_for(console_shutdown_timeout + std::chrono::seconds(1));
+        std::this_thread::sleep_for(console_shutdown_timeout + std::chrono::seconds(5));
         return TRUE;
     default:
         return FALSE;
@@ -279,6 +277,13 @@ inline unsigned generateServerProgramOptions(const int argc,
 
     boost::program_options::notify(option_variables);
 
+    if (requested_thread_num <= 0)
+    {
+        // Without a worker, accepted connections would never be read or time out.
+        util::Log(logERROR) << "--threads must be at least 1";
+        return INIT_FAILED;
+    }
+
     if (shutdown_timeout <= 0)
     {
         util::Log(logERROR) << "--shutdown-timeout must be a positive number of seconds";
@@ -445,9 +450,6 @@ try
         util::Log() << "waiting up to " << shutdown_timeout << " seconds for open requests";
 
         auto status = future.wait_for(std::chrono::seconds(shutdown_timeout));
-#ifdef _WIN32
-        shutdown_done.set_value();
-#endif
 
         if (status == std::future_status::ready)
         {

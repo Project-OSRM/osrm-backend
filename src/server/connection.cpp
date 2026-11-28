@@ -29,7 +29,13 @@ Connection::Connection(tcp::socket socket,
       shutting_down_(shutting_down)
 { stream_.expires_after(std::chrono::seconds(keepalive_timeout_)); }
 
-void Connection::start() { handle_read(); }
+void Connection::start()
+{
+    // Called on the acceptor's thread. The stream is only used on the connection's strand, so
+    // start reading there.
+    boost::asio::post(stream_.get_executor(),
+                      [self = shared_from_this()]() { self->handle_read(); });
+}
 
 void Connection::shutdown()
 {

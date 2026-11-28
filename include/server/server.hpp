@@ -218,7 +218,7 @@ class Server : public std::enable_shared_from_this<Server>
                                                            keepalive_timeout,
                                                            shutting_down);
 
-            // Only accessed on the acceptor's strand, like in Stop(). Closed connections are
+            // Only accessed on the acceptor's thread, like in Stop(). Closed connections are
             // pruned whenever the list has doubled, so this stays amortized constant time.
             if (connections.size() >= next_prune_size)
             {
