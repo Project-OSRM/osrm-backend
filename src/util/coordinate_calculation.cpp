@@ -110,6 +110,30 @@ double perpendicularDistance(const Coordinate source_coordinate,
         source_coordinate, target_coordinate, query_location, nearest_location, ratio);
 }
 
+double distanceAlongSegment(const Coordinate segment_source,
+                            const Coordinate segment_target,
+                            const double ratio)
+{
+    BOOST_ASSERT(0.0 <= ratio && ratio <= 1.0);
+
+    const auto source = web_mercator::fromWGS84(segment_source);
+    const auto target = web_mercator::fromWGS84(segment_target);
+    const auto point = web_mercator::toWGS84(
+        {FloatLongitude{1.0 - ratio} * source.lon + target.lon * FloatLongitude{ratio},
+         FloatLatitude{1.0 - ratio} * source.lat + target.lat * FloatLatitude{ratio}});
+
+    const auto source_lon = static_cast<double>(util::toFloating(segment_source.lon));
+    const auto source_lat = static_cast<double>(util::toFloating(segment_source.lat));
+    const auto target_lon = static_cast<double>(util::toFloating(segment_target.lon));
+    const auto target_lat = static_cast<double>(util::toFloating(segment_target.lat));
+    const auto &ruler = cheap_ruler_container.getRuler(segment_source.lat, segment_target.lat);
+    const auto length = ruler.distance({source_lon, source_lat}, {target_lon, target_lat});
+    return std::min(
+        length,
+        ruler.distance({source_lon, source_lat},
+                       {static_cast<double>(point.lon), static_cast<double>(point.lat)}));
+}
+
 Coordinate centroid(const Coordinate lhs, const Coordinate rhs)
 {
     Coordinate centroid;

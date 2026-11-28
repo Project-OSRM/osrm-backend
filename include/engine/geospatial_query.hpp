@@ -398,10 +398,6 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
             alias_cast<EdgeWeight>(forward_weights[data.fwd_segment_position]);
         EdgeDuration forward_duration =
             alias_cast<EdgeDuration>(forward_durations[data.fwd_segment_position]);
-        EdgeDistance forward_distance =
-            to_alias<EdgeDistance>(util::coordinate_calculation::greatCircleDistance(
-                datafacade.GetCoordinateOfNode(forward_geometry[data.fwd_segment_position]),
-                point_on_segment));
 
         const auto reverse_weight_offset = alias_cast<EdgeWeight>(
             std::accumulate(reverse_weights.begin(),
@@ -429,15 +425,26 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
             reverse_weights[reverse_weights.size() - data.fwd_segment_position - 1]);
         EdgeDuration reverse_duration = alias_cast<EdgeDuration>(
             reverse_durations[reverse_durations.size() - data.fwd_segment_position - 1]);
-        EdgeDistance reverse_distance =
-            to_alias<EdgeDistance>(util::coordinate_calculation::greatCircleDistance(
-                point_on_segment,
-                datafacade.GetCoordinateOfNode(forward_geometry[data.fwd_segment_position + 1])));
 
         ratio = std::min(1.0, std::max(0.0, ratio));
+        // The distance grows with the ratio, as the weight and the duration do. Thus it keeps
+        // the order of two points on the segment.
+        const auto segment_source =
+            datafacade.GetCoordinateOfNode(forward_geometry[data.fwd_segment_position]);
+        const auto segment_target =
+            datafacade.GetCoordinateOfNode(forward_geometry[data.fwd_segment_position + 1]);
+        const auto segment_length =
+            util::coordinate_calculation::greatCircleDistance(segment_source, segment_target);
+        const auto distance_along_segment = util::coordinate_calculation::distanceAlongSegment(
+            segment_source, segment_target, ratio);
+        EdgeDistance forward_distance = to_alias<EdgeDistance>(distance_along_segment);
+        EdgeDistance reverse_distance =
+            to_alias<EdgeDistance>(segment_length - distance_along_segment);
+
         // Only a segment with length gives ratio 1, and its end is the start of the next
         // segment.
         const bool at_segment_end = ratio == 1.0;
+        BOOST_ASSERT(!at_segment_end || segment_length > 0.0);
         const double order_ratio = at_segment_end ? 0.0 : ratio;
         if (at_segment_end)
         {
