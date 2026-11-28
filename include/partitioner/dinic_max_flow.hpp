@@ -50,8 +50,10 @@ class DinicMaxFlow
         NodeID attachment;
     };
 
-    static std::vector<PendantNode> peelPendantNodes(const BisectionGraphView &view,
-                                                     std::span<const Terminal> terminals);
+    static std::vector<PendantNode> findPendantNodes(const BisectionGraphView &view,
+                                                     std::span<const Terminal> terminals,
+                                                     const std::vector<NodeID> &border_source_nodes,
+                                                     const std::vector<NodeID> &border_sink_nodes);
 
     // The level graph (see [1]) is based on a BFS computation. We assign a level to all nodes
     // (starting with 0 for all source nodes) and assign the hop distance in the residual graph as
