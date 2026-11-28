@@ -345,6 +345,28 @@ Feature: Table searches with equal rounded weights at an intersection
             | 7 | 0.3 |
             | 8 | 0   |
 
+    # The road is 11 km long and goes north at latitude 80. There, the position of a
+    # point in the Web Mercator projection is not in proportion to its distance on the
+    # ground. The table must give the same distance as the route.
+    Scenario: A point on a long road at a high latitude has the same distance in the table and the route
+        Given the node locations
+            | node | lon | lat   |
+            | p    | 0   | 80    |
+            | q    | 0   | 80.1  |
+            | 7    | 0   | 80    |
+            | 8    | 0   | 80.05 |
+        And the ways
+            | nodes | oneway |
+            | pq    | yes    |
+
+        When I route I should get
+            | from | to | route | distance |
+            | 7    | 8  | pq,pq | 5583m    |
+        When I request a travel distance matrix I should get
+            |   | 7 | 8    |
+            | 7 | 0 | 5583 |
+            | 8 |   | 0    |
+
     # b and f have identical coordinates but are distinct road positions. The
     # one-way road goes around the block between them without a junction there.
     Scenario: Returning to the same coordinate does not erase intervening travel
