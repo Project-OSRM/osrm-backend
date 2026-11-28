@@ -69,6 +69,43 @@ class DinicMaxFlow::FlowEdges
     std::unordered_set<std::uint64_t> m_overflow;
 };
 
+std::vector<DinicMaxFlow::PendantNode>
+DinicMaxFlow::peelPendantNodes(const BisectionGraphView &view, std::span<const Terminal> terminals)
+{
+    constexpr auto fixed = std::numeric_limits<std::uint8_t>::max();
+    std::vector<std::uint8_t> degree(terminals.size(), fixed);
+    std::vector<PendantNode> pendants;
+    for (std::size_t index = 0; index < terminals.size(); ++index)
+    {
+        if (terminals[index] != Terminal::None)
+            continue;
+
+        const auto node = static_cast<NodeID>(index);
+        const auto edge_count = std::min<std::size_t>(view.Edges(node).size(), fixed);
+        degree[node] = static_cast<std::uint8_t>(edge_count);
+        if (edge_count == 1)
+            pendants.push_back({node, SPECIAL_NODEID});
+    }
+
+    for (std::size_t index = 0; index < pendants.size(); ++index)
+    {
+        const auto node = pendants[index].node;
+        degree[node] = 0;
+        for (const auto &edge : view.Edges(node))
+        {
+            const auto target = edge.target;
+            if (degree[target] == 0)
+                continue;
+
+            pendants[index].attachment = target;
+            if (degree[target] != fixed && --degree[target] == 1)
+                pendants.push_back({target, SPECIAL_NODEID});
+            break;
+        }
+    }
+    return pendants;
+}
+
 std::optional<DinicMaxFlow::MinCut>
 DinicMaxFlow::operator()(const BisectionGraphView &view,
                          std::span<const Terminal> terminals,
@@ -102,6 +139,16 @@ DinicMaxFlow::operator()(const BisectionGraphView &view,
     // and insert `(t,s)` only if we send flow again.
 
     // allocate storage for the flow
+    const auto pendants = peelPendantNodes(view, terminals);
+    std::vector<Terminal> search_terminals;
+    if (!pendants.empty())
+    {
+        search_terminals.assign(terminals.begin(), terminals.end());
+        for (const auto &pendant : pendants)
+            search_terminals[pendant.node] = Terminal::Pendant;
+        terminals = search_terminals;
+    }
+
     FlowEdges flow(view.NumberOfNodes());
     std::size_t flow_value = 0;
     while (cut_limit == nullptr || flow_value <= cut_limit->load(std::memory_order_relaxed))
@@ -121,6 +168,15 @@ DinicMaxFlow::operator()(const BisectionGraphView &view,
         }
         else
         {
+            // Each peeled branch follows its surviving attachment in the minimum cut.
+            for (auto it = pendants.rbegin(); it != pendants.rend(); ++it)
+            {
+                const auto attachment = it->attachment;
+                const auto reachable =
+                    attachment != SPECIAL_NODEID && (levels[attachment] != INVALID_LEVEL ||
+                                                     terminals[attachment] == Terminal::Source);
+                levels[it->node] = reachable ? 0 : INVALID_LEVEL;
+            }
             return MakeCut(terminals, levels, flow_value);
         }
     }
@@ -180,7 +236,7 @@ DinicMaxFlow::ComputeLevelGraph(const BisectionGraphView &view,
                 continue;
 
             levels[target] = next_level;
-            if (terminals[target] != Terminal::Sink)
+            if (terminals[target] == Terminal::None)
                 level_queue.push(target);
         }
     }

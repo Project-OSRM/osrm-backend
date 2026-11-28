@@ -29,7 +29,8 @@ class DinicMaxFlow
     {
         None,
         Source,
-        Sink
+        Sink,
+        Pendant
     };
 
     // A partial flow above the optional cut limit cannot produce a competitive cut.
@@ -42,6 +43,15 @@ class DinicMaxFlow
     using LevelGraph = std::vector<Level>;
 
     class FlowEdges;
+
+    struct PendantNode
+    {
+        NodeID node;
+        NodeID attachment;
+    };
+
+    static std::vector<PendantNode> peelPendantNodes(const BisectionGraphView &view,
+                                                     std::span<const Terminal> terminals);
 
     // The level graph (see [1]) is based on a BFS computation. We assign a level to all nodes
     // (starting with 0 for all source nodes) and assign the hop distance in the residual graph as
