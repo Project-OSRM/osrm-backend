@@ -319,6 +319,32 @@ Feature: Table searches with equal rounded weights at an intersection
             | 7 | 0 |
             | 8 | 0 |
 
+    # 7 and 8 are 0.3 m apart on a 4 km one-way road. The mean latitude of p and
+    # each point is near 47.40, where the distance calculation changes to a
+    # different scale. The distance from 7 to 8 must not become negative.
+    Scenario: Points on a long road keep a positive distance where the distance scale changes
+        Given the node locations
+            | node | lon      | lat       |
+            | p    | 0        | 47.39     |
+            | q    | 0.03     | 47.42     |
+            | 7    | 0.019999 | 47.409999 |
+            | 8    | 0.020001 | 47.410001 |
+        And the ways
+            | nodes | oneway |
+            | pq    | yes    |
+
+        When I request a travel distance matrix I should get
+            |   | 7 | 8   |
+            | 7 | 0 | 0.3 |
+            | 8 |   | 0   |
+        When I request a travel distance matrix I should get
+            |   | 7 | 8   |
+            | 7 | 0 | 0.3 |
+        When I request a travel distance matrix I should get
+            |   | 8   |
+            | 7 | 0.3 |
+            | 8 | 0   |
+
     # b and f have identical coordinates but are distinct road positions. The
     # one-way road goes around the block between them without a junction there.
     Scenario: Returning to the same coordinate does not erase intervening travel
