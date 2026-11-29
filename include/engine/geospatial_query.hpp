@@ -410,15 +410,16 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
                             SegmentDuration{0}));
 
         EdgeDistance reverse_distance_offset = {0};
-        // Sum up the distance from just after the fwd_segment_position to the end
-        for (auto current = forward_geometry.begin() + data.fwd_segment_position + 1;
-             current != std::prev(forward_geometry.end());
-             ++current)
+        // Add the segments from the end, as the forward offset adds them from the start.
+        // Then float rounding cannot give a point on an earlier segment a smaller distance.
+        for (std::size_t segment = forward_geometry.size() - 1;
+             segment > data.fwd_segment_position + 1;
+             --segment)
         {
             reverse_distance_offset +=
                 to_alias<EdgeDistance>(util::coordinate_calculation::greatCircleDistance(
-                    datafacade.GetCoordinateOfNode(*current),
-                    datafacade.GetCoordinateOfNode(*std::next(current))));
+                    datafacade.GetCoordinateOfNode(forward_geometry[segment - 1]),
+                    datafacade.GetCoordinateOfNode(forward_geometry[segment])));
         }
 
         EdgeWeight reverse_weight = alias_cast<EdgeWeight>(
