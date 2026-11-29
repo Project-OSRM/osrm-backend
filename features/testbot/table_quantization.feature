@@ -367,6 +367,38 @@ Feature: Table searches with equal rounded weights at an intersection
             | 7 | 0 | 5583 |
             | 8 |   | 0    |
 
+    # The way has traffic in both directions. qr is 2,200 km long, and rs, st, tu
+    # and uv are each 0.1 m long. 7 and 8 are 0.2 m apart, on the two sides of q.
+    # From 8 to 7, the travel goes against the drawing direction of the way. The
+    # distance must not be negative in either direction.
+    Scenario: A long segment before short segments keeps a positive reverse distance
+        Given the node locations
+            | node | lon       | lat |
+            | p    | -0.001    | 0   |
+            | q    | 0         | 0   |
+            | r    | 20        | 0   |
+            | s    | 20.000001 | 0   |
+            | t    | 20.000002 | 0   |
+            | u    | 20.000003 | 0   |
+            | v    | 20.000004 | 0   |
+            | 7    | -0.000001 | 0   |
+            | 8    | 0.000001  | 0   |
+        And the ways
+            | nodes   |
+            | pqrstuv |
+
+        When I request a travel distance matrix I should get
+            |   | 7            | 8   |
+            | 7 | 0            | 0.2 |
+            | 8 | 0.25 +- 0.25 | 0   |
+        When I request a travel distance matrix I should get
+            |   | 7            | 8 |
+            | 8 | 0.25 +- 0.25 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 7            |
+            | 7 | 0            |
+            | 8 | 0.25 +- 0.25 |
+
     # b and f have identical coordinates but are distinct road positions. The
     # one-way road goes around the block between them without a junction there.
     Scenario: Returning to the same coordinate does not erase intervening travel
