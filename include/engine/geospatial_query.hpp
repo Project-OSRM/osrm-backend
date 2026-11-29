@@ -374,21 +374,22 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
         // A segment without length, weight and duration does not separate two points.
         std::uint16_t forward_order_segment = 0;
         std::uint16_t reverse_order_segment = 0;
+        auto segment_source = datafacade.GetCoordinateOfNode(forward_geometry.front());
         for (std::size_t segment = 0; segment < data.fwd_segment_position; ++segment)
         {
-            const auto from = datafacade.GetCoordinateOfNode(forward_geometry[segment]);
-            const auto to = datafacade.GetCoordinateOfNode(forward_geometry[segment + 1]);
-            forward_distance_offset +=
-                to_alias<EdgeDistance>(util::coordinate_calculation::greatCircleDistance(from, to));
+            const auto next = datafacade.GetCoordinateOfNode(forward_geometry[segment + 1]);
+            forward_distance_offset += to_alias<EdgeDistance>(
+                util::coordinate_calculation::greatCircleDistance(segment_source, next));
 
-            const bool has_length = !(from == to);
-            const auto reverse_segment = reverse_weights.size() - 1 - segment;
+            const bool has_length = !(segment_source == next);
+            const auto reverse_segment = reverse_weights.size() - segment - 1;
             if (has_length || forward_weights[segment] != SegmentWeight{0} ||
                 forward_durations[segment] != SegmentDuration{0})
                 ++forward_order_segment;
             if (has_length || reverse_weights[reverse_segment] != SegmentWeight{0} ||
                 reverse_durations[reverse_segment] != SegmentDuration{0})
                 ++reverse_order_segment;
+            segment_source = next;
         }
 
         BOOST_ASSERT(data.fwd_segment_position <
@@ -412,14 +413,15 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
         EdgeDistance reverse_distance_offset = {0};
         // Add the segments from the end, as the forward offset adds them from the start.
         // Then float rounding cannot give a point on an earlier segment a smaller distance.
+        auto segment_target = datafacade.GetCoordinateOfNode(forward_geometry.back());
         for (std::size_t segment = forward_geometry.size() - 1;
              segment > data.fwd_segment_position + 1;
              --segment)
         {
-            reverse_distance_offset +=
-                to_alias<EdgeDistance>(util::coordinate_calculation::greatCircleDistance(
-                    datafacade.GetCoordinateOfNode(forward_geometry[segment - 1]),
-                    datafacade.GetCoordinateOfNode(forward_geometry[segment])));
+            const auto previous = datafacade.GetCoordinateOfNode(forward_geometry[segment - 1]);
+            reverse_distance_offset += to_alias<EdgeDistance>(
+                util::coordinate_calculation::greatCircleDistance(previous, segment_target));
+            segment_target = previous;
         }
 
         EdgeWeight reverse_weight = alias_cast<EdgeWeight>(
@@ -430,10 +432,6 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
         ratio = std::min(1.0, std::max(0.0, ratio));
         // The distance grows with the ratio, as the weight and the duration do. Thus it keeps
         // the order of two points on the segment.
-        const auto segment_source =
-            datafacade.GetCoordinateOfNode(forward_geometry[data.fwd_segment_position]);
-        const auto segment_target =
-            datafacade.GetCoordinateOfNode(forward_geometry[data.fwd_segment_position + 1]);
         const auto segment_length =
             util::coordinate_calculation::greatCircleDistance(segment_source, segment_target);
         const auto distance_along_segment = util::coordinate_calculation::distanceAlongSegment(
