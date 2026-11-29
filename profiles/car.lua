@@ -67,6 +67,7 @@ function setup()
     -- Size of the vehicle, to be limited mostly by legal restriction of the way
     vehicle_length = 4.8, -- in meters, 4.8m is the length of large or family car
     vehicle_weight = 2000, -- in kilograms
+    vehicle_axle_load = 1750, -- in kilograms, 3.5 t gross weight spread over two axles
 
     -- Optional: upper limit for all speeds (e.g., 87 for trucks)
     -- When set, no derived speed will exceed this value
@@ -495,6 +496,7 @@ local function process_way_with_tags(profile, way, result, relations, tag_source
     WayHandlers.handle_width,
     WayHandlers.handle_length,
     WayHandlers.handle_weight,
+    WayHandlers.handle_axle_load,
 
     -- determine access status by checking our hierarchy of
     -- access tags, e.g: motorcar, motor_vehicle, vehicle

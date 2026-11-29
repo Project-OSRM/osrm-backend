@@ -164,6 +164,7 @@
         {"key": "access", "value": "military"},
         {"key": "access", "value": "official"},
         {"key": "maxheight", "object_types": ["node", "way"]},
+        {"key": "maxaxleload", "object_types": ["way"]},
         {"key": "maxspeed", "value": "none"},
         {"key": "maxspeed", "value": "urban"},
         {"key": "maxspeed", "value": "rural"},
