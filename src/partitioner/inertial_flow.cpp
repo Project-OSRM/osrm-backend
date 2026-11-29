@@ -1,4 +1,5 @@
 #include "partitioner/inertial_flow.hpp"
+#include "extractor/heap_pages.hpp"
 #include "partitioner/bisection_graph.hpp"
 #include "partitioner/bisection_graph_view.hpp"
 #include "partitioner/reorder_first_last.hpp"
@@ -81,7 +82,8 @@ makeTerminals(const BisectionGraphView &view, const double ratio, const double s
 DinicMaxFlow::MinCut bestMinCut(const BisectionGraphView &view,
                                 const std::size_t n,
                                 const double ratio,
-                                const double balance)
+                                const double balance,
+                                bool compact_workspace)
 {
     DinicMaxFlow::MinCut best;
     best.num_edges = -1;
@@ -125,10 +127,13 @@ DinicMaxFlow::MinCut bestMinCut(const BisectionGraphView &view,
         {
             for (auto round = chunk.begin(), end = chunk.end(); round != end; ++round)
             {
+                if (compact_workspace && view.NumberOfNodes() >= 100'000)
+                    extractor::releaseUnusedHeapPages();
+
                 const auto slope = -1. + round * (2. / n);
 
                 const auto terminals = makeTerminals(view, ratio, slope);
-                auto cut = DinicMaxFlow()(view, terminals, cut_limit);
+                auto cut = DinicMaxFlow(compact_workspace)(view, terminals, cut_limit);
                 if (!cut)
                     continue;
                 auto cut_balance = get_balance(cut->num_nodes_source);
@@ -159,7 +164,8 @@ DinicMaxFlow::MinCut bestMinCut(const BisectionGraphView &view,
 DinicMaxFlow::MinCut computeInertialFlowCut(const BisectionGraphView &view,
                                             const std::size_t num_slopes,
                                             const double balance,
-                                            const double source_sink_rate)
-{ return bestMinCut(view, num_slopes, source_sink_rate, balance); }
+                                            const double source_sink_rate,
+                                            bool compact_workspace)
+{ return bestMinCut(view, num_slopes, source_sink_rate, balance, compact_workspace); }
 
 } // namespace osrm::partitioner

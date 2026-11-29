@@ -4,6 +4,8 @@
 #include "partitioner/bisection_graph_view.hpp"
 #include "partitioner/recursive_bisection_state.hpp"
 
+#include "extractor/heap_pages.hpp"
+
 #include "util/log.hpp"
 #include "util/timing_util.hpp"
 
@@ -24,7 +26,8 @@ RecursiveBisection::RecursiveBisection(BisectionGraph &bisection_graph_,
                                        const double balance,
                                        const double boundary_factor,
                                        const std::size_t num_optimizing_cuts,
-                                       const std::size_t small_component_size)
+                                       const std::size_t small_component_size,
+                                       bool compact_workspace)
     : bisection_graph(bisection_graph_), internal_state(bisection_graph_)
 {
     auto components = internal_state.PrePartitionWithSCC(small_component_size);
@@ -73,8 +76,10 @@ RecursiveBisection::RecursiveBisection(BisectionGraph &bisection_graph_,
         end(forest),
         [&](const TreeNode &node, Feeder &feeder)
         {
-            const auto cut =
-                computeInertialFlowCut(node.graph, num_optimizing_cuts, balance, boundary_factor);
+            const auto cut = computeInertialFlowCut(
+                node.graph, num_optimizing_cuts, balance, boundary_factor, compact_workspace);
+            if (compact_workspace && node.graph.NumberOfNodes() >= 100'000)
+                extractor::releaseUnusedHeapPages();
             const auto center = internal_state.ApplyBisection(
                 node.graph.Begin(), node.graph.End(), node.depth, cut.flags);
 

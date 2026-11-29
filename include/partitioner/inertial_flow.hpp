@@ -10,7 +10,8 @@ namespace osrm::partitioner
 DinicMaxFlow::MinCut computeInertialFlowCut(const BisectionGraphView &view,
                                             const std::size_t num_slopes,
                                             const double balance,
-                                            const double source_sink_rate);
+                                            const double source_sink_rate,
+                                            bool compact_workspace = false);
 
 } // namespace osrm::partitioner
 

@@ -70,6 +70,43 @@ class DinicMaxFlow::FlowEdges
 };
 
 std::vector<DinicMaxFlow::PendantNode>
+DinicMaxFlow::peelPendantNodes(const BisectionGraphView &view, std::span<const Terminal> terminals)
+{
+    constexpr auto fixed = std::numeric_limits<std::uint8_t>::max();
+    std::vector<std::uint8_t> degree(terminals.size(), fixed);
+    std::vector<PendantNode> pendants;
+    for (std::size_t index = 0; index < terminals.size(); ++index)
+    {
+        if (terminals[index] != Terminal::None)
+            continue;
+
+        const auto node = static_cast<NodeID>(index);
+        const auto edge_count = std::min<std::size_t>(view.Edges(node).size(), fixed);
+        degree[node] = static_cast<std::uint8_t>(edge_count);
+        if (edge_count == 1)
+            pendants.push_back({node, SPECIAL_NODEID});
+    }
+
+    for (std::size_t index = 0; index < pendants.size(); ++index)
+    {
+        const auto node = pendants[index].node;
+        degree[node] = 0;
+        for (const auto &edge : view.Edges(node))
+        {
+            const auto target = edge.target;
+            if (degree[target] == 0)
+                continue;
+
+            pendants[index].attachment = target;
+            if (degree[target] != fixed && --degree[target] == 1)
+                pendants.push_back({target, SPECIAL_NODEID});
+            break;
+        }
+    }
+    return pendants;
+}
+
+std::vector<DinicMaxFlow::PendantNode>
 DinicMaxFlow::findPendantNodes(const BisectionGraphView &view,
                                std::span<const Terminal> terminals,
                                const std::vector<NodeID> &border_source_nodes,
@@ -209,7 +246,10 @@ DinicMaxFlow::operator()(const BisectionGraphView &view,
     // and insert `(t,s)` only if we send flow again.
 
     // allocate storage for the flow
-    const auto pendants = findPendantNodes(view, terminals, border_source_nodes, border_sink_nodes);
+    const auto pendants =
+        m_compact_workspace
+            ? peelPendantNodes(view, terminals)
+            : findPendantNodes(view, terminals, border_source_nodes, border_sink_nodes);
     std::vector<Terminal> search_terminals;
     if (!pendants.empty())
     {
