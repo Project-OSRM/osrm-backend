@@ -76,3 +76,17 @@ Feature: Car - Handle physical limitation
             | primary | 8.9t            |           | x     |
             | primary | 0.1 lbs         |           |       |
             | primary | 1               | 2         |       |
+
+    Scenario: Car - Limited by axle load
+        Then routability should be
+            | highway | maxaxleload | maxaxleload:forward | maxaxleload:backward | forw | backw |
+            | primary |             |                     |                      | x    | x     |
+            | primary | 0.8         |                     |                      |      |       |
+            | primary | 1.75        |                     |                      | x    | x     |
+            | primary | 8.9t        |                     |                      | x    | x     |
+            | primary | 1500 kg     |                     |                      |      |       |
+            | primary | 1500 lbs    |                     |                      |      |       |
+            | primary | unsigned    |                     |                      | x    | x     |
+            | primary |             | 0.8                 |                      |      | x     |
+            | primary |             |                     | 0.8                  | x    |       |
+            | primary | 0.8         | 10                  |                      | x    |       |
