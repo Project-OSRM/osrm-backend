@@ -29,6 +29,7 @@
 #include "partitioner/multi_level_partition.hpp"
 
 #include "util/coordinate.hpp"
+#include "util/iterator_adapters.hpp"
 #include "util/packed_vector.hpp"
 #include "util/range_table.hpp"
 #include "util/spatial_delta_view.hpp"
@@ -38,6 +39,10 @@
 #include "util/vector_view.hpp"
 
 #include "util/filtered_graph.hpp"
+
+#include <cstdint>
+#include <string>
+
 namespace osrm::storage
 {
 
@@ -332,6 +337,14 @@ inline auto make_intersection_bearings_view(const SharedDataIndex &index, const 
 inline auto make_entry_classes_view(const SharedDataIndex &index, const std::string &name)
 { return make_vector_view<util::guidance::EntryClass>(index, name); }
 
+inline std::size_t exclude_slot_count(const SharedDataIndex &index, const std::string &name)
+{
+    std::size_t slot_count = 0;
+    index.List(name + "/exclude/",
+               util::make_function_output_iterator([&slot_count](const auto &) { ++slot_count; }));
+    return slot_count;
+}
+
 inline auto make_contracted_metric_view(const SharedDataIndex &index, const std::string &name)
 {
     auto node_list = make_vector_view<contractor::QueryGraphView::NodeArrayEntry>(
@@ -339,11 +352,14 @@ inline auto make_contracted_metric_view(const SharedDataIndex &index, const std:
     auto edge_list = make_vector_view<contractor::QueryGraphView::EdgeArrayEntry>(
         index, name + "/contracted_graph/edge_array");
 
+    const auto slot_count = exclude_slot_count(index, name);
     std::vector<util::vector_view<bool>> edge_filter;
-    index.List(name + "/exclude",
-               osrm::util::make_function_output_iterator(
-                   [&](const auto &filter_name)
-                   { edge_filter.push_back(make_vector_view<bool>(index, filter_name)); }));
+    edge_filter.reserve(slot_count);
+    for (std::size_t slot = 0; slot < slot_count; ++slot)
+    {
+        edge_filter.push_back(make_vector_view<bool>(
+            index, name + "/exclude/" + std::to_string(slot) + "/edge_filter"));
+    }
 
     return contractor::ContractedMetricView{{node_list, edge_list}, std::move(edge_filter)};
 }
