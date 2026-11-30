@@ -545,9 +545,14 @@ end
 
 -- handle maxwidth tags
 function WayHandlers.handle_width(profile,way,result,data)
-  local keys = Sequence { 'maxwidth:physical', 'maxwidth', 'width', 'est_width' }
+  local keys = Sequence { 'maxwidth:physical', 'maxwidth', 'width' }
   local forwards, backwards = Tags.get_forward_backward_list_from_set(way,data,keys)
   local narrow = way:get_value_by_key('narrow')
+
+  local forward_est = way:get_value_by_key('est_width:forward') or way:get_value_by_key('est_width')
+  local backward_est = way:get_value_by_key('est_width:backward') or way:get_value_by_key('est_width')
+  forwards = forwards or (forward_est and { forward_est })
+  backwards = backwards or (backward_est and { backward_est })
 
   if narrow and narrow == 'yes' then
     if not forwards then
