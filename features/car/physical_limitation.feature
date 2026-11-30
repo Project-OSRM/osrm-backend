@@ -58,10 +58,10 @@ Feature: Car - Handle physical limitation
             | primary |                   |          |       | 3         | x     |
             | primary | 3                 | 1        |       |           |       |
             | primary | 3                 |          | 1     |           |       |
-            | primary | 3                 |          |       | 1         |       |
+            | primary | 3                 |          |       | 1         | x     |
             | primary |                   | 3        | 1     |           |       |
-            | primary |                   | 3        |       | 1         |       |
-            | primary |                   |          | 3     | 1         |       |
+            | primary |                   | 3        |       | 1         | x     |
+            | primary |                   |          | 3     | 1         | x     |
             | primary | 1                 | 3        |       |           |       |
             | primary | 3                 | 3        |       |           | x     |
             | primary | 3                 | 1.9      |       |           |       |
