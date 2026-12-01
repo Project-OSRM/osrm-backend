@@ -25,16 +25,15 @@ routing dataset format or add preprocessing. No public service calls it yet.
   and cutoffs use deciseconds; weights use profile units.
 - The materializer takes a segment-visit budget and returns no partial output on error.
   Blocked segments count toward work. This is not a complete request memory or latency limit.
-  The later adapter must reject incomplete searches and avoid eagerly expanding the entire
-  component. If it narrows geometry work to potentially reachable road intervals, it must
-  still retain the alternatives that compete on those intervals.
+  The [MLD search adapter](#mld-search-adapter) rejects incomplete searches and limits
+  expansion to roads that could contribute within the cutoff.
 
 ## Regional benchmark
 
-The benchmark compares the MLD reachability kernel alone with the same kernel followed by
-expansion of **every** returned network label, including over-cutoff competitors. Its input
-conversion is only a benchmark shim: it excludes snapped fragments (covered by unit tests)
-and performs no geometry selection, clipping, rasterization or contour assembly.
+The benchmark compares the MLD reachability kernel alone (`search`), eager expansion of
+**every** returned network label (`geometry`), and the MLD search adapter (`adapter`). The
+`geometry` baseline excludes snapped fragments; the adapter includes them. No mode performs
+weight reconciliation, final clipping, rasterization or contour assembly.
 
 From the repository root, build `isochrone-road-geometry-bench` in Release mode with
 assertions off and `OSRM_BUILD_BENCHMARKS=ON`. Prepare any regional `.osm.pbf` with normal
@@ -49,7 +48,7 @@ cmake --build "$build_dir" --target osrm-extract osrm-partition osrm-customize i
 "$build_dir/osrm-partition" "$base"
 "$build_dir/osrm-customize" "$base"
 for direction in outbound inbound; do
-    for stage in search geometry; do
+    for stage in search geometry adapter; do
         "$build_dir/src/benchmarks/isochrone-road-geometry-bench" \
             "$base" -122.4194 37.7749 "$direction" "$stage" > "$direction-$stage.csv"
     done
@@ -60,18 +59,44 @@ Example: a ~176 MiB buffered San Francisco Bay Area extract (1,491,465 edge-base
 Apple M3 Pro, AppleClang 21, mmap loading, `car.lua`, one query thread, and a 600 s cutoff.
 Each direction and mode ran in a separate process, with one warmup and five measured
 samples. The table reports medians for time and the process high-water mark for memory.
-Dataset loading and snapping are excluded from timing. The combined timing includes input
-conversion, but not output destruction.
+Dataset loading and snapping are excluded from timing. Combined timings include conversion
+of the search result but not output destruction. The eager-stage column times materialization
+only; the adapter-stage column also includes selecting and converting labels.
 
-| Direction | Settled / in cutoff | Segments emitted | Search only | Geometry stage | Search + geometry | Peak RSS, search → combined |
+| Direction | Settled / in cutoff | Road segments, eager → adapter | Search only | Stage, eager → adapter | Combined, eager → adapter | Peak RSS, search / eager / adapter |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Outbound | 1,480,893 / 28,432 | 7,346,987 | 418 ms | 246 ms | 663 ms | 224 → 1,415 MiB |
-| Inbound | 1,481,601 / 26,392 | 7,344,311 | 394 ms | 265 ms | 731 ms | 224 → 1,415 MiB |
+| Outbound | 1,480,893 / 28,432 | 7,346,987 → 154,860 | 413 ms | 239 → 36 ms | 670 → 452 ms | 224 / 1,415 / 263 MiB |
+| Inbound | 1,481,601 / 26,392 | 7,344,311 → 149,846 | 458 ms | 213 → 126 ms | 616 → 513 ms | 224 / 1,415 / 267 MiB |
 
-The search result vectors retained **24.4 MiB** of capacity in either mode. The combined
-mode retained an additional **~79 MiB** of input labels and **576 MiB** in its live output
-vector. These are vector-capacity measurements, not process RSS after releasing the query.
-Peak RSS also includes the mapped dataset, search workspace and transient allocations. There
-is no persistent geometry cache. The benchmark covers a complete search at one settled-node
-count per direction, not a Dijkstra-rank curve or an HTTP/concurrency measurement. It shows
-why the adapter should not expand all labels eagerly; it is not a production capacity estimate.
+The search result vectors retained **24.4 MiB** of capacity in all modes. Eager mode also
+allocated about **79 MiB** of input labels and retained **576 MiB** of output vector capacity.
+The adapter retained **18 MiB** of output vector capacity; its temporary candidate and label
+storage is released on return. These are live vector capacities, not RSS after releasing the
+query. Peak RSS also includes the mapped dataset, search workspace and transient allocations.
+No geometry cache persists across requests. These are complete searches at one settled-node
+count per direction, not a Dijkstra-rank curve or an HTTP/concurrency measurement. Search
+work is unchanged, so this is not an endpoint capacity estimate.
+
+## MLD search adapter
+
+`materializeSearchGeometry` consumes a completed native MLD reachability result together
+with the same facade, phantom candidates and direction used by search. Search exhaustion
+and arithmetic failure are distinguished and rejected before any facade access.
+
+The adapter first identifies candidate packed geometry IDs. An outbound network label can
+qualify at its legal start; an inbound label can qualify at its legal end after subtracting
+road segment durations. A snapped fragment can qualify at the snap once its approach is
+charged. This is a conservative test: an entire physical road can be admitted even if only
+one of its intervals can reach the cutoff. A second pass keeps **all** labels on each
+candidate road, including opposite directions and over-cutoff competitors. The adapter
+does not reorder labels within either search cohort, choose a winner, or clip road intervals.
+
+Valid, nonexcluded snap directions become separate partial labels. They use the exact
+per-segment phantom weight and duration, without charging whole-road prefix offsets again.
+Charged off-road approaches are returned separately in legal travel order. A real network
+label that re-enters the same road is not replaced by the virtual snap.
+
+The caller supplies independent limits on input records (both label cohorts and all
+phantoms), segment duration probes, and materialization visits. All errors return empty
+road and approach output. The adapter does not bound the search that produced its input,
+and these limits are not a process memory or concurrency guarantee.
