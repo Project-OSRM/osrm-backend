@@ -132,8 +132,9 @@ Status TablePlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
                                   candidatesSnappedLocation(source),
                                   candidatesSnappedLocation(destination));
 
+                    // durations are stored in deciseconds
                     result_tables_pair.first[table_index] =
-                        to_alias<EdgeDuration>(distance_estimate / params.fallback_speed);
+                        to_alias<EdgeDuration>(distance_estimate * 10. / params.fallback_speed);
                     if (!result_tables_pair.second.empty())
                     {
                         result_tables_pair.second[table_index] =
