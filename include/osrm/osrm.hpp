@@ -39,6 +39,7 @@ namespace osrm
 {
 namespace json = util::json;
 using engine::EngineConfig;
+using engine::api::IsochroneParameters;
 using engine::api::MatchParameters;
 using engine::api::NearestParameters;
 using engine::api::RouteParameters;
@@ -136,6 +137,9 @@ class OSRM final
      */
     Status Tile(const TileParameters &parameters, std::string &result) const;
     Status Tile(const TileParameters &parameters, engine::api::ResultT &result) const;
+
+    // MLD-only: return a GeoJSON FeatureCollection for one coordinate and multiple durations.
+    Status Isochrone(const IsochroneParameters &parameters, json::Object &result) const;
 
   private:
     std::unique_ptr<engine::EngineInterface> engine_;
