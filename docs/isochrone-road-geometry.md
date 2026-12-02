@@ -100,3 +100,18 @@ The caller supplies independent limits on input records (both label cohorts and 
 phantoms), segment duration probes, and materialization visits. All errors return empty
 road and approach output. The adapter does not bound the search that produced its input,
 and these limits are not a process memory or concurrency guarantee.
+
+## Cell contours
+
+`buildCellContours` traces the exact union of cells at or below an inclusive cutoff. It
+preserves four-connected components and holes, including boundaries that meet at a corner.
+Output uses closed, canonical grid-coordinate rings, counterclockwise for exteriors and
+clockwise for holes. Collinear vertices are omitted; no other simplification is performed.
+The bounded overload rejects invalid grids and returns no partial geometry when the closed
+rings exceed the output coordinate limit. Callers must bound grid cells before building contours.
+
+Run `isochrone-road-geometry-bench contours` to measure this stage in isolation on a
+synthetic 1.2 million-cell regional-sized grid with holes. On the Apple M3 Pro Release build,
+five warm samples had a median of **12.0 ms**; the 6,989 output coordinates retained
+**176 KiB** of ring-vector capacity at **33.4 MiB** process peak RSS. PR 4 has no geographic
+input path; the rasterization step benchmarks real regional geometry through both stages.

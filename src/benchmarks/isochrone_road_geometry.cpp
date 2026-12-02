@@ -2,6 +2,7 @@
 
 #include "engine/api/base_parameters.hpp"
 #include "engine/datafacade_provider.hpp"
+#include "engine/isochrone/cell_contours.hpp"
 #include "engine/isochrone/search_geometry.hpp"
 #include "engine/routing_algorithms/reachability.hpp"
 
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <locale>
 #include <optional>
 #include <sstream>
@@ -43,6 +45,47 @@ std::optional<double> parseCoordinate(const char *text, const double bound)
     if (!(input >> value) || !input.eof() || !std::isfinite(value) || std::abs(value) > bound)
         return std::nullopt;
     return value;
+}
+
+int measureContours()
+{
+    using Clock = std::chrono::steady_clock;
+    using Milliseconds = std::chrono::duration<double, std::milli>;
+    constexpr std::size_t width = 1200;
+    constexpr std::size_t height = 1000;
+    std::vector<double> values(width * height, std::numeric_limits<double>::infinity());
+    for (std::size_t y = 100; y < height - 100; ++y)
+        for (std::size_t x = 100; x < width - 100; ++x)
+            if (x % 24 < 4 || y % 24 < 4)
+                values[y * width + x] = 0.;
+
+    std::cout << "cells,coordinates,contours_ms,output_bytes,peak_rss_bytes\n";
+    for (int sample = 0; sample < 6; ++sample)
+    {
+        const auto start = Clock::now();
+        const auto polygons =
+            osrm::engine::isochrone::buildCellContours(values, width, height, 0., 100'000);
+        const auto elapsed = Milliseconds(Clock::now() - start).count();
+        if (!polygons)
+            return 1;
+        std::size_t coordinates = 0;
+        std::size_t capacity = 0;
+        for (const auto &polygon : *polygons)
+        {
+            coordinates += polygon.outer.size();
+            capacity += polygon.outer.capacity();
+            for (const auto &hole : polygon.holes)
+            {
+                coordinates += hole.size();
+                capacity += hole.capacity();
+            }
+        }
+        if (sample > 0)
+            std::cout << values.size() << ',' << coordinates << ',' << elapsed << ','
+                      << capacity * sizeof(osrm::engine::isochrone::GridPoint) << ','
+                      << osrm::util::PeakRAMUsedInBytes() << '\n';
+    }
+    return 0;
 }
 
 template <bool Outbound>
@@ -132,6 +175,8 @@ int measure(const DataFacade<Algorithm> &facade,
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && std::string_view{argv[1]} == "contours")
+        return measureContours();
     const std::string_view direction = argc == 6 ? argv[4] : "";
     const std::string_view stage = argc == 6 ? argv[5] : "";
     if ((direction != "outbound" && direction != "inbound") ||
