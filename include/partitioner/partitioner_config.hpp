@@ -40,7 +40,6 @@ struct PartitionerConfig final : storage::IOConfig
 
     std::filesystem::path output_path;
     unsigned requested_num_threads;
-    bool low_memory = false;
 
     double balance;
     double boundary_factor;

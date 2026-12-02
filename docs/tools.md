@@ -67,7 +67,9 @@ osrm-extract <input.osm/.osm.bz2/.osm.pbf> [options]
 ## osrm-partition
 
 Partitions the road network graph into a hierarchy of cells used by the
-Multi-Level Dijkstra (MLD) algorithm.
+Multi-Level Dijkstra (MLD) algorithm. It builds turn adjacency in bounded
+batches and uses up to four workers for recursive bisection. Other
+partitioning stages can use the full thread count.
 
 ```
 osrm-partition <input.osrm> [options]
@@ -75,6 +77,8 @@ osrm-partition <input.osrm> [options]
 
 | Flag | Default | Description |
 |------|---------|-------------|
+| `--threads <n>` | Hardware concurrency | Maximum threads available for partitioning. |
+| `--output <path>` | Input base path | Base path for generated partition files. By default, partitioning updates the input dataset in place. |
 | `--max-cell-sizes <list>` | `128,4096,65536,2097152` | Comma-separated maximum cell sizes per level, starting from level 1. The first value is also the bisection termination threshold. |
 | `--balance <factor>` | `1.2` | Maximum allowed size ratio between the two sides of a single bisection. |
 | `--boundary <fraction>` | `0.25` | Fraction of nodes to use as boundary sources/sinks during contraction. |

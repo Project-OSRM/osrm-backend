@@ -4,10 +4,6 @@
 #include "partitioner/edge_based_graph.hpp"
 
 #include "extractor/edge_based_edge.hpp"
-#include "extractor/files.hpp"
-#include "storage/io.hpp"
-#include "util/coordinate.hpp"
-#include "util/dynamic_graph.hpp"
 #include "util/typedefs.hpp"
 
 #include <tbb/blocked_range.h>
@@ -197,19 +193,6 @@ graphToEdges(const DynamicEdgeBasedGraph &edge_based_graph)
                       });
 
     return edges;
-}
-
-inline DynamicEdgeBasedGraph LoadEdgeBasedGraph(const std::filesystem::path &path)
-{
-    EdgeID number_of_edge_based_nodes;
-    std::vector<extractor::EdgeBasedEdge> edges;
-    std::uint32_t checksum;
-    extractor::files::readEdgeBasedGraph(path, number_of_edge_based_nodes, edges, checksum);
-
-    auto directed = splitBidirectionalEdges(edges);
-    auto tidied = prepareEdgesForUsageInGraph<DynamicEdgeBasedGraphEdge>(std::move(directed));
-
-    return DynamicEdgeBasedGraph(number_of_edge_based_nodes, tidied, checksum);
 }
 
 } // namespace osrm::partitioner

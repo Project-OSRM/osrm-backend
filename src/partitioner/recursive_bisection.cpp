@@ -76,6 +76,9 @@ RecursiveBisection::RecursiveBisection(BisectionGraph &bisection_graph_,
         end(forest),
         [&](const TreeNode &node, Feeder &feeder)
         {
+            if (node.graph.NumberOfNodes() <= 1)
+                return;
+
             const auto cut = computeInertialFlowCut(
                 node.graph, num_optimizing_cuts, balance, boundary_factor, compact_workspace);
             if (compact_workspace && node.graph.NumberOfNodes() >= 100'000)

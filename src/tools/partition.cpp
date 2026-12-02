@@ -93,12 +93,9 @@ return_code parseArguments(int argc,
              ->default_value(std::thread::hardware_concurrency()),
          "Number of threads to use")
         //
-        ("low-memory",
-         boost::program_options::bool_switch(&config.low_memory),
-         "Use less memory with exact bisection")(
-            "balance",
-            boost::program_options::value<double>(&config.balance)->default_value(config.balance),
-            "Balance for left and right side in single bisection")
+        ("balance",
+         boost::program_options::value<double>(&config.balance)->default_value(config.balance),
+         "Balance for left and right side in single bisection")
         //
         ("boundary",
          boost::program_options::value<double>(&config.boundary_factor)
@@ -243,12 +240,6 @@ try
             }
         }
         partition_config.output_path = path;
-    }
-
-    if (partition_config.low_memory && partition_config.output_path.empty())
-    {
-        util::Log(logERROR) << "--low-memory requires a separate --output prefix";
-        return EXIT_FAILURE;
     }
 
     if (1 > partition_config.requested_num_threads)
