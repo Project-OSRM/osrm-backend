@@ -80,7 +80,7 @@ BOOST_AUTO_TEST_CASE(keeps_singleton_components_separate_at_zero_threshold)
 {
     const std::vector<osrm::util::Coordinate> coordinates(2);
     auto graph = osrm::partitioner::makeBisectionGraph(coordinates, {});
-    const osrm::partitioner::RecursiveBisection bisection(graph, 128, 1.2, 0.25, 10, 0, true);
+    const osrm::partitioner::RecursiveBisection bisection(graph, 128, 1.2, 0.25, 10, 0);
 
     const auto &ids = bisection.BisectionIDs();
     BOOST_REQUIRE_EQUAL(ids.size(), 2);

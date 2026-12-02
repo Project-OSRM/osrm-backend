@@ -117,8 +117,7 @@ std::vector<BisectionID> getCompactGraphBisection(const PartitionerConfig &confi
                                        config.balance,
                                        config.boundary_factor,
                                        config.num_optimizing_cuts,
-                                       config.small_component_size,
-                                       true);
+                                       config.small_component_size);
     const auto &ids = bisection.BisectionIDs();
     const auto isolated = active_count != count ? ids.back() : BisectionID{0};
     std::vector<BisectionID> result;
@@ -276,7 +275,7 @@ class CompactTurnGraph
                     }));
 
             const auto normalized =
-                prepareEdgesForUsageInGraph<DynamicEdgeBasedGraphEdge>(std::move(directed));
+                prepareEdgesForUsageInGraph<extractor::EdgeBasedEdge>(std::move(directed));
             auto edge = normalized.begin();
             for (auto node = from; node < to; ++node)
             {

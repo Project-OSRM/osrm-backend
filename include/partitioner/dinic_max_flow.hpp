@@ -33,10 +33,6 @@ class DinicMaxFlow
         Pendant
     };
 
-    explicit DinicMaxFlow(bool compact_workspace = false) : m_compact_workspace(compact_workspace)
-    {
-    }
-
     // A partial flow above the optional cut limit cannot produce a competitive cut.
     std::optional<MinCut> operator()(const BisectionGraphView &view,
                                      std::span<const Terminal> terminals,
@@ -45,8 +41,6 @@ class DinicMaxFlow
   private:
     // the level of each node in the graph (==hops in BFS from source)
     using LevelGraph = std::vector<Level>;
-
-    bool m_compact_workspace;
 
     class FlowEdges;
 
@@ -58,11 +52,6 @@ class DinicMaxFlow
 
     static std::vector<PendantNode> peelPendantNodes(const BisectionGraphView &view,
                                                      std::span<const Terminal> terminals);
-
-    static std::vector<PendantNode> findPendantNodes(const BisectionGraphView &view,
-                                                     std::span<const Terminal> terminals,
-                                                     const std::vector<NodeID> &border_source_nodes,
-                                                     const std::vector<NodeID> &border_sink_nodes);
 
     // The level graph (see [1]) is based on a BFS computation. We assign a level to all nodes
     // (starting with 0 for all source nodes) and assign the hop distance in the residual graph as

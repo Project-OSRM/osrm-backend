@@ -9,6 +9,10 @@
 #include "engine/approach.hpp"
 #include "engine/geospatial_query.hpp"
 
+#include "extractor/datasources.hpp"
+#include "extractor/intersection_bearings_container.hpp"
+#include "extractor/profile_properties.hpp"
+
 #include "storage/shared_datatype.hpp"
 #include "storage/shared_memory_ownership.hpp"
 #include "storage/view_factory.hpp"

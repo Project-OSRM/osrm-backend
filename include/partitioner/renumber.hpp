@@ -7,9 +7,10 @@
 #include "extractor/node_data_container.hpp"
 
 #include "partitioner/bisection_to_partition.hpp"
-#include "partitioner/edge_based_graph.hpp"
 
 #include "util/dynamic_graph.hpp"
+#include "util/integer_range.hpp"
+#include "util/permutation.hpp"
 #include "util/static_graph.hpp"
 
 namespace osrm::partitioner

@@ -106,113 +106,6 @@ DinicMaxFlow::peelPendantNodes(const BisectionGraphView &view, std::span<const T
     return pendants;
 }
 
-std::vector<DinicMaxFlow::PendantNode>
-DinicMaxFlow::findPendantNodes(const BisectionGraphView &view,
-                               std::span<const Terminal> terminals,
-                               const std::vector<NodeID> &border_source_nodes,
-                               const std::vector<NodeID> &border_sink_nodes)
-{
-    struct Frame
-    {
-        NodeID node;
-        NodeID low;
-        BisectionGraph::ConstEdgeIterator next;
-        BisectionGraph::ConstEdgeIterator end;
-    };
-    struct Region
-    {
-        std::size_t begin;
-        std::size_t end;
-        NodeID attachment;
-    };
-
-    std::vector<NodeID> discovered(terminals.size(), SPECIAL_NODEID);
-    std::vector<NodeID> order;
-    std::vector<Frame> stack;
-    std::vector<Region> regions;
-    const auto visit = [&](const NodeID node)
-    {
-        order.push_back(node);
-        const auto number = static_cast<NodeID>(order.size());
-        discovered[node] = number;
-        stack.push_back({node, number, view.BeginEdges(node), view.EndEdges(node)});
-    };
-    const auto record = [&](const NodeID node, const NodeID attachment)
-    {
-        const auto begin = static_cast<std::size_t>(discovered[node]) - 1;
-        while (!regions.empty() && regions.back().begin >= begin)
-            regions.pop_back();
-        regions.push_back({begin, order.size(), attachment});
-    };
-
-    // Terminals are roots for this traversal. A neutral component that touches
-    // only the starting terminal can be removed as a whole.
-    const auto visit_border = [&](const std::vector<NodeID> &border)
-    {
-        for (const auto root : border)
-        {
-            for (const auto &edge : view.Edges(root))
-            {
-                const auto first = edge.target;
-                if (terminals[first] != Terminal::None || discovered[first] != SPECIAL_NODEID)
-                    continue;
-
-                bool multiple_terminals = false;
-                visit(first);
-                while (!stack.empty())
-                {
-                    auto &frame = stack.back();
-                    if (frame.next != frame.end)
-                    {
-                        const auto target = (frame.next++)->target;
-                        if (terminals[target] != Terminal::None)
-                        {
-                            frame.low = 0;
-                            multiple_terminals |= target != root;
-                        }
-                        else if (discovered[target] == SPECIAL_NODEID)
-                            visit(target);
-                        else
-                            frame.low = std::min(frame.low, discovered[target]);
-                        continue;
-                    }
-
-                    const auto node = frame.node;
-                    const auto low = frame.low;
-                    stack.pop_back();
-                    if (stack.empty())
-                    {
-                        if (!multiple_terminals)
-                            record(node, root);
-                    }
-                    else
-                    {
-                        auto &parent = stack.back();
-                        // This DFS subtree has no edge past its parent.
-                        if (low >= discovered[parent.node])
-                            record(node, parent.node);
-                        parent.low = std::min(parent.low, low);
-                    }
-                }
-            }
-        }
-    };
-
-    visit_border(border_source_nodes);
-    visit_border(border_sink_nodes);
-
-    std::size_t removed = 0;
-    for (const auto &region : regions)
-        removed += region.end - region.begin;
-
-    std::vector<PendantNode> pendants;
-    pendants.reserve(removed);
-    for (const auto &region : regions)
-        for (auto index = region.begin; index < region.end; ++index)
-            pendants.push_back({order[index], region.attachment});
-    return pendants;
-}
-
 std::optional<DinicMaxFlow::MinCut>
 DinicMaxFlow::operator()(const BisectionGraphView &view,
                          std::span<const Terminal> terminals,
@@ -246,10 +139,7 @@ DinicMaxFlow::operator()(const BisectionGraphView &view,
     // and insert `(t,s)` only if we send flow again.
 
     // allocate storage for the flow
-    const auto pendants =
-        m_compact_workspace
-            ? peelPendantNodes(view, terminals)
-            : findPendantNodes(view, terminals, border_source_nodes, border_sink_nodes);
+    const auto pendants = peelPendantNodes(view, terminals);
     std::vector<Terminal> search_terminals;
     if (!pendants.empty())
     {

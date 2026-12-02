@@ -26,8 +26,7 @@ RecursiveBisection::RecursiveBisection(BisectionGraph &bisection_graph_,
                                        const double balance,
                                        const double boundary_factor,
                                        const std::size_t num_optimizing_cuts,
-                                       const std::size_t small_component_size,
-                                       bool compact_workspace)
+                                       const std::size_t small_component_size)
     : bisection_graph(bisection_graph_), internal_state(bisection_graph_)
 {
     auto components = internal_state.PrePartitionWithSCC(small_component_size);
@@ -79,9 +78,9 @@ RecursiveBisection::RecursiveBisection(BisectionGraph &bisection_graph_,
             if (node.graph.NumberOfNodes() <= 1)
                 return;
 
-            const auto cut = computeInertialFlowCut(
-                node.graph, num_optimizing_cuts, balance, boundary_factor, compact_workspace);
-            if (compact_workspace && node.graph.NumberOfNodes() >= 100'000)
+            const auto cut =
+                computeInertialFlowCut(node.graph, num_optimizing_cuts, balance, boundary_factor);
+            if (node.graph.NumberOfNodes() >= 100'000)
                 extractor::releaseUnusedHeapPages();
             const auto center = internal_state.ApplyBisection(
                 node.graph.Begin(), node.graph.End(), node.depth, cut.flags);

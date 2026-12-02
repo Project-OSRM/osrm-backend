@@ -19,8 +19,7 @@ class RecursiveBisection
                        const double balance,
                        const double boundary_factor,
                        const std::size_t num_optimizing_cuts,
-                       const std::size_t small_component_size,
-                       bool compact_workspace = false);
+                       const std::size_t small_component_size);
 
     const std::vector<BisectionID> &BisectionIDs() const;
 
