@@ -8,7 +8,11 @@
 #include "engine/routing_algorithms/reachability.hpp"
 
 #include "storage/storage_config.hpp"
+#include "osrm/engine_config.hpp"
+#include "osrm/isochrone_parameters.hpp"
+#include "osrm/osrm.hpp"
 
+#include "util/json_renderer.hpp"
 #include "util/meminfo.hpp"
 
 #include <chrono>
@@ -84,6 +88,46 @@ int measureContours()
         if (sample > 0)
             std::cout << values.size() << ',' << coordinates << ',' << elapsed << ','
                       << capacity * sizeof(osrm::engine::isochrone::GridPoint) << ','
+                      << osrm::util::PeakRAMUsedInBytes() << '\n';
+    }
+    return 0;
+}
+
+int measureService(const char *path, const osrm::util::Coordinate coordinate, const bool outbound)
+{
+    using Clock = std::chrono::steady_clock;
+    using Milliseconds = std::chrono::duration<double, std::milli>;
+    osrm::EngineConfig config;
+    config.storage_config = {path};
+    config.algorithm = osrm::EngineConfig::Algorithm::MLD;
+    config.use_shared_memory = false;
+    const osrm::OSRM router(config);
+    osrm::IsochroneParameters params;
+    params.coordinates = {coordinate};
+    params.contours_seconds = {600.};
+    if (!outbound)
+        params.direction = osrm::IsochroneParameters::Direction::Inbound;
+
+    std::cout << "service_ms,serialize_ms,total_ms,geojson_bytes,peak_rss_bytes\n";
+    for (int sample = 0; sample < 6; ++sample)
+    {
+        osrm::json::Object result;
+        const auto start = Clock::now();
+        if (router.Isochrone(params, result) != osrm::Status::Ok)
+        {
+            std::string error;
+            osrm::json::render(error, result);
+            std::cerr << error << '\n';
+            return 1;
+        }
+        const auto service_end = Clock::now();
+        std::string response;
+        osrm::json::render(response, result);
+        const auto end = Clock::now();
+        if (sample > 0)
+            std::cout << Milliseconds(service_end - start).count() << ','
+                      << Milliseconds(end - service_end).count() << ','
+                      << Milliseconds(end - start).count() << ',' << response.size() << ','
                       << osrm::util::PeakRAMUsedInBytes() << '\n';
     }
     return 0;
@@ -225,10 +269,11 @@ int main(int argc, char **argv)
     const std::string_view direction = argc == 6 ? argv[4] : "";
     const std::string_view stage = argc == 6 ? argv[5] : "";
     if ((direction != "outbound" && direction != "inbound") ||
-        (stage != "search" && stage != "geometry" && stage != "adapter" && stage != "raster"))
+        (stage != "search" && stage != "geometry" && stage != "adapter" && stage != "raster" &&
+         stage != "service"))
     {
         std::cerr << "Usage: isochrone-road-geometry-bench DATA.osrm LON LAT "
-                     "{outbound|inbound} {search|geometry|adapter|raster}\n";
+                     "{outbound|inbound} {search|geometry|adapter|raster|service}\n";
         return 1;
     }
     const auto lon = parseCoordinate(argv[2], 180.);
@@ -239,6 +284,8 @@ int main(int argc, char **argv)
         return 1;
     }
     const osrm::util::Coordinate coordinate{osrm::FloatLongitude{*lon}, osrm::FloatLatitude{*lat}};
+    if (stage == "service")
+        return measureService(argv[1], coordinate, direction == "outbound");
     const osrm::engine::detail::ExternalProvider<Algorithm, DataFacade> provider{
         osrm::storage::StorageConfig{argv[1]}};
     const auto facade = provider.Get(osrm::engine::api::BaseParameters{});

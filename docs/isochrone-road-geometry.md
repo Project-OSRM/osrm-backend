@@ -48,7 +48,7 @@ cmake --build "$build_dir" --target osrm-extract osrm-partition osrm-customize i
 "$build_dir/osrm-partition" "$base"
 "$build_dir/osrm-customize" "$base"
 for direction in outbound inbound; do
-    for stage in search geometry adapter raster; do
+    for stage in search geometry adapter raster service; do
         "$build_dir/src/benchmarks/isochrone-road-geometry-bench" \
             "$base" -122.4194 37.7749 "$direction" "$stage" > "$direction-$stage.csv"
     done
@@ -135,3 +135,20 @@ use the stage timings to isolate the added work.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Outbound | 15,540 | 20.2 ms | 0.25 ms | 473 ms | 500 ms | 121 KiB | 262.9 → 263.2 MiB |
 | Inbound | 13,992 | 18.6 ms | 0.23 ms | 600 ms | 573 ms | 109 KiB | 266.8 → 267.1 MiB |
+
+## Service benchmark
+
+The `service` benchmark mode runs the public C++ API, including snapping, all search and
+geometry stages, GeoJSON construction, and serialization. It excludes dataset loading,
+HTTP transport, and output destruction. On the same Bay Area MLD dataset, one 600 s contour
+with the default 100 m cells gave the following medians over five warm samples:
+
+| Direction | C++ service + serialization | Serialization alone | GeoJSON bytes | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Outbound | 482 ms | 0.14 ms | 27,660 | 264 MiB |
+| Inbound | 587 ms | 0.12 ms | 23,486 | 268 MiB |
+
+For the previous pipeline-only run, see [Road rasterization](#road-rasterization).
+These independent runs include variation in search time; the difference in their medians
+is not a measurement of wrapper overhead. Peak RSS includes the process and dataset.
+The JSON byte counts are serialized output sizes, not allocator or per-request RSS figures.
