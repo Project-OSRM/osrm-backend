@@ -115,3 +115,22 @@ synthetic 1.2 million-cell regional-sized grid with holes. On the Apple M3 Pro R
 five warm samples had a median of **12.0 ms**; the 6,989 output coordinates retained
 **176 KiB** of ring-vector capacity at **33.4 MiB** process peak RSS. PR 4 has no geographic
 input path; the rasterization step benchmarks real regional geometry through both stages.
+
+## Road rasterization
+
+Road intervals compete only when they share a physical geometry ID and segment index.
+The lower profile weight wins at each position; ties keep input order, not the shorter
+elapsed duration. Only then are winning intervals clipped at the maximum duration. A
+request-local metre grid stores the minimum selected duration among roads or approaches
+that reach each cell. Grid dimensions are checked before allocation, and a separate
+step limit covers interval comparisons, splits, and cell writes. The grid is a coverage
+approximation, not an exact geofence. Boundary wrapping and polar grids are unsupported.
+
+The `raster` benchmark mode adds rasterization and one contour to the adapter benchmark
+above. With the same 600 s Bay Area query and a 100 m grid, five warm runs on Apple M3 Pro
+measured the following medians. RSS includes search, and the baseline varies across runs.
+
+| Direction | Grid cells | Rasterization | Cell contours | Combined | Grid capacity | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Outbound | 15,540 | 19.7 ms | 0.27 ms | 494 ms | 121 KiB | 263 MiB |
+| Inbound | 13,992 | 19.3 ms | 0.23 ms | 638 ms | 109 KiB | 267 MiB |

@@ -3,6 +3,7 @@
 #include "engine/api/base_parameters.hpp"
 #include "engine/datafacade_provider.hpp"
 #include "engine/isochrone/cell_contours.hpp"
+#include "engine/isochrone/road_grid.hpp"
 #include "engine/isochrone/search_geometry.hpp"
 #include "engine/routing_algorithms/reachability.hpp"
 
@@ -100,7 +101,8 @@ int measure(const DataFacade<Algorithm> &facade,
     constexpr auto direction = Outbound ? Direction::Outbound : Direction::Inbound;
     constexpr SearchGeometryLimits limits{2'000'000, 10'000'000, 10'000'000};
     std::cout << "settled,within_cutoff,segments,search_ms,materialize_ms,total_ms,"
-                 "search_label_bytes,input_bytes,segment_bytes,peak_rss_bytes\n";
+                 "search_label_bytes,input_bytes,segment_bytes,peak_rss_bytes,"
+                 "raster_ms,contours_ms,cells,coordinates,grid_bytes\n";
     for (int sample = 0; sample < 6; ++sample)
     {
         const auto start = Clock::now();
@@ -119,6 +121,11 @@ int measure(const DataFacade<Algorithm> &facade,
         std::size_t segment_bytes = 0;
         std::size_t input_bytes = 0;
         double geometry_ms = 0.;
+        double raster_ms = 0.;
+        double contours_ms = 0.;
+        std::size_t cells = 0;
+        std::size_t coordinates = 0;
+        std::size_t grid_bytes = 0;
         auto end = search_end;
         if (stage == "geometry")
         {
@@ -145,7 +152,7 @@ int measure(const DataFacade<Algorithm> &facade,
             segment_count = geometry.Segments.size();
             segment_bytes = geometry.Segments.capacity() * sizeof(RoadSegment);
         }
-        else if (stage == "adapter")
+        else if (stage == "adapter" || stage == "raster")
         {
             const auto geometry =
                 materializeSearchGeometry(facade, result, phantoms, direction, cutoff, limits);
@@ -160,13 +167,51 @@ int measure(const DataFacade<Algorithm> &facade,
             segment_bytes =
                 geometry.Segments.capacity() * sizeof(RoadSegment) +
                 geometry.Approaches.capacity() * sizeof(osrm::engine::isochrone::ApproachSegment);
+            if (stage == "raster")
+            {
+                const auto raster =
+                    osrm::engine::isochrone::rasterizeRoads(geometry.Segments,
+                                                            geometry.Approaches,
+                                                            phantoms.front().input_location,
+                                                            100.,
+                                                            cutoff,
+                                                            {1'000'000, 10'000'000});
+                const auto raster_end = Clock::now();
+                raster_ms = Milliseconds(raster_end - end).count();
+                if (raster.Error != osrm::engine::isochrone::RasterError::None)
+                {
+                    std::cerr << "Rasterization failed: " << static_cast<int>(raster.Error) << '\n';
+                    return 1;
+                }
+                const auto &grid = raster.Grid;
+                cells = grid.Durations.size();
+                grid_bytes = grid.Durations.capacity() * sizeof(double);
+                const auto polygons =
+                    osrm::engine::isochrone::buildCellContours(grid.Durations,
+                                                               grid.Width,
+                                                               grid.Height,
+                                                               osrm::from_alias<double>(cutoff),
+                                                               100'000);
+                end = Clock::now();
+                contours_ms = Milliseconds(end - raster_end).count();
+                if (!polygons)
+                    return 1;
+                for (const auto &polygon : *polygons)
+                {
+                    coordinates += polygon.outer.size();
+                    for (const auto &hole : polygon.holes)
+                        coordinates += hole.size();
+                }
+            }
         }
         const auto total_ms = Milliseconds(end - start).count();
         if (sample > 0)
             std::cout << settled << ',' << result.nodes.size() << ',' << segment_count << ','
                       << Milliseconds(search_end - start).count() << ',' << geometry_ms << ','
                       << total_ms << ',' << search_bytes << ',' << input_bytes << ','
-                      << segment_bytes << ',' << osrm::util::PeakRAMUsedInBytes() << '\n';
+                      << segment_bytes << ',' << osrm::util::PeakRAMUsedInBytes() << ','
+                      << raster_ms << ',' << contours_ms << ',' << cells << ',' << coordinates
+                      << ',' << grid_bytes << '\n';
     }
     return 0;
 }
@@ -180,10 +225,10 @@ int main(int argc, char **argv)
     const std::string_view direction = argc == 6 ? argv[4] : "";
     const std::string_view stage = argc == 6 ? argv[5] : "";
     if ((direction != "outbound" && direction != "inbound") ||
-        (stage != "search" && stage != "geometry" && stage != "adapter"))
+        (stage != "search" && stage != "geometry" && stage != "adapter" && stage != "raster"))
     {
         std::cerr << "Usage: isochrone-road-geometry-bench DATA.osrm LON LAT "
-                     "{outbound|inbound} {search|geometry|adapter}\n";
+                     "{outbound|inbound} {search|geometry|adapter|raster}\n";
         return 1;
     }
     const auto lon = parseCoordinate(argv[2], 180.);
