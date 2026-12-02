@@ -6,42 +6,10 @@
 
 namespace osrm::partitioner
 {
-namespace
+std::vector<NodeID> makePermutation(const std::vector<LevelID> &border_level,
+                                    const std::vector<Partition> &partitions)
 {
-// Returns a vector that is indexed by node ID marking the level at which it is a border node
-std::vector<LevelID> getHighestBorderLevel(const DynamicEdgeBasedGraph &graph,
-                                           const std::vector<Partition> &partitions)
-{
-    std::vector<LevelID> border_level(graph.GetNumberOfNodes(), 0);
-
-    for (const auto level : util::irange<LevelID>(1, partitions.size() + 1))
-    {
-        const auto &partition = partitions[level - 1];
-        for (auto node : util::irange<NodeID>(0, graph.GetNumberOfNodes()))
-        {
-            for (auto edge : graph.GetAdjacentEdgeRange(node))
-            {
-                auto target = graph.GetTarget(edge);
-                if (partition[node] != partition[target])
-                {
-                    // level is monotone increasing so we wil
-                    // always overwrite here with a value equal
-                    // or greater then the current border_level
-                    border_level[node] = level;
-                    border_level[target] = level;
-                }
-            }
-        }
-    }
-
-    return border_level;
-}
-} // namespace
-
-std::vector<std::uint32_t> makePermutation(const DynamicEdgeBasedGraph &graph,
-                                           const std::vector<Partition> &partitions)
-{
-    std::vector<NodeID> ordering(graph.GetNumberOfNodes());
+    std::vector<NodeID> ordering(border_level.size());
     std::vector<NodeID> scratch(ordering.size());
     std::iota(ordering.begin(), ordering.end(), 0);
 
@@ -54,10 +22,9 @@ std::vector<std::uint32_t> makePermutation(const DynamicEdgeBasedGraph &graph,
     // That means nodes that are border nodes on the highest level will have a very low ID,
     // whereas nodes that are nerver border nodes are sorted to the end of the array.
     // Note: Since we use a stable sort that preserves the cell sorting within each level
-    auto border_level = getHighestBorderLevel(graph, partitions);
     util::stableOrderByKey(ordering, scratch, border_level, true);
 
-    for (const auto rank : util::irange<NodeID>(0, graph.GetNumberOfNodes()))
+    for (const auto rank : util::irange<NodeID>(0, border_level.size()))
         scratch[ordering[rank]] = rank;
     return scratch;
 }

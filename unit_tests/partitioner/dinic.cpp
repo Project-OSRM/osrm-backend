@@ -4,6 +4,7 @@
 #include "partitioner/recursive_bisection_state.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -79,6 +80,36 @@ BOOST_AUTO_TEST_CASE(horizontal_cut_between_two_grids)
     const auto accepted = flow(view, terminals, &equal);
     BOOST_REQUIRE(accepted);
     BOOST_CHECK(accepted->flags == cut->flags);
+}
+
+BOOST_AUTO_TEST_CASE(cut_with_a_single_junction_cycle)
+{
+    const std::vector<std::pair<NodeID, NodeID>> links{{0, 1}, {0, 2}, {2, 3}, {3, 0}};
+    std::vector<BisectionInputEdge> edges;
+    for (const auto &[from, to] : links)
+    {
+        edges.emplace_back(from, to);
+        edges.emplace_back(to, from);
+    }
+    groupEdgesBySource(edges.begin(), edges.end());
+    const auto graph = makeBisectionGraph(std::vector<Coordinate>(4), edges);
+    const BisectionGraphView view(graph);
+
+    using Terminal = DinicMaxFlow::Terminal;
+    std::vector<Terminal> terminals{
+        Terminal::Source, Terminal::Sink, Terminal::None, Terminal::None};
+    const auto cut = DinicMaxFlow{}(view, terminals);
+    BOOST_REQUIRE(cut);
+    const std::vector<bool> attached_to_source{true, false, true, true};
+    BOOST_CHECK_EQUAL(cut->num_edges, 1);
+    BOOST_CHECK(cut->flags == attached_to_source);
+
+    terminals[3] = Terminal::Sink;
+    const auto cut_through_cycle = DinicMaxFlow{}(view, terminals);
+    BOOST_REQUIRE(cut_through_cycle);
+    const std::vector<bool> source_only{true, false, false, false};
+    BOOST_CHECK_EQUAL(cut_through_cycle->num_edges, 3);
+    BOOST_CHECK(cut_through_cycle->flags == source_only);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
