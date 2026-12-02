@@ -169,6 +169,18 @@ inline unsigned generateServerProgramOptions(const int argc,
          value<std::vector<storage::FeatureDataset>>(&config.disable_feature_dataset)->multitoken(),
          "Disables a feature dataset from being loaded into memory if not needed. Options: "
          "ROUTE_STEPS, ROUTE_GEOMETRY") //
+        ("max-isochrone-search-nodes",
+         value<int>(&config.max_isochrone_search_nodes)
+             ->default_value(config.max_isochrone_search_nodes),
+         "Max. discovered network nodes per isochrone search (positive)") //
+        ("max-isochrone-grid-cells",
+         value<int>(&config.max_isochrone_grid_cells)
+             ->default_value(config.max_isochrone_grid_cells),
+         "Max. grid cells per isochrone request (positive)") //
+        ("max-isochrone-output-coordinates",
+         value<int>(&config.max_isochrone_output_coordinates)
+             ->default_value(config.max_isochrone_output_coordinates),
+         "Max. output coordinates across all contours (positive)") //
         ("max-viaroute-size",
          value<int>(&config.max_locations_viaroute)->default_value(500),
          "Max. locations supported in viaroute query") //
