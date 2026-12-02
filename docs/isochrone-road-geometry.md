@@ -48,7 +48,7 @@ cmake --build "$build_dir" --target osrm-extract osrm-partition osrm-customize i
 "$build_dir/osrm-partition" "$base"
 "$build_dir/osrm-customize" "$base"
 for direction in outbound inbound; do
-    for stage in search geometry adapter; do
+    for stage in search geometry adapter raster; do
         "$build_dir/src/benchmarks/isochrone-road-geometry-bench" \
             "$base" -122.4194 37.7749 "$direction" "$stage" > "$direction-$stage.csv"
     done
@@ -128,9 +128,10 @@ approximation, not an exact geofence. Boundary wrapping and polar grids are unsu
 
 The `raster` benchmark mode adds rasterization and one contour to the adapter benchmark
 above. With the same 600 s Bay Area query and a 100 m grid, five warm runs on Apple M3 Pro
-measured the following medians. RSS includes search, and the baseline varies across runs.
+measured the following medians. RSS includes search. Combined timings vary across runs;
+use the stage timings to isolate the added work.
 
-| Direction | Grid cells | Rasterization | Cell contours | Combined | Grid capacity | Peak RSS |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Outbound | 15,540 | 19.7 ms | 0.27 ms | 494 ms | 121 KiB | 263 MiB |
-| Inbound | 13,992 | 19.3 ms | 0.23 ms | 638 ms | 109 KiB | 267 MiB |
+| Direction | Grid cells | Rasterization | Cell contours | Search + adapter | Through contours | Grid capacity | Peak RSS, adapter → raster |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Outbound | 15,540 | 20.2 ms | 0.25 ms | 473 ms | 500 ms | 121 KiB | 262.9 → 263.2 MiB |
+| Inbound | 13,992 | 18.6 ms | 0.23 ms | 600 ms | 573 ms | 109 KiB | 266.8 → 267.1 MiB |

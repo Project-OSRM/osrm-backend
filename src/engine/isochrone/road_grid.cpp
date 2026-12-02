@@ -272,12 +272,19 @@ class Rasterizer
         const auto dy = y1 - y0;
         const auto step_x = dx > 0. ? 1 : dx < 0. ? -1 : 0;
         const auto step_y = dy > 0. ? 1 : dy < 0. ? -1 : 0;
-        const auto cell = [](const double value)
-        { return static_cast<std::int64_t>(std::floor(value)); };
-        auto x = cell(line.IncludeFirst ? x0 : std::nextafter(x0, x1));
-        auto y = cell(line.IncludeFirst ? y0 : std::nextafter(y0, y1));
-        const auto end_x = cell(line.IncludeLast ? x1 : std::nextafter(x1, x0));
-        const auto end_y = cell(line.IncludeLast ? y1 : std::nextafter(y1, y0));
+        // An excluded endpoint belongs to the cell approached by the segment interior.
+        // Change the cell index only at an exact grid boundary: nudging coordinates can
+        // swap the start and end cells of a short open interval.
+        const auto cell = [](const double value, const int inward_direction, const bool included)
+        {
+            const auto lower = std::floor(value);
+            return static_cast<std::int64_t>(lower) -
+                   (!included && inward_direction < 0 && value == lower ? 1 : 0);
+        };
+        auto x = cell(x0, step_x, line.IncludeFirst);
+        auto y = cell(y0, step_y, line.IncludeFirst);
+        const auto end_x = cell(x1, -step_x, line.IncludeLast);
+        const auto end_y = cell(y1, -step_y, line.IncludeLast);
         const auto duration = [&](const double at)
         {
             const auto value = std::lerp(line.First.Duration, line.Last.Duration, at);
