@@ -165,6 +165,14 @@ to be reconsidered in the same change. The polygon and ring models, the traits
 adaptations and the ~56 `boost::geometry::get()` accessor calls every geometry predicate
 is written against are a deeper dependency and are not worth unpicking.
 
+**A route with both ends inside one area has no alternatives.** Such a leg is answered
+with the geodesic across the area, and every alternative the search finds runs between
+the same two coordinates, so each one would be rewritten into the same line. Only the best
+route is returned. An alternative that really differs, such as the other way round an
+obstacle, is therefore not offered either. Offering it would mean keeping the searched
+alternatives, adding the walks to their snapped vertices, and checking that they differ
+enough from the geodesic.
+
 **The area module has its own priority queue.** See IndexPriorityQueue for why, and for
 what would have to change to use `util::QueryHeap` instead.
 

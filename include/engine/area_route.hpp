@@ -33,8 +33,14 @@ namespace osrm::engine::area
  * path between the two coordinates through the area, and a route that left the area to
  * come back could only beat it on ways faster than the area itself, which is not a case
  * that arises for a profile that meshes plazas.
+ *
+ * @return true when at least one leg was replaced by such a geodesic.  Every alternative of
+ * a request runs between the same two coordinates and would be replaced by the same
+ * geodesic, so callers that hold alternatives keep only the best route when this is true.
+ * Legs that merely gain a walk to or from a snapped vertex do not count: that walk differs
+ * per route.
  */
-void useGeodesicWhereShorter(const datafacade::BaseDataFacade &facade,
+bool useGeodesicWhereShorter(const datafacade::BaseDataFacade &facade,
                              InternalRouteResult &route,
                              const std::vector<PhantomNodeCandidates *> &waypoints);
 
