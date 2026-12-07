@@ -59,3 +59,28 @@ Feature: Alternative route
         When I route I should get
             | from | to | route           | alternative     | weight |
             | a    | g  | ghijkla,ghijkla | abcdefg,abcdefg |    6.8 |
+
+    Scenario: No alternative that only turns round at the dead end of a single node
+        Given a grid size of 400 meters
+
+        Given the node map
+            """
+            c
+            a 1       b
+            d
+            """
+
+        And the ways
+            | nodes |
+            | cad   |
+            | ab    |
+
+        And the query options
+            | alternatives | true |
+
+        # 1 may only set off towards b, so the route runs along ab and nothing else.
+        # Turning round at the dead end and arriving at b from the other side is the
+        # same route with a U-turn added, not an alternative.
+        When I route I should get
+            | from | to | bearings | route | distance | alternative |
+            | 1    | b  | 90 *     | ab,ab | 1600m    |             |
