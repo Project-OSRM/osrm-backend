@@ -332,3 +332,31 @@ Feature: Foot - Snapping inside a pedestrian area
         When I route I should get
             | from | to | geometry            | distance |
             | s    | p  | axaEsnbEsD?yAxA{Aj@ | 227m +-6 |
+
+    Scenario: Foot - No alternative that only turns round at the dead end beyond the plaza
+        Given the node map
+            """
+            e-a-------b-f
+              |       |
+              |   x   |
+            h-d-------c-g
+            """
+
+        And the ways
+            | nodes | highway    | area | name  |
+            | abcda | pedestrian | yes  | Plaza |
+            | ea    | pedestrian |      | A     |
+            | bf    | pedestrian |      | B     |
+            | hd    | pedestrian |      | C     |
+            | cg    | pedestrian |      | D     |
+
+        And the query options
+            | alternatives | true |
+
+        # x sets off from b along B, and only in that direction, so the route is the walk
+        # to b and B to its dead end.  Turning round at f and arriving from the other side
+        # is the same route with a U-turn added, not an alternative.
+        When I route I should get
+            | from | to | route | distance | alternative |
+            | x    | f  | B,B   | 191.3m   |             |
+            | x    | g  | D,D   | 161.8m   |             |
