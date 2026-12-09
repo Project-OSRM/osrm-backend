@@ -745,6 +745,18 @@ jobs:
         run: |
           node --version
           npm run nodejs-tests
+
+      - name: Use Node 26
+        if: ${{ matrix.NODE_PACKAGE_TESTS_ONLY == 'ON' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Run Node package tests on Node 26
+        if: ${{ matrix.NODE_PACKAGE_TESTS_ONLY == 'ON' }}
+        run: |
+          node --version
+          npm run nodejs-tests
+
       - name: Use Node latest
         if: ${{ matrix.NODE_PACKAGE_TESTS_ONLY == 'ON' }}
         uses: actions/setup-node@v7
