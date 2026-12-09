@@ -210,8 +210,6 @@ void computeWeightAndSharingOfViaPath(SearchEngineData<Algorithm> &engine_workin
     // retrieve packed paths
     retrievePackedPathFromHeap(
         existing_forward_heap, new_reverse_heap, s_v_middle, packed_s_v_path);
-    retrievePackedPathFromHeap(
-        new_forward_heap, existing_reverse_heap, v_t_middle, packed_v_t_path);
 
     // A shortest path on a single node has no edges, so the comparison below finds no
     // sharing.  A via path that starts on that node passes the target on it before going
@@ -225,6 +223,9 @@ void computeWeightAndSharingOfViaPath(SearchEngineData<Algorithm> &engine_workin
             existing_forward_heap.GetKey(node) + existing_reverse_heap.GetKey(node);
         return;
     }
+
+    retrievePackedPathFromHeap(
+        new_forward_heap, existing_reverse_heap, v_t_middle, packed_v_t_path);
 
     // partial unpacking, compute sharing
     // First partially unpack s-->v until paths deviate, note length of common path.
