@@ -5,7 +5,7 @@
   "type": "module",
   "description": "The Open Source Routing Machine is a high performance routing engine written in C++ designed to run on OpenStreetMap data.",
   "dependencies": {
-    "@mapbox/node-pre-gyp": "^2.0.3",
+    "@mapbox/node-pre-gyp": "file:vendor/mapbox-node-pre-gyp-02818a4.tgz",
     "seedrandom": "^3.0.5"
   },
   "scripts": {
@@ -30,7 +30,7 @@
   },
   "homepage": "https://github.com/Project-OSRM/osrm-backend",
   "engines": {
-    "node": "^20.17.0 || >=22.9.0"
+    "node": ">=22.9.0"
   },
   "devDependencies": {
     "@babel/core": "^8.0.1",
@@ -42,7 +42,7 @@
     "ansi-escape-sequences": "6.2.4",
     "chalk": "^5.6.2",
     "cheap-ruler": "^4.0.0",
-    "cmake-js": "^8.0.0",
+    "cmake-js": "^9.0.0",
     "command-line-args": "^6.0.2",
     "command-line-usage": "^7.0.4",
     "csv-stringify": "^6.6.0",
@@ -95,11 +95,13 @@
     },
     "glob": "^13.0.0",
     "ajv": ">=6.14.0",
-    "minimatch": ">=10.2.1",
-    "tar": ">=7.5.10"
+    "minimatch": ">=10.2.1"
   },
   "allowScripts": {
     "esbuild@0.27.2": true,
     "fsevents@2.3.3": true
-  }
+  },
+  "bundleDependencies": [
+    "@mapbox/node-pre-gyp"
+  ]
 }
