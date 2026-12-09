@@ -1,4 +1,5 @@
 #include "partitioner/inertial_flow.hpp"
+#include "extractor/heap_pages.hpp"
 #include "partitioner/bisection_graph.hpp"
 #include "partitioner/bisection_graph_view.hpp"
 #include "partitioner/reorder_first_last.hpp"
@@ -125,10 +126,13 @@ DinicMaxFlow::MinCut bestMinCut(const BisectionGraphView &view,
         {
             for (auto round = chunk.begin(), end = chunk.end(); round != end; ++round)
             {
+                if (view.NumberOfNodes() >= 100'000)
+                    extractor::releaseUnusedHeapPages();
+
                 const auto slope = -1. + round * (2. / n);
 
                 const auto terminals = makeTerminals(view, ratio, slope);
-                auto cut = DinicMaxFlow()(view, terminals, cut_limit);
+                auto cut = DinicMaxFlow{}(view, terminals, cut_limit);
                 if (!cut)
                     continue;
                 auto cut_balance = get_balance(cut->num_nodes_source);
