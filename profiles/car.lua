@@ -496,7 +496,6 @@ local function process_way_with_tags(profile, way, result, relations, tag_source
     WayHandlers.handle_width,
     WayHandlers.handle_length,
     WayHandlers.handle_weight,
-    WayHandlers.handle_axle_load,
 
     -- determine access status by checking our hierarchy of
     -- access tags, e.g: motorcar, motor_vehicle, vehicle
@@ -511,6 +510,10 @@ local function process_way_with_tags(profile, way, result, relations, tag_source
     -- check whether we're using a special transport mode
     WayHandlers.ferries,
     WayHandlers.movables,
+
+    -- after the handlers above, which set the mode of both directions
+    -- (e.g. on movable bridges), so a directional limit is kept
+    WayHandlers.handle_axle_load,
 
     -- handle service road restrictions
     WayHandlers.service,

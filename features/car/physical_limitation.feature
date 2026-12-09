@@ -68,6 +68,8 @@ Feature: Car - Handle physical limitation
             | primary |                 | 35000 kg  | x     |
             | primary |                 | 8.9t      | x     |
             | primary |                 | 0.1 lbs   |       |
+            | primary |                 | 2.1 st    |       |
+            | primary |                 | 2.3 st    | x     |
             | primary |                 | unsigned  | x     |
             | primary | 1               |           |       |
             | primary | 2               |           | x     |
@@ -90,3 +92,22 @@ Feature: Car - Handle physical limitation
             | primary |             | 0.8                 |                      |      | x     |
             | primary |             |                     | 0.8                  | x    |       |
             | primary | 0.8         | 10                  |                      | x    |       |
+
+    Scenario: Car - Axle load in short tons and pounds, near the 1750 kg limit
+        Then routability should be
+            | highway | maxaxleload | forw | backw |
+            | primary | 1.8 st      |      |       |
+            | primary | 1.9 st      |      |       |
+            | primary | 1.95 st     | x    | x     |
+            | primary | 2st         | x    | x     |
+            | primary | 3800 lbs    |      |       |
+            | primary | 3900 lbs    | x    | x     |
+
+    Scenario: Car - Axle load on a movable bridge
+        Then routability should be
+            | highway | bridge  | maxaxleload | maxaxleload:forward | maxaxleload:backward | forw | backw |
+            | primary | movable |             |                     |                      | x    | x     |
+            | primary | movable | 0.8         |                     |                      |      |       |
+            | primary | movable |             | 0.8                 |                      |      | x     |
+            | primary | movable |             |                     | 0.8                  | x    |       |
+            | primary | movable | 10          |                     |                      | x    | x     |
