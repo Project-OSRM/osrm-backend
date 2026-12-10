@@ -850,3 +850,65 @@ Feature: Basic Duration Matrix
             |   | a  | b  |
             | a | 0  | 5  |
             | b | 5  | 0  |
+
+     Scenario: Testbot - Fallback estimate that overflows the duration type saturates
+        Given a grid size of 300 meters
+        Given the extract extra arguments "--small-component-size 4"
+        Given the query options
+            | fallback_speed | 0.000001 |
+        Given the node map
+            """
+            a b   f h 1
+            d e   g i
+            """
+
+        And the ways
+            | nodes |
+            | abeda |
+            | fhigf |
+
+        When I request a travel time matrix I should get
+            |   | a | b  | f           |
+            | a | 0 | 30 | 214748364.6 |
+
+     Scenario: Testbot - Fallback estimate brought back into range by a fraction scale factor
+        Given a grid size of 300 meters
+        Given the extract extra arguments "--small-component-size 4"
+        Given the query options
+            | fallback_speed | 0.000001 |
+            | scale_factor   | 0.1      |
+        Given the node map
+            """
+            a b   f h 1
+            d e   g i
+            """
+
+        And the ways
+            | nodes |
+            | abeda |
+            | fhigf |
+
+        When I request a travel time matrix I should get
+            |   | a | b | f        |
+            | a | 0 | 3 | 89999995 |
+
+     Scenario: Testbot - Fallback estimate scaled by a factor above 1 is not capped early
+        Given a grid size of 300 meters
+        Given the extract extra arguments "--small-component-size 4"
+        Given the query options
+            | fallback_speed | 0.000005 |
+            | scale_factor   | 1.05     |
+        Given the node map
+            """
+            a b   f h 1
+            d e   g i
+            """
+
+        And the ways
+            | nodes |
+            | abeda |
+            | fhigf |
+
+        When I request a travel time matrix I should get
+            |   | a | b    | f           |
+            | a | 0 | 31.5 | 188999989.4 |
