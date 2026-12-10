@@ -160,8 +160,14 @@ function WayHandlers.movables(profile,way,result,data)
     if bridge_speed and bridge_speed > 0 then
       local capacity_car = way:get_value_by_key("capacity:car")
       if capacity_car ~= 0 then
-        result.forward_mode = profile.default_mode
-        result.backward_mode = profile.default_mode
+        -- keep a direction that an earlier handler made inaccessible,
+        -- e.g. by oneway, a directional access tag or a weight limit
+        if result.forward_mode ~= mode.inaccessible then
+          result.forward_mode = profile.default_mode
+        end
+        if result.backward_mode ~= mode.inaccessible then
+          result.backward_mode = profile.default_mode
+        end
         local duration  = way:get_value_by_key("duration")
         if duration and durationIsValid(duration) then
           result.duration = math.max( parseDuration(duration), 1 )
