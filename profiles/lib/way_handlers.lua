@@ -160,8 +160,14 @@ function WayHandlers.movables(profile,way,result,data)
     if bridge_speed and bridge_speed > 0 then
       local capacity_car = way:get_value_by_key("capacity:car")
       if capacity_car ~= 0 then
-        result.forward_mode = profile.default_mode
-        result.backward_mode = profile.default_mode
+        -- keep a direction that an earlier handler made inaccessible,
+        -- e.g. by oneway, a directional access tag or a weight limit
+        if result.forward_mode ~= mode.inaccessible then
+          result.forward_mode = profile.default_mode
+        end
+        if result.backward_mode ~= mode.inaccessible then
+          result.backward_mode = profile.default_mode
+        end
         local duration  = way:get_value_by_key("duration")
         if duration and durationIsValid(duration) then
           result.duration = math.max( parseDuration(duration), 1 )
@@ -574,6 +580,22 @@ function WayHandlers.handle_weight(profile,way,result,data)
   end
 
   if backward and backward < profile.vehicle_weight then
+    result.backward_mode = mode.inaccessible
+  end
+end
+
+-- handle maxaxleload tags
+function WayHandlers.handle_axle_load(profile,way,result,data)
+  local keys = Sequence { 'maxaxleload' }
+  local forward, backward = Tags.get_forward_backward_by_set(way,data,keys)
+  forward = Measure.get_max_weight(forward)
+  backward = Measure.get_max_weight(backward)
+
+  if forward and forward < profile.vehicle_axle_load then
+    result.forward_mode = mode.inaccessible
+  end
+
+  if backward and backward < profile.vehicle_axle_load then
     result.backward_mode = mode.inaccessible
   end
 end

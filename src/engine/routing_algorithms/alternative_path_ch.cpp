@@ -210,6 +210,20 @@ void computeWeightAndSharingOfViaPath(SearchEngineData<Algorithm> &engine_workin
     // retrieve packed paths
     retrievePackedPathFromHeap(
         existing_forward_heap, new_reverse_heap, s_v_middle, packed_s_v_path);
+
+    // A shortest path on a single node has no edges, so the comparison below finds no
+    // sharing.  A via path that starts on that node passes the target on it before going
+    // on, e.g. to turn round at a dead end, so it shares the whole shortest path.
+    if (packed_shortest_path.size() == 1 && packed_s_v_path.front() == packed_shortest_path.front())
+    {
+        const NodeID node = packed_shortest_path.front();
+        BOOST_ASSERT(existing_forward_heap.WasInserted(node));
+        BOOST_ASSERT(existing_reverse_heap.WasInserted(node));
+        *sharing_of_via_path =
+            existing_forward_heap.GetKey(node) + existing_reverse_heap.GetKey(node);
+        return;
+    }
+
     retrievePackedPathFromHeap(
         new_forward_heap, existing_reverse_heap, v_t_middle, packed_v_t_path);
 
