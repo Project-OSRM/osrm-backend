@@ -247,7 +247,7 @@
         {"key": "highway", "value": "tertiary"},
         {"key": "highway", "value": "tertiary_link"},
         {"key": "highway", "value": "unclassified"},
-        {"key": "highway", "value": "residential"},
+        {"key": "highway", "value": "residential", "description": "Lower rate (residential_penalty) to prefer through roads; speed and duration unchanged"},
         {"key": "highway", "value": "living_street"},
         {"key": "highway", "value": "service"},
         {"key": "highway", "value": "ferry"},

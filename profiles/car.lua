@@ -50,7 +50,8 @@ function setup()
     lane_markings_penalty     = 0.75,
 
     -- Penalty multiplier for highway=residential, to prefer through roads over
-    -- residential shortcuts. Applies to the rate only, so speeds and ETAs do not change.
+    -- residential shortcuts. Applies to the rate only, so segment speeds and durations
+    -- do not change. Total ETA can still change when a different route is selected.
     -- Not combined with other penalties: the strongest one (lowest value) is used.
     residential_penalty       = 0.9,
 
