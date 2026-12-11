@@ -100,6 +100,7 @@ struct LowerLevelQuery
     const PhantomEndpointCandidates &endpoints;
     const std::vector<LowerLevelCell> &cells;
     LowerLevelBudget &budget;
+    EdgeWeight primary_weight;
     bool descend_to_base;
 };
 
@@ -891,8 +892,9 @@ findUnpackedPaths(SearchEngineData<Algorithm> &search_engine_data,
     BOOST_ASSERT(number_of_alternatives > 0);
     if constexpr (std::is_same_v<Query, LowerLevelQuery>)
     {
+        BOOST_ASSERT(query.budget.paths_to_unpack > 0);
         max_number_of_alternatives_to_unpack =
-            std::min(max_number_of_alternatives_to_unpack, query.budget.paths_to_unpack);
+            std::min(max_number_of_alternatives_to_unpack, query.budget.paths_to_unpack - 1);
     }
 
     const Partition &partition = facade.GetMultiLevelPartition();
@@ -923,6 +925,11 @@ findUnpackedPaths(SearchEngineData<Algorithm> &search_engine_data,
 
     NodeID shortest_path_via = shortest_path_via_it->node;
     EdgeWeight shortest_path_weight = shortest_path_via_it->weight;
+    if constexpr (std::is_same_v<Query, LowerLevelQuery>)
+    {
+        if (shortest_path_weight != query.primary_weight)
+            return {};
+    }
 
     const double duration_estimation =
         from_alias<double>(shortest_path_weight) / facade.GetWeightMultiplier();
@@ -1007,9 +1014,8 @@ findUnpackedPaths(SearchEngineData<Algorithm> &search_engine_data,
 
     if constexpr (std::is_same_v<Query, LowerLevelQuery>)
     {
-        if (number_of_filtered_alternative_paths == 0)
-            return {};
-        query.budget.paths_to_unpack -= number_of_filtered_alternative_paths;
+        // The retry's primary can itself be an alternative to the original route.
+        query.budget.paths_to_unpack -= 1 + number_of_filtered_alternative_paths;
     }
 
     const auto paths_first = begin(weighted_packed_paths);
@@ -1116,28 +1122,38 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &sear
             break;
         }
 
-        const LowerLevelQuery query{
-            endpoint_candidates, lower_level_cells, budget, descend_to_base};
+        const LowerLevelQuery query{endpoint_candidates,
+                                    lower_level_cells,
+                                    budget,
+                                    paths.front().via.weight,
+                                    descend_to_base};
         auto lower_level_paths = findUnpackedPaths(search_engine_data,
                                                    facade,
                                                    endpoint_candidates,
                                                    query,
                                                    parameters,
                                                    number_of_alternatives);
-        if (lower_level_paths.size() < 2 ||
-            lower_level_paths.front().via.weight != paths.front().via.weight)
-        {
+        if (lower_level_paths.empty())
             continue;
+
+        // Keep a distinct equal-weight retry primary for sharing and stretch checks.
+        if (lower_level_paths.front().nodes == paths.front().nodes &&
+            lower_level_paths.front().edges == paths.front().edges)
+        {
+            if (lower_level_paths.size() == 1)
+                continue;
+            lower_level_paths.front() = std::move(paths.front());
+        }
+        else
+        {
+            lower_level_paths.insert(lower_level_paths.begin(), std::move(paths.front()));
         }
 
-        // Score sharing against the route chosen by the ordinary search, including on equal
-        // weights.
-        std::swap(lower_level_paths.front(), paths.front());
         auto lower_level_routes = annotateAlternatives(
             lower_level_paths, facade, endpoint_candidates, parameters, number_of_alternatives);
         if (lower_level_routes.size() > 1)
             return lower_level_routes;
-        std::swap(lower_level_paths.front(), paths.front());
+        paths.front() = std::move(lower_level_paths.front());
     }
     return routes;
 }
