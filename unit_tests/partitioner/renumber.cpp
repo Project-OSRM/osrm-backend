@@ -3,6 +3,9 @@
 
 #include "partitioner/renumber.hpp"
 
+#include "extractor/edge_based_edge.hpp"
+#include "util/dynamic_graph.hpp"
+
 #include "../common/range_tools.hpp"
 
 using namespace osrm;
@@ -18,26 +21,22 @@ struct MockEdge
 
 auto makeGraph(const std::vector<MockEdge> &mock_edges)
 {
-    struct EdgeData
-    {
-        EdgeWeight weight;
-        bool forward;
-        bool backward;
-    };
-    using InputEdge = DynamicEdgeBasedGraph::InputEdge;
+    using EdgeData = osrm::extractor::EdgeBasedEdge::EdgeData;
+    using Graph = osrm::util::DynamicGraph<EdgeData>;
+    using InputEdge = Graph::InputEdge;
     std::vector<InputEdge> edges;
     std::size_t max_id = 0;
     for (const auto &m : mock_edges)
     {
         max_id = std::max<std::size_t>(max_id, std::max(m.start, m.target));
 
-        edges.push_back(InputEdge{
-            m.start, m.target, EdgeBasedGraphEdgeData{SPECIAL_NODEID, {1}, {1}, {1}, true, false}});
-        edges.push_back(InputEdge{
-            m.target, m.start, EdgeBasedGraphEdgeData{SPECIAL_NODEID, {1}, {1}, {1}, false, true}});
+        edges.push_back(
+            InputEdge{m.start, m.target, EdgeData{SPECIAL_NODEID, {1}, {1}, {1}, true, false}});
+        edges.push_back(
+            InputEdge{m.target, m.start, EdgeData{SPECIAL_NODEID, {1}, {1}, {1}, false, true}});
     }
     std::sort(edges.begin(), edges.end());
-    return DynamicEdgeBasedGraph(max_id + 1, edges);
+    return Graph(max_id + 1, edges);
 }
 } // namespace
 

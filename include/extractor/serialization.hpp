@@ -16,6 +16,8 @@
 #include "storage/io.hpp"
 #include "storage/serialization.hpp"
 
+#include "util/serialization.hpp"
+
 namespace osrm::extractor::serialization
 {
 
