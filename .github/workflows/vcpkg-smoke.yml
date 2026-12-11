@@ -1,9 +1,7 @@
 name: vcpkg-smoke
 
-# Fast manifest-resolution check across every supported OS. Runs `vcpkg
-# install` against vcpkg.json to catch baseline/port drift before the full
-# osrm-backend.yml matrix spends compute on it. Non-gating: failures here
-# don't block merges.
+# Checks manifest installation across supported OSes and links against the
+# shared gauche package on Windows. Non-gating: failures here don't block merges.
 
 on:
   push:
@@ -13,6 +11,7 @@ on:
       - 'vcpkg-configuration.json'
       - 'vcpkg-overlay-ports/**'
       - 'CMakePresets.json'
+      - 'scripts/ci/gauche-smoke/**'
       - '.github/workflows/vcpkg-smoke.yml'
       - '.github/workflows/osrm-backend.yml'
   pull_request:
@@ -21,6 +20,7 @@ on:
       - 'vcpkg-configuration.json'
       - 'vcpkg-overlay-ports/**'
       - 'CMakePresets.json'
+      - 'scripts/ci/gauche-smoke/**'
       - '.github/workflows/vcpkg-smoke.yml'
       - '.github/workflows/osrm-backend.yml'
   workflow_dispatch:
@@ -40,10 +40,6 @@ env:
 
 jobs:
   manifest-resolve:
-    # Non-blocking during the migration. Validates only that vcpkg.json +
-    # vcpkg-configuration.json resolve and install cleanly on every supported
-    # OS. Full cmake build against vcpkg deps happens once rollout step 3
-    # rewrites CMakeLists.txt.
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -52,7 +48,10 @@ jobs:
           - { os: ubuntu-26.04,    triplet: x64-linux }
           - { os: macos-26,        triplet: arm64-osx }
           - { os: windows-2025,    triplet: x64-windows-static-md }
+          - { os: windows-2025,    triplet: x64-windows }
     runs-on: ${{ matrix.os }}
+    env:
+      VCPKG_INSTALLED_DIR: ${{ github.workspace }}/vcpkg_installed
     steps:
       - name: Configure DNS servers
         if: runner.os == 'Linux'
@@ -90,3 +89,13 @@ jobs:
           vcpkgJsonGlob: 'vcpkg.json'
         env:
           VCPKG_DEFAULT_TRIPLET: ${{ matrix.triplet }}
+
+      - name: Link against shared gauche in Debug and Release
+        if: matrix.triplet == 'x64-windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S scripts/ci/gauche-smoke -B build-gauche-smoke -G 'Visual Studio 17 2022' -A x64 `
+            "-Dgauche_DIR=$env:VCPKG_INSTALLED_DIR/x64-windows/share/gauche"
+          cmake --build build-gauche-smoke --config Debug
+          cmake --build build-gauche-smoke --config Release
