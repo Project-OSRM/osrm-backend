@@ -157,7 +157,13 @@ Status TablePlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
                     double estimate = std::floor(distance_estimate * 10. / params.fallback_speed);
                     if (apply_scale_factor)
                     {
-                        estimate = std::round(estimate * params.scale_factor);
+                        // A tiny fallback_speed can push the unscaled quotient past the range
+                        // of double. Divide the two factors first in that case, so they can
+                        // still cancel out.
+                        estimate = std::isfinite(estimate)
+                                       ? std::round(estimate * params.scale_factor)
+                                       : std::round(distance_estimate * 10. *
+                                                    (params.scale_factor / params.fallback_speed));
                     }
                     duration = saturateToEdgeDuration(estimate);
 
