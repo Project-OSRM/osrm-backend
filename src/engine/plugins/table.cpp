@@ -6,6 +6,7 @@
 #include "util/coordinate_calculation.hpp"
 #include "util/string_util.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 
@@ -15,6 +16,21 @@
 
 namespace osrm::engine::plugins
 {
+
+namespace
+{
+// Converts a non-negative duration in deciseconds to EdgeDuration. Values that do not fit
+// saturate to MAXIMAL_EDGE_DURATION - 1, because MAXIMAL_EDGE_DURATION itself means
+// "no route". Casting an out-of-range double to an integer is undefined behaviour.
+EdgeDuration saturateToEdgeDuration(const double deciseconds)
+{
+    if (!(deciseconds < from_alias<double>(MAXIMAL_EDGE_DURATION - EdgeDuration{1})))
+    {
+        return MAXIMAL_EDGE_DURATION - EdgeDuration{1};
+    }
+    return to_alias<EdgeDuration>(deciseconds);
+}
+} // namespace
 
 TablePlugin::TablePlugin(const int max_locations_distance_table,
                          const std::optional<double> default_radius)
@@ -112,9 +128,11 @@ Status TablePlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
             {
                 const auto &table_index = row * num_destinations + column;
                 BOOST_ASSERT(table_index < result_tables_pair.first.size());
+                auto &duration = result_tables_pair.first[table_index];
+                const bool apply_scale_factor = params.scale_factor > 0 && params.scale_factor != 1;
+
                 if (params.fallback_speed != from_alias<double>(INVALID_FALLBACK_SPEED) &&
-                    params.fallback_speed > 0 &&
-                    result_tables_pair.first[table_index] == MAXIMAL_EDGE_DURATION)
+                    params.fallback_speed > 0 && duration == MAXIMAL_EDGE_DURATION)
                 {
                     const auto &source =
                         snapped_phantoms[params.sources.empty() ? row : params.sources[row]];
@@ -132,8 +150,24 @@ Status TablePlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
                                   candidatesSnappedLocation(source),
                                   candidatesSnappedLocation(destination));
 
-                    result_tables_pair.first[table_index] =
-                        to_alias<EdgeDuration>(distance_estimate / params.fallback_speed);
+                    // Durations are stored in deciseconds. Stay in floating point until the
+                    // scale factor is applied, so a small fallback_speed saturates instead of
+                    // overflowing EdgeDuration, and a scale factor below 1 can still bring a
+                    // large estimate back into range.
+                    double estimate = std::floor(distance_estimate * 10. / params.fallback_speed);
+                    // As for routed cells, zero stays zero: 0 * infinity would be NaN.
+                    if (apply_scale_factor && estimate != 0)
+                    {
+                        // A tiny fallback_speed can push the unscaled quotient past the range
+                        // of double. Divide the two factors first in that case, so they can
+                        // still cancel out.
+                        estimate = std::isfinite(estimate)
+                                       ? std::round(estimate * params.scale_factor)
+                                       : std::round(distance_estimate * 10. *
+                                                    (params.scale_factor / params.fallback_speed));
+                    }
+                    duration = saturateToEdgeDuration(estimate);
+
                     if (!result_tables_pair.second.empty())
                     {
                         result_tables_pair.second[table_index] =
@@ -142,24 +176,11 @@ Status TablePlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
 
                     estimated_pairs.emplace_back(row, column);
                 }
-                if (params.scale_factor > 0 && params.scale_factor != 1 &&
-                    result_tables_pair.first[table_index] != MAXIMAL_EDGE_DURATION &&
-                    result_tables_pair.first[table_index] != EdgeDuration{0})
+                else if (apply_scale_factor && duration != MAXIMAL_EDGE_DURATION &&
+                         duration != EdgeDuration{0})
                 {
-                    EdgeDuration diff =
-                        MAXIMAL_EDGE_DURATION / result_tables_pair.first[table_index];
-
-                    if (params.scale_factor >= from_alias<double>(diff))
-                    {
-                        result_tables_pair.first[table_index] =
-                            MAXIMAL_EDGE_DURATION - EdgeDuration{1};
-                    }
-                    else
-                    {
-                        result_tables_pair.first[table_index] = to_alias<EdgeDuration>(
-                            std::lround(from_alias<double>(result_tables_pair.first[table_index]) *
-                                        params.scale_factor));
-                    }
+                    duration = saturateToEdgeDuration(
+                        std::round(from_alias<double>(duration) * params.scale_factor));
                 }
             }
         }

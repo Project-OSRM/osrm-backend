@@ -596,29 +596,29 @@ Feature: Basic Duration Matrix
             | fhigf |
 
         When I request a travel time matrix I should get
-            |   | a    | b  | f    | 1  |
-            | a | 0    | 30 | 17.9 | 30 |
-            | b | 30   | 0  | 12   | 24 |
-            | f | 17.9 | 12 | 0    | 30 |
-            | 1 | 30   | 24 | 30   | 0  |
+            |   | a     | b   | f     | 1   |
+            | a | 0     | 30  | 179.9 | 300 |
+            | b | 30    | 0   | 120   | 240 |
+            | f | 179.9 | 120 | 0     | 30  |
+            | 1 | 300   | 240 | 30    | 0   |
 
         When I request a travel time matrix with flatbuffers I should get
-            |   | a           | b  | f           | 1  |
-            | a | 0           | 30 | 17.9 +-0.01 | 30 |
-            | b | 30          | 0  | 12          | 24 |
-            | f | 17.9 +-0.01 | 12 | 0           | 30 |
-            | 1 | 30          | 24 | 30          | 0  |
+            |   | a            | b   | f            | 1   |
+            | a | 0            | 30  | 179.9 +-0.01 | 300 |
+            | b | 30           | 0   | 120          | 240 |
+            | f | 179.9 +-0.01 | 120 | 0            | 30  |
+            | 1 | 300          | 240 | 30           | 0   |
 
         When I request a travel time matrix I should get
-            |   | a  | b  | f    | 1  |
-            | a | 0  | 30 | 17.9 | 30 |
+            |   | a  | b  | f     | 1   |
+            | a | 0  | 30 | 179.9 | 300 |
 
         When I request a travel time matrix I should get
-            |   | a    |
-            | a | 0    |
-            | b | 30   |
-            | f | 17.9 |
-            | 1 | 30   |
+            |   | a     |
+            | a | 0     |
+            | b | 30    |
+            | f | 179.9 |
+            | 1 | 300   |
 
         When I request a travel time matrix I should get estimates for
             |   | a | b | f | 1 |
@@ -656,22 +656,22 @@ Feature: Basic Duration Matrix
             | fhigf |
 
         When I request a travel time matrix I should get
-            |   | a    | b  | f    | 1  |
-            | a | 0    | 30 | 17.9 | 30 |
-            | b | 30   | 0  | 12   | 24 |
-            | f | 17.9 | 12 | 0    | 30 |
-            | 1 | 30   | 24 | 30   | 0  |
+            |   | a     | b   | f     | 1   |
+            | a | 0     | 30  | 179.9 | 300 |
+            | b | 30    | 0   | 120   | 240 |
+            | f | 179.9 | 120 | 0     | 30  |
+            | 1 | 300   | 240 | 30    | 0   |
 
         When I request a travel time matrix I should get
-            |   | a  | b  | f    | 1  |
-            | a | 0  | 30 | 17.9 | 30 |
+            |   | a  | b  | f     | 1   |
+            | a | 0  | 30 | 179.9 | 300 |
 
         When I request a travel time matrix I should get
-            |   | a    |
-            | a | 0    |
-            | b | 30   |
-            | f | 17.9 |
-            | 1 | 30   |
+            |   | a     |
+            | a | 0     |
+            | b | 30    |
+            | f | 179.9 |
+            | 1 | 300   |
 
         When I request a travel time matrix I should get estimates for
             |   | a | b | f | 1 |
@@ -710,22 +710,22 @@ Feature: Basic Duration Matrix
             | fhigf |
 
         When I request a travel time matrix I should get
-            |   | a    | b    | f    | 1    |
-            | a | 0    | 30   | 17.9 | 23.9 |
-            | b | 30   | 0    | 12   | 17.9 |
-            | f | 17.9 | 12   | 0    | 30   |
-            | 1 | 23.9 | 17.9 | 30   | 0    |
+            |   | a     | b     | f     | 1     |
+            | a | 0     | 30    | 179.9 | 239.9 |
+            | b | 30    | 0     | 120   | 179.9 |
+            | f | 179.9 | 120   | 0     | 30    |
+            | 1 | 239.9 | 179.9 | 30    | 0     |
 
         When I request a travel time matrix I should get
-            |   | a  | b  | f    | 1    |
-            | a | 0  | 30 | 17.9 | 23.9 |
+            |   | a  | b  | f     | 1     |
+            | a | 0  | 30 | 179.9 | 239.9 |
 
         When I request a travel time matrix I should get
-            |   | a    |
-            | a | 0    |
-            | b | 30   |
-            | f | 17.9 |
-            | 1 | 23.9 |
+            |   | a     |
+            | a | 0     |
+            | b | 30    |
+            | f | 179.9 |
+            | 1 | 239.9 |
 
         When I request a travel time matrix I should get estimates for
             |   | a | b | f | 1 |
@@ -779,22 +779,22 @@ Feature: Basic Duration Matrix
             | fhigf |
 
         When I request a travel time matrix I should get
-            |   | a    | b    | f    | 1    |
-            | a | 0    | 60   | 35.8 | 47.8 |
-            | b | 60   | 0    | 24   | 35.8 |
-            | f | 35.8 | 24   | 0    | 60   |
-            | 1 | 47.8 | 35.8 | 60   | 0    |
+            |   | a     | b     | f     | 1     |
+            | a | 0     | 60    | 359.8 | 479.8 |
+            | b | 60    | 0     | 240   | 359.8 |
+            | f | 359.8 | 240   | 0     | 60    |
+            | 1 | 479.8 | 359.8 | 60    | 0     |
 
         When I request a travel time matrix I should get
-            |   | a  | b  | f    | 1    |
-            | a | 0  | 60 | 35.8 | 47.8 |
+            |   | a  | b  | f     | 1     |
+            | a | 0  | 60 | 359.8 | 479.8 |
 
         When I request a travel time matrix I should get
-            |   | a    |
-            | a | 0    |
-            | b | 60   |
-            | f | 35.8 |
-            | 1 | 47.8 |
+            |   | a     |
+            | a | 0     |
+            | b | 60    |
+            | f | 359.8 |
+            | 1 | 479.8 |
 
         When I request a travel time matrix I should get estimates for
             |   | a | b | f | 1 |
@@ -850,3 +850,65 @@ Feature: Basic Duration Matrix
             |   | a  | b  |
             | a | 0  | 5  |
             | b | 5  | 0  |
+
+     Scenario: Testbot - Fallback estimate that overflows the duration type saturates
+        Given a grid size of 300 meters
+        Given the extract extra arguments "--small-component-size 4"
+        Given the query options
+            | fallback_speed | 0.000001 |
+        Given the node map
+            """
+            a b   f h 1
+            d e   g i
+            """
+
+        And the ways
+            | nodes |
+            | abeda |
+            | fhigf |
+
+        When I request a travel time matrix I should get
+            |   | a | b  | f           |
+            | a | 0 | 30 | 214748364.6 |
+
+     Scenario: Testbot - Fallback estimate brought back into range by a fraction scale factor
+        Given a grid size of 300 meters
+        Given the extract extra arguments "--small-component-size 4"
+        Given the query options
+            | fallback_speed | 0.000001 |
+            | scale_factor   | 0.1      |
+        Given the node map
+            """
+            a b   f h 1
+            d e   g i
+            """
+
+        And the ways
+            | nodes |
+            | abeda |
+            | fhigf |
+
+        When I request a travel time matrix I should get
+            |   | a | b | f        |
+            | a | 0 | 3 | 89999995 |
+
+     Scenario: Testbot - Fallback estimate scaled by a factor above 1 is not capped early
+        Given a grid size of 300 meters
+        Given the extract extra arguments "--small-component-size 4"
+        Given the query options
+            | fallback_speed | 0.000005 |
+            | scale_factor   | 1.05     |
+        Given the node map
+            """
+            a b   f h 1
+            d e   g i
+            """
+
+        And the ways
+            | nodes |
+            | abeda |
+            | fhigf |
+
+        When I request a travel time matrix I should get
+            |   | a | b    | f           |
+            | a | 0 | 31.5 | 188999989.4 |
