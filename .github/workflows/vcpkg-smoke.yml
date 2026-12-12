@@ -95,7 +95,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S scripts/ci/gauche-smoke -B build-gauche-smoke -G 'Visual Studio 17 2022' -A x64 `
+          cmake -S scripts/ci/gauche-smoke -B build-gauche-smoke -G 'Visual Studio 18 2026' -A x64 `
             "-Dgauche_DIR=$env:VCPKG_INSTALLED_DIR/x64-windows/share/gauche"
           cmake --build build-gauche-smoke --config Debug
           cmake --build build-gauche-smoke --config Release
