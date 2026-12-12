@@ -155,7 +155,8 @@ Status TablePlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
                     // overflowing EdgeDuration, and a scale factor below 1 can still bring a
                     // large estimate back into range.
                     double estimate = std::floor(distance_estimate * 10. / params.fallback_speed);
-                    if (apply_scale_factor)
+                    // As for routed cells, zero stays zero: 0 * infinity would be NaN.
+                    if (apply_scale_factor && estimate != 0)
                     {
                         // A tiny fallback_speed can push the unscaled quotient past the range
                         // of double. Divide the two factors first in that case, so they can
