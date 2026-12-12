@@ -96,3 +96,39 @@ Feature: Car - Handle driving
             | a    | g  | abc,cde,efg,efg | driving,driving,driving,driving | 7 km/h | depart,new name right,new name left,arrive |
             | c    | e  | cde,cde         | driving,driving                 | 2 km/h | depart,arrive                              |
             | e    | c  |                 |                                 |        |                                            |
+
+    Scenario: Car - A movable bridge doesn't open ways that cars can't use
+        Then routability should be
+            | highway  | bridge  | duration | motor_vehicle | capacity:car | forw | backw |
+            | footway  |         |          |               |              |      |       |
+            | footway  | movable |          |               |              |      |       |
+            | footway  | movable | 00:05:00 |               |              |      |       |
+            | cycleway | movable |          |               |              |      |       |
+            | path     | movable |          |               |              |      |       |
+            | busway   | movable |          |               |              |      |       |
+            | primary  | movable |          | no            |              |      |       |
+            | footway  | movable |          | yes           |              | x    | x     |
+            | primary  | movable |          |               | 0            |      |       |
+            | primary  | movable | 00:05:00 |               | 0            |      |       |
+            | primary  | movable |          |               | 4            | x    | x     |
+            | primary  | yes     |          |               | 0            | x    | x     |
+
+    Scenario: Car - Drive around a movable bridge on a cycleway
+        Given the node map
+            """
+            a b   c d
+              e   f
+            """
+
+        And the ways
+            | nodes | highway  | bridge  | maxspeed |
+            | ab    | primary  |         |          |
+            | bc    | cycleway | movable |          |
+            | cd    | primary  |         |          |
+            | be    | primary  |         | 5        |
+            | ef    | primary  |         | 5        |
+            | fc    | primary  |         | 5        |
+
+        When I route I should get
+            | from | to | route             |
+            | a    | d  | ab,be,ef,fc,cd,cd |

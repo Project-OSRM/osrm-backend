@@ -158,7 +158,13 @@ function WayHandlers.movables(profile,way,result,data)
   if bridge then
     local bridge_speed = profile.bridge_speeds[bridge]
     if bridge_speed and bridge_speed > 0 then
-      local capacity_car = way:get_value_by_key("capacity:car")
+      -- capacity:car=0 is a bridge that carries no cars
+      local capacity_car = tonumber(way:get_value_by_key("capacity:car"))
+      if capacity_car == 0 and profile.default_mode == mode.driving then
+        result.forward_mode = mode.inaccessible
+        result.backward_mode = mode.inaccessible
+        return false
+      end
       if capacity_car ~= 0 then
         -- keep a direction that an earlier handler made inaccessible,
         -- e.g. by oneway, a directional access tag or a weight limit
