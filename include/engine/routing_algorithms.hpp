@@ -35,7 +35,8 @@ class RoutingAlgorithmsInterface
     ManyToManySearch(const std::vector<PhantomNodeCandidates> &candidates_list,
                      const std::vector<std::size_t> &source_indices,
                      const std::vector<std::size_t> &target_indices,
-                     const bool calculate_distance) const = 0;
+                     const bool calculate_distance,
+                     const bool use_table_path = false) const = 0;
 
     virtual routing_algorithms::SubMatchingList
     MapMatching(const routing_algorithms::CandidateLists &candidates_list,
@@ -89,7 +90,8 @@ class RoutingAlgorithms final : public RoutingAlgorithmsInterface
     ManyToManySearch(const std::vector<PhantomNodeCandidates> &candidates_list,
                      const std::vector<std::size_t> &source_indices,
                      const std::vector<std::size_t> &target_indices,
-                     const bool calculate_distance) const final override;
+                     const bool calculate_distance,
+                     const bool use_table_path = false) const final override;
 
     routing_algorithms::SubMatchingList
     MapMatching(const routing_algorithms::CandidateLists &candidates_list,
@@ -180,7 +182,8 @@ RoutingAlgorithms<Algorithm>::ManyToManySearch(
     const std::vector<PhantomNodeCandidates> &candidates_list,
     const std::vector<std::size_t> &_source_indices,
     const std::vector<std::size_t> &_target_indices,
-    const bool calculate_distance) const
+    const bool calculate_distance,
+    const bool use_table_path) const
 {
     BOOST_ASSERT(!candidates_list.empty());
 
@@ -197,6 +200,12 @@ RoutingAlgorithms<Algorithm>::ManyToManySearch(
         target_indices.resize(candidates_list.size());
         std::iota(target_indices.begin(), target_indices.end(), 0);
     }
+
+    if constexpr (std::is_same_v<Algorithm, routing_algorithms::ch::Algorithm>)
+        if (use_table_path && !calculate_distance)
+            if (auto durations = routing_algorithms::ch::tryBatchedTable(
+                    heaps, *facade, candidates_list, source_indices, target_indices))
+                return {std::move(*durations), {}};
 
     return routing_algorithms::manyToManySearch(heaps,
                                                 *facade,

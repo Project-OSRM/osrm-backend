@@ -7,6 +7,7 @@
 
 #include "util/typedefs.hpp"
 
+#include <optional>
 #include <vector>
 
 namespace osrm::engine::routing_algorithms
@@ -91,6 +92,16 @@ manyToManySearch(SearchEngineData<Algorithm> &engine_working_data,
                  const std::vector<std::size_t> &source_indices,
                  const std::vector<std::size_t> &target_indices,
                  const bool calculate_distance);
+
+namespace ch
+{
+std::optional<std::vector<EdgeDuration>>
+tryBatchedTable(SearchEngineData<Algorithm> &working,
+                const DataFacade<Algorithm> &facade,
+                const std::vector<PhantomNodeCandidates> &candidates,
+                const std::vector<std::size_t> &sources,
+                const std::vector<std::size_t> &targets);
+} // namespace ch
 
 } // namespace osrm::engine::routing_algorithms
 
