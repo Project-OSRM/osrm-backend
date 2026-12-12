@@ -65,3 +65,52 @@ Feature: MLD alternatives inside shortcut cells
             | detour                   | cells       | upper | lower  |
             | a slightly longer detour | 12,24,48,96 | 0     | -0.003 |
             | an equal-weight detour   | 4,8,16,32   | 0.002 | -0.002 |
+
+    Scenario: Reject a detour that shares most of the shortest route
+        Given the profile "testbot"
+        And the partition extra arguments "--threads 1 --small-component-size 1 --max-cell-sizes 2,4,8,16"
+        And the node locations
+            | node | id | lon     | lat     |
+            | a    | 1  | -0.006  | 0       |
+            | b    | 2  | -0.003  | 0       |
+            | c    | 3  | 0       | 0       |
+            | d    | 4  | 0.0035  | 0       |
+            | e    | 5  | 0.0065  | 0       |
+            | f    | 6  | 0.0095  | 0       |
+            | g    | 7  | 0.00175 | 0       |
+            | h    | 8  | 0.00175 | -0.0007 |
+        And the ways
+            | nodes |
+            | ab    |
+            | bc    |
+            | cg    |
+            | gd    |
+            | ch    |
+            | hd    |
+            | de    |
+            | ef    |
+        And the query options
+            | alternatives | true |
+
+        When I route I should get
+            | from | to | routes | route               |
+            | a    | f  | 1      | ab,bc,cg,gd,de,ef,ef |
+            | f    | a  | 1      | ef,de,gd,cg,bc,ab,ab |
+
+    Scenario: Keep the shortest route when the lower-level search runs out of steps
+        Given the profile "testbot"
+        And the partition extra arguments "--threads 1 --small-component-size 1 --max-cell-sizes 512,4096,32768"
+        And the node locations
+            | node | id    | lon     | lat |
+            | a    |       | -0.006  | 0   |
+            | b    | 13000 | 0.18897 | 0   |
+        And a straight road with 6499 named segments from a to b
+        And the query options
+            | alternatives | true  |
+            | steps        | false |
+            | overview     | false |
+
+        When I route I should get
+            | from | to | code | routes |
+            | a    | b  | Ok   | 1      |
+            | b    | a  | Ok   | 1      |

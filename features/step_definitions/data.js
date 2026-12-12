@@ -179,6 +179,49 @@ Given(
   },
 );
 
+Given(
+  'a straight road with {int} named segments from {word} to {word}',
+  function (segments, from, to) {
+    const start = this.nameNodeHash[from];
+    const end = this.nameNodeHash[to];
+    if (!start || !end || segments < 1) {
+      throw new Error('A segmented road needs two OSM nodes and at least one segment');
+    }
+
+    const lon = Number(start.lon);
+    const lat = Number(start.lat);
+    const lonStep = (Number(end.lon) - lon) / segments;
+    const latStep = (Number(end.lat) - lat) / segments;
+    let previous = start;
+
+    for (let segment = 1; segment <= segments; segment++) {
+      let node = end;
+      if (segment < segments) {
+        node = new OSM.Node(
+          this.makeOSMId(),
+          env.OSM_USER,
+          env.OSM_TIMESTAMP,
+          env.OSM_UID,
+          (lon + segment * lonStep).toFixed(7),
+          (lat + segment * latStep).toFixed(7),
+          {},
+        );
+        this.OSMDB.addNode(node);
+      }
+
+      const way = new OSM.Way(
+        this.makeOSMId(), env.OSM_USER, env.OSM_TIMESTAMP, env.OSM_UID, false,
+      );
+      // Alternate names to keep adjacent segments separate in the routing graph.
+      way.setTags({ highway: 'primary', name: `Segment ${(segment % 2) + 1}` });
+      way.addNode(previous);
+      way.addNode(node);
+      this.OSMDB.addWay(way);
+      previous = node;
+    }
+  },
+);
+
 Given(/^the relations$/, function (table, callback) {
   if (this.osm_str)
     throw new Error(

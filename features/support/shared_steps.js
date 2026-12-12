@@ -123,6 +123,10 @@ export default class SharedSteps {
               got.summary = (summary || '').trim();
             }
 
+            if (headers.has('routes')) {
+              got.routes = String(json.routes?.length ?? 0);
+            }
+
             if (headers.has('alternative')) {
               // TODO examine more than first alternative?
               got.alternative = '';
