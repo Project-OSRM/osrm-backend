@@ -31,3 +31,25 @@ See [the example folder](https://github.com/Project-OSRM/osrm-backend/tree/maste
  - Create an `OSRM` instance initialized with a `EngineConfig`
  - Call the service function on the `OSRM` object providing service specific `*Parameters`
  - Check the return code and use the JSON result
+
+## Isochrones (MLD)
+
+Include `osrm/isochrone_parameters.hpp` and create an `OSRM` instance with
+`EngineConfig::Algorithm::MLD` and a standard MLD dataset. Call `Isochrone` with one
+coordinate and one or more elapsed-time thresholds:
+
+```cpp
+osrm::IsochroneParameters params;
+params.coordinates.emplace_back(osrm::util::FloatLongitude{7.42},
+                                osrm::util::FloatLatitude{43.74});
+params.contours_seconds = {300., 600.};
+params.direction = osrm::IsochroneParameters::Direction::Inbound;
+
+osrm::json::Object response;
+const auto status = routing_machine.Isochrone(params, response);
+```
+
+The JSON result and request semantics match the [HTTP service](./http.md#isochrone-service).
+Set `EngineConfig::max_isochrone_search_nodes`, `max_isochrone_grid_cells`, and
+`max_isochrone_output_coordinates` to adjust the positive resource caps. On error, the
+result contains only an OSRM error code and message, not partial contour features.
