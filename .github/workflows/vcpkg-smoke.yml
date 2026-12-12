@@ -48,7 +48,7 @@ jobs:
           - { os: ubuntu-26.04,    triplet: x64-linux }
           - { os: macos-26,        triplet: arm64-osx }
           - { os: windows-2025,    triplet: x64-windows-static-md }
-          - { os: windows-2022,    triplet: x64-windows }
+          - { os: windows-2025,    triplet: x64-windows }
     runs-on: ${{ matrix.os }}
     env:
       VCPKG_INSTALLED_DIR: ${{ github.workspace }}/vcpkg_installed
@@ -74,10 +74,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.vcpkg-bincache
-          # Keep the shared Windows cache tied to its Visual Studio runner.
-          key: vcpkg-${{ matrix.triplet == 'x64-windows' && matrix.os || runner.os }}-${{ runner.arch }}-${{ matrix.triplet }}-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlay-ports/**') }}
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ matrix.triplet }}-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlay-ports/**') }}
           restore-keys: |
-            vcpkg-${{ matrix.triplet == 'x64-windows' && matrix.os || runner.os }}-${{ runner.arch }}-${{ matrix.triplet }}-${{ env.VCPKG_COMMIT_ID }}-
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ matrix.triplet }}-${{ env.VCPKG_COMMIT_ID }}-
 
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
@@ -96,7 +95,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S scripts/ci/gauche-smoke -B build-gauche-smoke -G 'Visual Studio 17 2022' -A x64 `
+          cmake -S scripts/ci/gauche-smoke -B build-gauche-smoke `
             "-Dgauche_DIR=$env:VCPKG_INSTALLED_DIR/x64-windows/share/gauche"
           cmake --build build-gauche-smoke --config Debug
           cmake --build build-gauche-smoke --config Release
