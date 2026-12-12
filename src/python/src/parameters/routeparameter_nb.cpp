@@ -46,7 +46,7 @@ void init_RouteParameters(nb::module_ &m)
                     | 'speed' | 'all'): Returns additional metadata for each coordinate along the route geometry. (default [])\n\
                 geometries (string 'polyline' | 'polyline6' | 'geojson'): Returned route geometry format - influences overview and per step. (default "
              ")\n\
-                overview (string 'simplified' | 'full' | 'false'): Add overview geometry either full, simplified. (default '')\n\
+                overview (string 'simplified' | 'full' | 'false' | 'by_legs'): Add overview geometry either full, simplified, not at all, or split by leg in legs[].geometry. (default '')\n\
                 continue_straight (bool): Forces the route to keep going straight at waypoints, constraining u-turns. (default {})\n\
                 waypoints (list of int): Treats input coordinates indicated by given indices as waypoints in returned Match object. (default [])\n\
                 BaseParameters (osrm.osrm_ext.BaseParameters): Keyword arguments from parent class.\n\n"
@@ -59,7 +59,7 @@ void init_RouteParameters(nb::module_ &m)
                 number_of_alternatives (int): Search for n alternative routes.\n\
                 annotations_type (string): Returns additional metadata for each coordinate along the route geometry.\n\
                 geometries (string): Returned route geometry format - influences overview and per step.\n\
-                overview (string): Add overview geometry either full, simplified.\n\
+                overview (string): Add overview geometry either full, simplified, not at all, or split by leg in legs[].geometry.\n\
                 continue_straight (bool): Forces the route to keep going straight at waypoints, constraining u-turns.\n\
                 BaseParameters (osrm.osrm_ext.BaseParameters): Attributes from parent class.")
         .def(

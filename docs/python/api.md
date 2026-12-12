@@ -80,7 +80,7 @@ Inherits all [BaseParameters](#baseparameters).
 - **`alternatives`** `int` - Number of alternative routes to search for. Default: `0`.
 - **`annotations`** `list[str]` - Additional metadata: `"none"`, `"duration"`, `"nodes"`, `"distance"`, `"weight"`, `"datasources"`, `"speed"`, `"all"`. Default: `[]`.
 - **`geometries`** `str` - Geometry format: `"polyline"`, `"polyline6"`, `"geojson"`. Default: `"polyline"`.
-- **`overview`** `str` - Overview geometry: `"simplified"`, `"full"`, `"false"`. Default: `"simplified"`.
+- **`overview`** `str` - Overview geometry: `"simplified"`, `"full"`, `"false"`, `"by_legs"` (geometry in `legs[].geometry` for Route, Trip, and Match). Default: `"simplified"`.
 - **`continue_straight`** `bool | None` - Force route to continue straight at waypoints.
 - **`waypoints`** `list[int]` - Indices of coordinates to treat as waypoints. Must include first and last.
 
