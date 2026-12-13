@@ -1,6 +1,5 @@
 import pytest
-import sys
-from threading import Event, Thread
+from concurrent.futures import ThreadPoolExecutor
 import osrm
 import constants
 
@@ -143,44 +142,22 @@ class TestTable:
         osrm_py.Table(table_params)
 
     def test_table_concurrent_parameter_mutation(self):
-        osrm_py = osrm.OSRM(storage_config=mld_data_path, algorithm="MLD", use_shared_memory=False)
-        table_params = osrm.TableParameters(
-            # 1000 coordinates around Monaco
-            coordinates=[(7.41 + x * 0.0004, 43.725 + y * 0.0005) for x in range(40) for y in range(25)],
-            annotations=["duration"],
-        )
+        from osrm.osrm_ext import _arm_table_test
 
-        mutation_thread_ready = Event()
-        allow_mutation = Event()
+        osrm_py = osrm.OSRM(storage_config=mld_data_path, algorithm="MLD", use_shared_memory=False)
+        table_params = osrm.TableParameters(coordinates=two_test_coordinates, annotations=["duration"])
+        wait_for_snapshot, mutation_done = _arm_table_test()
 
         def mutate_parameters():
-            mutation_thread_ready.set()
-            allow_mutation.wait()
+            wait_for_snapshot()
             table_params.skip_waypoints = True
+            mutation_done()
 
-        # Start the mutation thread and wait until it is ready.
-        mutation_thread = Thread(target=mutate_parameters)
-        mutation_thread.start()
-        mutation_thread_ready.wait()
-
-        switch_interval = sys.getswitchinterval()
-        try:
-            # Suppress periodic GIL switching during the test.
-            sys.setswitchinterval(60)
-
-            # Allow the mutation thread to proceed when the GIL is released.
-            allow_mutation.set()
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            worker = executor.submit(mutate_parameters)
             res = osrm_py.Table(table_params)
+            worker.result(timeout=15)
 
-            # Check whether the mutation occurred before joining the thread.
-            parameters_mutated = table_params.skip_waypoints
-        finally:
-            # Restore normal scheduling and ensure the thread terminates.
-            sys.setswitchinterval(switch_interval)
-            allow_mutation.set()
-            mutation_thread.join()
-
-        # The parameters must have changed without affecting the response.
-        assert parameters_mutated
+        assert table_params.skip_waypoints
         assert "sources" in res
         assert "destinations" in res
