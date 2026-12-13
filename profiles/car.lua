@@ -509,10 +509,9 @@ local function process_way_with_tags(profile, way, result, relations, tag_source
 
     -- check whether we're using a special transport mode
     WayHandlers.ferries,
-    WayHandlers.movables,
 
-    -- after the handlers above, which set the mode of both directions
-    -- (e.g. on movable bridges), so a directional limit is kept
+    -- after ferries, which set the mode of both directions, so a
+    -- directional limit is kept
     WayHandlers.handle_axle_load,
 
     -- handle service road restrictions
@@ -523,6 +522,11 @@ local function process_way_with_tags(profile, way, result, relations, tag_source
 
     -- compute speed taking into account way type, maxspeed tags, etc.
     WayHandlers.speed,
+
+    -- after speed, which drops ways a car can't use (e.g. footways),
+    -- so a movable bridge only changes how a road is crossed
+    WayHandlers.movables,
+
     WayHandlers.maxspeed,
     WayHandlers.surface,
 
