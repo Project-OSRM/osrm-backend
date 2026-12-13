@@ -1,5 +1,5 @@
-#include "storage/block.hpp"
 #include "storage/view_factory.hpp"
+#include "storage/block.hpp"
 
 #include <boost/test/unit_test.hpp>
 
@@ -21,8 +21,12 @@ BOOST_AUTO_TEST_CASE(ch_exclude_slots_are_loaded_in_numeric_order)
     const auto node_array_name = metric_name + "/contracted_graph/node_array";
     const auto edge_array_name = metric_name + "/contracted_graph/edge_array";
 
-    layout->SetBlock(node_array_name, osrm::storage::make_block<osrm::contractor::QueryGraphView::NodeArrayEntry>(2));
-    layout->SetBlock(edge_array_name, osrm::storage::make_block<osrm::contractor::QueryGraphView::EdgeArrayEntry>(1));
+    layout->SetBlock(
+        node_array_name,
+        osrm::storage::make_block<osrm::contractor::QueryGraphView::NodeArrayEntry>(2));
+    layout->SetBlock(
+        edge_array_name,
+        osrm::storage::make_block<osrm::contractor::QueryGraphView::EdgeArrayEntry>(1));
 
     for (std::size_t slot = 0; slot < slot_count; ++slot)
     {
@@ -34,15 +38,13 @@ BOOST_AUTO_TEST_CASE(ch_exclude_slots_are_loaded_in_numeric_order)
 
     std::vector<char> memory(layout->GetSizeOfLayout(), 0);
 
-    auto *node_array =
-        reinterpret_cast<osrm::contractor::QueryGraphView::NodeArrayEntry *>(
-            layout->GetBlockPtr(memory.data(), node_array_name));
+    auto *node_array = reinterpret_cast<osrm::contractor::QueryGraphView::NodeArrayEntry *>(
+        layout->GetBlockPtr(memory.data(), node_array_name));
     node_array[0].first_edge = 0;
     node_array[1].first_edge = 1;
 
-    auto *edge_array =
-        reinterpret_cast<osrm::contractor::QueryGraphView::EdgeArrayEntry *>(
-            layout->GetBlockPtr(memory.data(), edge_array_name));
+    auto *edge_array = reinterpret_cast<osrm::contractor::QueryGraphView::EdgeArrayEntry *>(
+        layout->GetBlockPtr(memory.data(), edge_array_name));
     edge_array[0].target = 0;
     edge_array[0].data = osrm::contractor::QueryEdge::EdgeData{};
 
@@ -50,8 +52,8 @@ BOOST_AUTO_TEST_CASE(ch_exclude_slots_are_loaded_in_numeric_order)
     {
         const auto edge_filter_name =
             metric_name + "/exclude/" + std::to_string(slot) + "/edge_filter";
-        auto *edge_filter_word = reinterpret_cast<std::uint64_t *>(
-            layout->GetBlockPtr(memory.data(), edge_filter_name));
+        auto *edge_filter_word =
+            reinterpret_cast<std::uint64_t *>(layout->GetBlockPtr(memory.data(), edge_filter_name));
         *edge_filter_word = slot;
     }
 
