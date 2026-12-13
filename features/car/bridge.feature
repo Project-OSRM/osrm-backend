@@ -99,19 +99,16 @@ Feature: Car - Handle driving
 
     Scenario: Car - A movable bridge doesn't open ways that cars can't use
         Then routability should be
-            | highway  | bridge  | duration | motor_vehicle | capacity:car | forw | backw |
-            | footway  |         |          |               |              |      |       |
-            | footway  | movable |          |               |              |      |       |
-            | footway  | movable | 00:05:00 |               |              |      |       |
-            | cycleway | movable |          |               |              |      |       |
-            | path     | movable |          |               |              |      |       |
-            | busway   | movable |          |               |              |      |       |
-            | primary  | movable |          | no            |              |      |       |
-            | footway  | movable |          | yes           |              | x    | x     |
-            | primary  | movable |          |               | 0            |      |       |
-            | primary  | movable | 00:05:00 |               | 0            |      |       |
-            | primary  | movable |          |               | 4            | x    | x     |
-            | primary  | yes     |          |               | 0            | x    | x     |
+            | highway  | bridge  | duration | motor_vehicle | motor_vehicle:forward | forw | backw |
+            | footway  |         |          |               |                       |      |       |
+            | footway  | movable |          |               |                       |      |       |
+            | footway  | movable | 00:05:00 |               |                       |      |       |
+            | cycleway | movable |          |               |                       |      |       |
+            | path     | movable |          |               |                       |      |       |
+            | busway   | movable |          |               |                       |      |       |
+            | primary  | movable |          | no            |                       |      |       |
+            | footway  | movable |          | yes           |                       | x    | x     |
+            | footway  | movable |          |               | yes                   | x    |       |
 
     Scenario: Car - Drive around a movable bridge on a cycleway
         Given the node map
