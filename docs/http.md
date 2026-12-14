@@ -606,6 +606,8 @@ curl 'http://router.project-osrm.org/trip/v1/driving/13.388860,52.517037;13.3976
 ```
 
 When `continue_straight=true`, the exact solver is used for up to 15 directional states, including a virtual state for an open trip. Larger requests use a heuristic. A round trip uses the same direction when it leaves and returns to its first stop.
+The mode supports road snaps. A waypoint snapped inside an open area returns `NotImplemented`.
+The number of road states may be up to twice the configured trip size limit. With an unlimited trip size setting, the limit is twice the number of input coordinates. Requests above the state limit return `TooBig`.
 
 #### Response
 
@@ -619,7 +621,7 @@ In case of error the following `code`s are supported in addition to the general 
 
 | Type              | Description         |
 |-------------------|---------------------|
-| `NoTrips`         | No trips found because input coordinates are not connected.|
+| `NoTrips`         | No trip found. Coordinates may be disconnected, compatible directions may be unavailable, or the direction-aware heuristic may have missed a feasible tour.|
 | `NotImplemented`  | This request is not supported |
 
 All other properties might be undefined.

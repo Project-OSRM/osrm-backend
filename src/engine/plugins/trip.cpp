@@ -11,6 +11,7 @@
 #include <boost/assert.hpp>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -58,7 +59,7 @@ TripPlugin::ComputeRoute(const RoutingAlgorithmsInterface &algorithms,
     }
 
     auto min_route = algorithms.ShortestPathSearch(trip_candidates, {continue_straight});
-    if (min_route.shortest_path_weight == INVALID_EDGE_WEIGHT)
+    if (continue_straight || min_route.shortest_path_weight == INVALID_EDGE_WEIGHT)
         return min_route;
 
     // The legs run in tour order, so the waypoints they answer to are the original
@@ -158,11 +159,13 @@ void ManipulateTableForNonRoundtripFE(const std::size_t destination_id,
 
 namespace
 {
-std::vector<NodeID> computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
-                                            std::vector<PhantomNodeCandidates> &stops,
-                                            const NodeID fixed_start,
-                                            const NodeID fixed_end,
-                                            const bool roundtrip)
+std::optional<std::vector<NodeID>>
+computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
+                        std::vector<PhantomNodeCandidates> &stops,
+                        const NodeID fixed_start,
+                        const NodeID fixed_end,
+                        const bool roundtrip,
+                        const std::size_t max_states)
 {
     std::vector<PhantomNodeCandidates> states;
     std::vector<NodeID> offsets{0};
@@ -174,15 +177,17 @@ std::vector<NodeID> computeDirectionalOrder(const RoutingAlgorithmsInterface &al
                 states.push_back({candidate.withDirection(true)});
             if (candidate.IsValidReverseSource() || candidate.IsValidReverseTarget())
                 states.push_back({candidate.withDirection(false)});
+            if (states.size() > max_states)
+                return std::nullopt;
         }
         if (states.size() == offsets.back())
-            return {};
+            return std::vector<NodeID>{};
         offsets.push_back(static_cast<NodeID>(states.size()));
     }
 
     auto durations = algorithms.ManyToManySearch(states, {}, {}, false).first;
     if (durations.empty())
-        return {};
+        return std::vector<NodeID>{};
     const auto choices = trip::noonBeanTrip(durations, offsets, fixed_start, fixed_end, roundtrip);
 
     std::vector<NodeID> order;
@@ -313,7 +318,14 @@ Status TripPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
         return Status::Error;
 
     const auto &facade = algorithms.GetFacade();
-    auto phantom_node_pairs = GetPhantomNodes(facade, parameters);
+    const auto continue_straight = parameters.continue_straight.value_or(false);
+    bool has_area_snap = false;
+    auto phantom_node_pairs =
+        GetPhantomNodes(facade, parameters, continue_straight ? &has_area_snap : nullptr);
+    if (has_area_snap)
+        return Error("NotImplemented",
+                     "continue_straight is unavailable for waypoints snapped inside open areas.",
+                     result);
     if (phantom_node_pairs.size() != number_of_locations)
     {
         return Error("NoSegment",
@@ -333,14 +345,19 @@ Status TripPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
 
     BOOST_ASSERT(snapped_phantoms.size() == number_of_locations);
 
-    const auto continue_straight = parameters.continue_straight.value_or(false);
     const auto start = fixed_start ? static_cast<NodeID>(source_id) : SPECIAL_NODEID;
     const auto end = fixed_end ? static_cast<NodeID>(destination_id) : SPECIAL_NODEID;
     std::vector<NodeID> duration_trip;
     if (continue_straight)
     {
-        duration_trip =
-            computeDirectionalOrder(algorithms, snapped_phantoms, start, end, parameters.roundtrip);
+        const auto trip_size_limit = max_locations_trip > 0
+                                         ? static_cast<std::size_t>(max_locations_trip)
+                                         : number_of_locations;
+        auto order = computeDirectionalOrder(
+            algorithms, snapped_phantoms, start, end, parameters.roundtrip, 2 * trip_size_limit);
+        if (!order)
+            return Error("TooBig", "Too many directional trip states.", result);
+        duration_trip = std::move(*order);
     }
     else
     {

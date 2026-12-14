@@ -32,3 +32,29 @@ Feature: Optimize trip directions at waypoints
             | continue_straight | duration |
             | false             | 30 +-0.2 |
             | true              | 90 +-0.2 |
+
+    @no_datastore
+    Scenario: A junction snap can exceed the directional state limit
+        Given the data load extra arguments "--max-trip-size 3"
+        Given the query options
+            | continue_straight | true |
+
+        Given the node map
+            """
+                c
+
+            a   b   d
+
+                e
+            """
+
+        And the ways
+            | nodes |
+            | ab    |
+            | bc    |
+            | bd    |
+            | be    |
+
+        When I plan a trip I should get
+            | waypoints | status | message                            |
+            | b,d,b     | TooBig | Too many directional trip states. |
