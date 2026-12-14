@@ -564,6 +564,7 @@ In addition to the [general options](#general-options) the following options are
 |Option      |Values                                          |Description                                                                |
 |------------|------------------------------------------------|---------------------------------------------------------------------------|
 |roundtrip   |`true` (default), `false`                       |Returned route is a roundtrip (route returns to first location)            |
+|continue_straight |`true`, `false` (default) |With `true`, choose the stop order and travel direction at each stop together, requiring the same direction on arrival and departure. |
 |source      |`any` (default), `first`                        |Returned route starts at `any` or `first` coordinate                       |
 |destination |`any` (default), `last`                         |Returned route ends at `any` or `last` coordinate                          |
 |steps       |`true`, `false` (default)                       |Returned route instructions for each trip                                  |
@@ -603,6 +604,8 @@ curl 'http://router.project-osrm.org/trip/v1/driving/13.388860,52.517037;13.3976
 # Round trip in Berlin with four stops, starting at the first stop, ending at the last:
 curl 'http://router.project-osrm.org/trip/v1/driving/13.388860,52.517037;13.397634,52.529407;13.428555,52.523219;13.418555,52.523215?source=first&destination=last'
 ```
+
+When `continue_straight=true`, the exact solver is used for up to 15 directional states, including a virtual state for an open trip. Larger requests use a heuristic. A round trip uses the same direction when it leaves and returns to its first stop.
 
 #### Response
 

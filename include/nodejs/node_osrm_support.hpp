@@ -1079,6 +1079,27 @@ inline PluginParameters argumentsToPluginParameters(
     return {output_format == osrm::engine::api::BaseParameters::OutputFormatType::FLATBUFFERS};
 }
 
+inline bool parseContinueStraight(const Napi::Object &obj, osrm::RouteParameters &parameters)
+{
+    if (obj.Has("continue_straight"))
+    {
+        auto value = obj.Get("continue_straight");
+        if (value.IsEmpty())
+            return false;
+
+        if (!value.IsBoolean() && !value.IsNull())
+        {
+            ThrowError(obj.Env(), "'continue_straight' param must be boolean or null");
+            return false;
+        }
+        if (value.IsBoolean())
+        {
+            parameters.continue_straight = value.ToBoolean().Value();
+        }
+    }
+    return true;
+}
+
 inline route_parameters_ptr argumentsToRouteParameter(const Napi::CallbackInfo &args,
                                                       bool requires_multiple_coordinates)
 {
@@ -1089,22 +1110,8 @@ inline route_parameters_ptr argumentsToRouteParameter(const Napi::CallbackInfo &
 
     Napi::Object obj = args[0].As<Napi::Object>();
 
-    if (obj.Has("continue_straight"))
-    {
-        auto value = obj.Get("continue_straight");
-        if (value.IsEmpty())
-            return route_parameters_ptr();
-
-        if (!value.IsBoolean() && !value.IsNull())
-        {
-            ThrowError(args.Env(), "'continue_straight' param must be boolean or null");
-            return route_parameters_ptr();
-        }
-        if (value.IsBoolean())
-        {
-            params->continue_straight = value.ToBoolean().Value();
-        }
-    }
+    if (!parseContinueStraight(obj, *params))
+        return route_parameters_ptr();
 
     if (obj.Has("alternatives"))
     {
@@ -1511,6 +1518,9 @@ inline trip_parameters_ptr argumentsToTripParameter(const Napi::CallbackInfo &ar
         return trip_parameters_ptr();
 
     Napi::Object obj = args[0].As<Napi::Object>();
+
+    if (!parseContinueStraight(obj, *params))
+        return trip_parameters_ptr();
 
     bool parsedSuccessfully = parseCommonParameters(obj, params);
     if (!parsedSuccessfully)

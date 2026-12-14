@@ -558,6 +558,7 @@ Napi::Value Engine::match(const Napi::CallbackInfo &info)
  * @param {String} [options.overview=simplified] Add overview geometry either `full`, `simplified`, `false` or `by_legs`.
  * @param {Function} callback
  * @param {Boolean} [options.roundtrip=true] Return route is a roundtrip.
+ * @param {Boolean} [options.continue_straight=false] Choose a stop order that allows the same travel direction on arrival and departure.
  * @param {String} [options.source=any] Return route starts at `any` or `first` coordinate.
  * @param {String} [options.destination=any] Return route ends at `any` or `last` coordinate.
  * @param {Array} [options.approaches] Restrict the direction on the road network at a waypoint, relative to the input coordinate. Can be `null` (unrestricted, default), `curb` or `opposite`.

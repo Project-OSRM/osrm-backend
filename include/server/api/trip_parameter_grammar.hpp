@@ -43,7 +43,9 @@ inline const auto destination_rule =
 // Trip root rule
 inline const auto root_rule = x3::rule<struct trip_root_tag>{"trip_root"} =
     base_grammar::query_rule > base_grammar::format_rule >
-    -('?' > (roundtrip_rule | source_rule | destination_rule | route_grammar::route_options) % '&');
+    -('?' > (roundtrip_rule | source_rule | destination_rule |
+             route_grammar::continue_straight_rule | route_grammar::route_options) %
+                '&');
 
 } // namespace osrm::server::api::trip_grammar
 

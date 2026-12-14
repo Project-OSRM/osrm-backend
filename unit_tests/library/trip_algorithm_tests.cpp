@@ -3,6 +3,7 @@
 #include "engine/trip/trip_brute_force.hpp"
 #include "engine/trip/trip_dynamic_programming.hpp"
 #include "engine/trip/trip_farthest_insertion.hpp"
+#include "engine/trip/trip_noon_bean.hpp"
 #include "util/dist_table_wrapper.hpp"
 #include "util/typedefs.hpp"
 
@@ -10,6 +11,7 @@
 
 using osrm::engine::trip::BruteForceTrip;
 using osrm::engine::trip::DynamicProgrammingTrip;
+using osrm::engine::trip::noonBeanTrip;
 using osrm::util::DistTableWrapper;
 
 static EdgeDuration route_cost(const DistTableWrapper<EdgeDuration> &dist,
@@ -146,6 +148,68 @@ BOOST_AUTO_TEST_CASE(two_opt_does_not_worsen_asymmetric_route)
 
     BOOST_CHECK(route_cost(dist, optimized) != INVALID_EDGE_DURATION);
     BOOST_CHECK(route_cost(dist, optimized) <= route_cost(dist, route));
+}
+
+BOOST_AUTO_TEST_CASE(noon_bean_uses_one_direction_per_stop)
+{
+    // The cheapest A->B and B->C legs use different states at B. The only
+    // best consistent cycle traverses C first and costs more than a 32-bit duration.
+    const auto unavailable = INVALID_EDGE_DURATION;
+    const std::vector<EdgeDuration> durations{EdgeDuration{0},
+                                              EdgeDuration{1},
+                                              EdgeDuration{1200000000},
+                                              EdgeDuration{1000000000},
+                                              unavailable,
+                                              EdgeDuration{0},
+                                              unavailable,
+                                              EdgeDuration{1100000000},
+                                              EdgeDuration{1200000000},
+                                              unavailable,
+                                              EdgeDuration{0},
+                                              EdgeDuration{1},
+                                              EdgeDuration{1200000000},
+                                              unavailable,
+                                              EdgeDuration{1},
+                                              EdgeDuration{0}};
+    const std::vector<NodeID> offsets{0, 1, 3, 4};
+    const std::vector<NodeID> cycle{0, 3, 2};
+    const auto roundtrip = noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true);
+    BOOST_CHECK_EQUAL_COLLECTIONS(roundtrip.begin(), roundtrip.end(), cycle.begin(), cycle.end());
+
+    const std::vector<NodeID> path{0, 1, 3};
+    const auto open_trip = noonBeanTrip(durations, offsets, 0, 2, false);
+    BOOST_CHECK_EQUAL_COLLECTIONS(open_trip.begin(), open_trip.end(), path.begin(), path.end());
+    const auto fixed_roundtrip = noonBeanTrip(durations, offsets, 0, 2, true);
+    BOOST_CHECK_EQUAL_COLLECTIONS(
+        fixed_roundtrip.begin(), fixed_roundtrip.end(), path.begin(), path.end());
+
+    auto no_return = durations;
+    no_return[12] = unavailable;
+    BOOST_CHECK(noonBeanTrip(no_return, offsets, 0, 2, true).empty());
+}
+
+BOOST_AUTO_TEST_CASE(noon_bean_heuristic_preserves_compatible_directions)
+{
+    constexpr NodeID stops = 10;
+    constexpr NodeID states = stops * 2;
+    std::vector<EdgeDuration> durations(states * states, INVALID_EDGE_DURATION);
+    std::vector<NodeID> offsets;
+    for (NodeID stop = 0; stop < stops; ++stop)
+    {
+        offsets.push_back(2 * stop);
+        const auto from = 2 * stop + 1;
+        for (NodeID to = 1; to < states; to += 2)
+            durations[from * states + to] = EdgeDuration{100};
+        const auto next = 2 * ((stop + 1) % stops) + 1;
+        durations[from * states + next] = EdgeDuration{1};
+    }
+    offsets.push_back(states);
+
+    auto tour = noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true);
+    BOOST_REQUIRE_EQUAL(tour.size(), stops);
+    std::ranges::sort(tour);
+    for (NodeID stop = 0; stop < stops; ++stop)
+        BOOST_CHECK_EQUAL(tour[stop], 2 * stop + 1);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
