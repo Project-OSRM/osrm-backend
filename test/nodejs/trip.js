@@ -24,6 +24,47 @@ test('trip: trip in Monaco', (assert) => {
   });
 });
 
+test('trip: continue straight constrains the middle stop of a fixed-end trip', async (assert) => {
+  const osrm = new OSRM(data_path);
+  const [via, endpoint] = two_test_coordinates;
+  const options = {
+    coordinates: [endpoint, via, endpoint],
+    source: 'first',
+    destination: 'last',
+    roundtrip: false,
+  };
+  const getDuration = (continue_straight) => new Promise((resolve, reject) => {
+    osrm.trip({ ...options, continue_straight }, (error, result) => {
+      if (error) reject(error);
+      else resolve(result.trips[0].duration);
+    });
+  });
+  try {
+    const [allow, straight] = await Promise.all([getDuration(false), getDuration(true)]);
+    assert.ok(straight > allow, 'the trip takes a detour to continue through the middle stop');
+  } catch (error) {
+    assert.ifError(error);
+  }
+  assert.end();
+});
+
+test('trip: rejects invalid continuation options', (assert) => {
+  const osrm = new OSRM(data_path);
+  const coordinates = two_test_coordinates;
+  assert.throws(
+    () => osrm.trip({ coordinates, continue_straight: 'true' }, () => {}),
+    /continue_straight.*must be boolean or null/,
+  );
+  const options = {
+    coordinates,
+    get continue_straight() {
+      throw new Error('continuation getter failed');
+    },
+  };
+  assert.throws(() => osrm.trip(options, () => {}), /continuation getter failed/);
+  assert.end();
+});
+
 test('trip: trip in Monaco as a buffer', (assert) => {
   assert.plan(3);
   const osrm = new OSRM(data_path);

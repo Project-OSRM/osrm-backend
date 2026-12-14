@@ -152,7 +152,7 @@ BOOST_AUTO_TEST_CASE(two_opt_does_not_worsen_asymmetric_route)
 
 BOOST_AUTO_TEST_CASE(noon_bean_uses_one_direction_per_stop)
 {
-    // The cheapest A->B and B->C legs use different states at B. The only
+    // The cheapest A->B and B->C legs use different states at B. The
     // best consistent cycle traverses C first and costs more than a 32-bit duration.
     const auto unavailable = INVALID_EDGE_DURATION;
     const std::vector<EdgeDuration> durations{EdgeDuration{0},
@@ -186,6 +186,40 @@ BOOST_AUTO_TEST_CASE(noon_bean_uses_one_direction_per_stop)
     auto no_return = durations;
     no_return[12] = unavailable;
     BOOST_CHECK(noonBeanTrip(no_return, offsets, 0, 2, true).empty());
+}
+
+BOOST_AUTO_TEST_CASE(noon_bean_rejects_a_cycle_that_enters_each_stop_twice)
+{
+    constexpr NodeID states = 4;
+    const std::vector<NodeID> offsets{0, 2, states};
+    std::vector<EdgeDuration> durations(states * states, INVALID_EDGE_DURATION);
+    // The four directional states form a cycle, but no pair of states can make
+    // a round trip with one visit per stop.
+    durations[3] = EdgeDuration{1};
+    durations[3 * states + 1] = EdgeDuration{1};
+    durations[states + 2] = EdgeDuration{1};
+    durations[2 * states] = EdgeDuration{1};
+    BOOST_CHECK(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true).empty());
+}
+
+BOOST_AUTO_TEST_CASE(noon_bean_rejects_unreachable_heuristic_tour)
+{
+    constexpr NodeID stops = 8;
+    constexpr NodeID states = stops * 2;
+    std::vector<EdgeDuration> durations(states * states, INVALID_EDGE_DURATION);
+    std::vector<NodeID> offsets;
+    for (NodeID stop = 0; stop < stops; ++stop)
+    {
+        const auto departure = 2 * stop;
+        const auto next_arrival = 2 * ((stop + 1) % stops) + 1;
+        offsets.push_back(departure);
+        durations[departure * states + next_arrival] = EdgeDuration{1};
+    }
+    offsets.push_back(states);
+
+    // Every stop can reach the next, but their arrival and departure states
+    // differ. The projected order and the full transform must reject the tour.
+    BOOST_CHECK(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true).empty());
 }
 
 BOOST_AUTO_TEST_CASE(noon_bean_heuristic_preserves_compatible_directions)
