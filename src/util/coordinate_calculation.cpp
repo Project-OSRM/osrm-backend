@@ -8,6 +8,7 @@
 #include <boost/assert.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -116,22 +117,26 @@ double distanceAlongSegment(const Coordinate segment_source,
 {
     BOOST_ASSERT(0.0 <= ratio && ratio <= 1.0);
 
-    const auto source = web_mercator::fromWGS84(segment_source);
-    const auto target = web_mercator::fromWGS84(segment_target);
-    const auto point = web_mercator::toWGS84(
-        {FloatLongitude{1.0 - ratio} * source.lon + target.lon * FloatLongitude{ratio},
-         FloatLatitude{1.0 - ratio} * source.lat + target.lat * FloatLatitude{ratio}});
-
     const auto source_lon = static_cast<double>(util::toFloating(segment_source.lon));
     const auto source_lat = static_cast<double>(util::toFloating(segment_source.lat));
     const auto target_lon = static_cast<double>(util::toFloating(segment_target.lon));
     const auto target_lat = static_cast<double>(util::toFloating(segment_target.lat));
     const auto &ruler = cheap_ruler_container.getRuler(segment_source.lat, segment_target.lat);
     const auto length = ruler.distance({source_lon, source_lat}, {target_lon, target_lat});
-    return std::min(
-        length,
-        ruler.distance({source_lon, source_lat},
-                       {static_cast<double>(point.lon), static_cast<double>(point.lat)}));
+    if (ratio == 0.0)
+        return 0.0;
+    if (ratio == 1.0)
+        return length;
+
+    const auto source_y = web_mercator::latToYapprox(util::toFloating(segment_source.lat));
+    const auto target_y = web_mercator::latToYapprox(util::toFloating(segment_target.lat));
+    const auto point_lat = std::clamp(
+        static_cast<double>(web_mercator::yToLat(source_y + ratio * (target_y - source_y))),
+        std::min(source_lat, target_lat),
+        std::max(source_lat, target_lat));
+    // Wrap longitude to match CheapRuler so the partial distance grows monotonically to length.
+    const auto delta_lon = std::remainder(target_lon - source_lon, 360.0);
+    return std::min(length, ruler.distance({0.0, source_lat}, {ratio * delta_lon, point_lat}));
 }
 
 Coordinate centroid(const Coordinate lhs, const Coordinate rhs)
