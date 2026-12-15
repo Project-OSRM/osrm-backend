@@ -307,9 +307,10 @@ void trimShortSegments(std::vector<RouteStep> &steps, LegGeometry &geometry)
             const auto &current_depart = steps.front();
             auto &designated_depart = *(steps.begin() + 1);
 
-            // FIXME this is required to be consistent with the route durations. The initial
-            // turn is not actually part of the route, though
+            // FIXME this is required to be consistent with the route durations and weights. The
+            // initial turn is not actually part of the route, though
             designated_depart.duration += current_depart.duration;
+            designated_depart.weight += current_depart.weight;
 
             // update initial turn direction/bearings. Due to the duplicated first coordinate,
             // the initial bearing is invalid
