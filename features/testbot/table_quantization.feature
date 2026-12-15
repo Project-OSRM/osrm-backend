@@ -444,3 +444,67 @@ Feature: Table searches with equal rounded weights at an intersection
             | 4 | 0 | 390 +- 2 |
             | 5 |   | 0        |
             | 6 | 0 | 390 +- 2 |
+
+    # The endpoints are at 180 and -180 longitude on the equator, so the wrapped
+    # length is zero while the projection still yields ratio 1 at the end.
+    Scenario: A one-way road between opposite antimeridian longitudes completes without aborting
+        Given the node locations
+            | node | lon  | lat |
+            | p    | 180  | 0   |
+            | q    | -180 | 0   |
+        And the ways
+            | nodes | oneway |
+            | pq    | yes    |
+
+        When I request a travel time matrix I should get
+            |   | p   | q   |
+            | p | 0   | 0.1 |
+            | q |     | 0   |
+        When I request a travel distance matrix I should get
+            |   | p | q |
+            | p | 0 | 0 |
+            | q |   | 0 |
+        When I request a travel distance matrix I should get
+            |   | p | q |
+            | q |   | 0 |
+        When I request a travel distance matrix I should get
+            |   | p |
+            | p | 0 |
+            | q |   |
+
+    # The one-way road crosses the antimeridian at high latitude. Partial
+    # distances along the segment must wrap longitude the same way as the full
+    # segment length so the forward distance is nonnegative.
+    Scenario: Points near the antimeridian keep a nonnegative forward distance
+        Given the node locations
+            | node | lon         | lat       |
+            | p    | 179.999999  | 84.8      |
+            | q    | -179.999999 | 85        |
+            | 7    | -179.963999 | 84.999980 |
+            | 8    | -179.985599 | 84.999992 |
+        And the ways
+            | nodes | oneway |
+            | pq    | yes    |
+
+        When I request a travel time matrix I should get
+            |   | 7 | 8   |
+            | 7 | 0 | 0.2 |
+            | 8 |   | 0   |
+        When I request a travel distance matrix I should get
+            |   | 7 | 8   |
+            | 7 | 0 | 1.3 |
+            | 8 |   | 0   |
+        When I request a travel distance matrix I should get
+            |   | 7 | 8   |
+            | 7 | 0 | 1.3 |
+        When I request a travel distance matrix I should get
+            |   | 7 | 8 |
+            | 8 |   | 0 |
+        When I request a travel distance matrix I should get
+            |   | 8   |
+            | 7 | 1.3 |
+            | 8 | 0   |
+        When I request a travel distance matrix I should get
+            |   | 7 |
+            | 7 | 0 |
+            | 8 |   |
