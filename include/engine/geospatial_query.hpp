@@ -370,6 +370,13 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
                                 forward_durations.begin() + data.fwd_segment_position,
                                 SegmentDuration{0}));
 
+        const auto is_empty_segment =
+            [](const double length, const auto weight, const auto duration)
+        {
+            return length == 0.0 && weight == decltype(weight){0} &&
+                   duration == decltype(duration){0};
+        };
+
         EdgeDistance forward_distance_offset = {0};
         // A segment without length, weight and duration does not separate two points.
         std::uint16_t forward_order_segment = 0;
@@ -378,16 +385,17 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
         for (std::size_t segment = 0; segment < data.fwd_segment_position; ++segment)
         {
             const auto next = datafacade.GetCoordinateOfNode(forward_geometry[segment + 1]);
-            forward_distance_offset += to_alias<EdgeDistance>(
-                util::coordinate_calculation::greatCircleDistance(segment_source, next));
+            const auto step_length =
+                util::coordinate_calculation::greatCircleDistance(segment_source, next);
+            forward_distance_offset += to_alias<EdgeDistance>(step_length);
 
-            const bool has_length = !(segment_source == next);
             const auto reverse_segment = reverse_weights.size() - segment - 1;
-            if (has_length || forward_weights[segment] != SegmentWeight{0} ||
-                forward_durations[segment] != SegmentDuration{0})
+            if (!is_empty_segment(
+                    step_length, forward_weights[segment], forward_durations[segment]))
                 ++forward_order_segment;
-            if (has_length || reverse_weights[reverse_segment] != SegmentWeight{0} ||
-                reverse_durations[reverse_segment] != SegmentDuration{0})
+            if (!is_empty_segment(step_length,
+                                  reverse_weights[reverse_segment],
+                                  reverse_durations[reverse_segment]))
                 ++reverse_order_segment;
             segment_source = next;
         }
@@ -440,17 +448,28 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
         EdgeDistance reverse_distance =
             to_alias<EdgeDistance>(segment_length - distance_along_segment);
 
-        // Only a segment with length gives ratio 1, and its end is the start of the next
-        // segment.
+        // The end of a segment is the start of the next one. Only a non-empty segment
+        // advances the order counter, using the same definition as the loop above.
+        const bool forward_non_empty =
+            !is_empty_segment(segment_length, forward_weight, forward_duration);
+        const bool reverse_non_empty =
+            !is_empty_segment(segment_length, reverse_weight, reverse_duration);
         const bool at_segment_end = ratio == 1.0;
-        BOOST_ASSERT(!at_segment_end || segment_length > 0.0);
-        const double order_ratio = at_segment_end ? 0.0 : ratio;
+        const bool active_non_empty = (data.forward_segment_id.enabled && forward_non_empty) ||
+                                      (data.reverse_segment_id.enabled && reverse_non_empty);
+        const double order_ratio = (at_segment_end || !active_non_empty) ? 0.0 : ratio;
         if (at_segment_end)
         {
-            BOOST_ASSERT(forward_order_segment < std::numeric_limits<std::uint16_t>::max());
-            BOOST_ASSERT(reverse_order_segment < std::numeric_limits<std::uint16_t>::max());
-            ++forward_order_segment;
-            ++reverse_order_segment;
+            if (forward_non_empty)
+            {
+                BOOST_ASSERT(forward_order_segment < std::numeric_limits<std::uint16_t>::max());
+                ++forward_order_segment;
+            }
+            if (reverse_non_empty)
+            {
+                BOOST_ASSERT(reverse_order_segment < std::numeric_limits<std::uint16_t>::max());
+                ++reverse_order_segment;
+            }
         }
         if (data.forward_segment_id.id != SPECIAL_SEGMENTID)
         {
