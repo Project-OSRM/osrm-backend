@@ -79,4 +79,72 @@ BOOST_AUTO_TEST_CASE(repeated_services_share_a_single_bidirectional_leg)
     BOOST_CHECK_EQUAL(legs.begin()->second.backward, 10);
 }
 
+BOOST_AUTO_TEST_CASE(closed_way_orientation_follows_service_stops)
+{
+    addService(attr::_member(osmium::item_type::node, 3, "stop"),
+               attr::_member(osmium::item_type::node, 2, "stop"),
+               attr::_member(osmium::item_type::node, 4, "stop"),
+               attr::_member(osmium::item_type::way, 10, ""),
+               attr::_member(osmium::item_type::way, 11, ""));
+    addTrack(10, {1, 2, 3, 1});
+    addTrack(11, {1, 4});
+
+    const auto legs = routes.buildLegs();
+    BOOST_REQUIRE_EQUAL(legs.size(), 2);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {3}}).backward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {1}, {4}}).forward, 10);
+}
+
+BOOST_AUTO_TEST_CASE(passing_a_later_stop_does_not_create_a_shortcut)
+{
+    addService(attr::_member(osmium::item_type::node, 1, "stop"),
+               attr::_member(osmium::item_type::node, 2, "stop"),
+               attr::_member(osmium::item_type::node, 3, "stop"),
+               attr::_member(osmium::item_type::way, 10, ""),
+               attr::_member(osmium::item_type::way, 11, ""));
+    addTrack(10, {1, 3, 2});
+    addTrack(11, {2, 4, 3});
+
+    const auto legs = routes.buildLegs();
+    BOOST_REQUIRE_EQUAL(legs.size(), 2);
+    BOOST_CHECK_EQUAL(legs.at({{1}, {3}, {2}}).forward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {4}, {3}}).forward, 10);
+}
+
+BOOST_AUTO_TEST_CASE(closed_way_preserves_incoming_geometry_in_either_direction)
+{
+    addService(attr::_member(osmium::item_type::node, 5, "stop"),
+               attr::_member(osmium::item_type::node, 3, "stop"),
+               attr::_member(osmium::item_type::node, 2, "stop"),
+               attr::_member(osmium::item_type::node, 4, "stop"),
+               attr::_member(osmium::item_type::way, 10, ""),
+               attr::_member(osmium::item_type::way, 11, ""),
+               attr::_member(osmium::item_type::way, 12, ""));
+    addTrack(10, {5, 1});
+    addTrack(11, {1, 2, 3, 1});
+    addTrack(12, {1, 4});
+
+    const auto legs = routes.buildLegs();
+    BOOST_REQUIRE_EQUAL(legs.size(), 3);
+    BOOST_CHECK_EQUAL(legs.at({{3}, {1}, {5}}).backward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {3}}).backward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {1}, {4}}).forward, 10);
+}
+
+BOOST_AUTO_TEST_CASE(repeated_stop_visits_do_not_skip_the_intervening_leg)
+{
+    addService(attr::_member(osmium::item_type::node, 1, "stop"),
+               attr::_member(osmium::item_type::node, 2, "stop"),
+               attr::_member(osmium::item_type::node, 1, "stop"),
+               attr::_member(osmium::item_type::node, 3, "stop"),
+               attr::_member(osmium::item_type::way, 10, ""));
+    addTrack(10, {1, 2, 4, 1, 3});
+
+    const auto legs = routes.buildLegs();
+    BOOST_REQUIRE_EQUAL(legs.size(), 3);
+    BOOST_CHECK_EQUAL(legs.at({{1}, {2}}).forward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{1}, {4}, {2}}).backward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{1}, {3}}).forward, 10);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

@@ -163,6 +163,9 @@ with the expected track type and the profile speed in km/h. During way processin
 `railway_routes:way(way, forward, backward)` supplies the track geometry and its
 permitted directions. The extractor follows connected ways with empty roles in
 relation order. Stops are node members with role `stop`, listed in travel order.
+For each continuous stretch of track, the extractor chooses the traversal that
+serves the most consecutive stops in that order. Passing a later stop along the
+way does not count as serving it.
 The first stop may have role `stop_entry_only` and the last `stop_exit_only`.
 Services with these roles at intermediate stops are skipped.
 The return journey requires its own service in the opposite direction.
@@ -170,7 +173,8 @@ The return journey requires its own service in the opposite direction.
 Only stops shared with the routable network allow boarding or alighting. Tracks
 crossing a street between stops stay separate. Platform members do not create
 links to nearby streets. This model uses profile speeds without timetables or
-waiting times. Explicit access on individual railway ways is handled separately.
+waiting times. A track can be part of a service even when it also permits
+ordinary travel, such as a street shared with a railway.
 
 ### process_node(profile, node, result, relations) {#process_node}
 Process an OSM node to determine whether this node is an obstacle, if it can be passed at all and whether passing it incurs a delay.

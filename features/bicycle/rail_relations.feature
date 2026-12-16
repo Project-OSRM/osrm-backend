@@ -136,6 +136,40 @@ Feature: Bike - Carrying bicycles on rail services
             |        | b     | bx,xy,yc |
             | no     | b,c   | bx,xy,yc |
 
+    Scenario Outline: Bike - A separately routable track member keeps the service connected
+        Given the node map
+            """
+            a 1 b   x   y   c 2 d
+                    |
+                    3
+                    |
+                    e
+            """
+
+        And the ways
+            | nodes | highway   | railway | bicycle   |
+            | ab    | primary   |         |           |
+            | bx    | (nil)     | rail    |           |
+            | xy    | <highway> | rail    | <bicycle> |
+            | yc    | (nil)     | rail    |           |
+            | cd    | primary   |         |           |
+            | xe    | primary   |         |           |
+
+        And the relations
+            | type  | route | bicycle | node:stop | way:     |
+            | route | train | yes     | b,c       | bx,xy,yc |
+
+        When I route I should get
+            | from | to | code    | modes                         |
+            | 1    | 2  | Ok      | cycling,train,cycling,cycling |
+            | 2    | 1  | NoRoute |                               |
+            | 3    | 2  | NoRoute |                               |
+
+        Examples:
+            | highway     | bicycle |
+            | (nil)       | yes     |
+            | residential |         |
+
     Scenario: Bike - The public transport switch disables relation-based travel
         Given the profile file "bicycle" initialized with
         """

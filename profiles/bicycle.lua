@@ -353,10 +353,8 @@ function handle_bicycle_tags(profile,way,result,data)
 
   oneway_handler(profile,way,result,data)
 
-  -- Permission to take a bicycle on a service does not grant access to its tracks.
-  if profile.use_public_transport and (data.railway == 'rail' or data.railway == 'subway')
-      and not data.highway and not data.access and result.forward_speed < 0
-      and result.backward_speed < 0 then
+  -- A service can use tracks that are also routable independently.
+  if profile.use_public_transport and (data.railway == 'rail' or data.railway == 'subway') then
     railway_routes:way(way,
         result.forward_mode ~= mode.inaccessible and not profile.access_tag_blacklist[data.forward_access],
         result.backward_mode ~= mode.inaccessible and not profile.access_tag_blacklist[data.backward_access])

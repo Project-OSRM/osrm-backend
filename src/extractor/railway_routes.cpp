@@ -1,7 +1,6 @@
 #include "extractor/railway_routes.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <string_view>
 #include <utility>
@@ -59,74 +58,136 @@ void RailwayRoutes::addWay(const osmium::Way &way, bool forward, bool backward)
     it->second = std::move(track);
 }
 
+namespace
+{
+// At a given endpoint, paths waiting for the same stop have identical
+// continuations. Keep the one that has served the most consecutive stops.
+struct Traversal
+{
+    std::vector<OSMNodeID> nodes;
+    std::vector<std::size_t> stops;
+};
+using Candidates = std::map<std::size_t, Traversal>;
+using Ends = std::map<OSMNodeID, Candidates>;
+
+void visitStop(Candidates &paths, OSMNodeID node, const std::vector<std::size_t> &indices)
+{
+    // Visit repeated occurrences in reverse order so a single
+    // node cannot satisfy two successive stops.
+    for (const auto index : indices)
+    {
+        const auto incoming = paths.find(index);
+        auto &outgoing = paths[index + 1];
+        if (incoming != paths.end())
+        {
+            auto &path = incoming->second;
+            path.stops.push_back(path.nodes.size() - 1);
+            if (path.stops.size() > outgoing.stops.size())
+                outgoing = std::move(path);
+            paths.erase(incoming);
+        }
+        else if (outgoing.stops.empty())
+            outgoing = {{node}, {0}};
+    }
+}
+
+void finishStretch(Ends &previous, RailwayRoutes::Legs &legs, double speed_kmh)
+{
+    // Commit a single direction for each continuous stretch of track.
+    const Traversal *best = nullptr;
+    for (const auto &[end, candidates] : previous)
+        for (const auto &[next, path] : candidates)
+            if (!best || path.stops.size() > best->stops.size())
+                best = &path;
+
+    if (best)
+    {
+        const auto begin = best->nodes.begin();
+        for (std::size_t i = 1; i < best->stops.size(); ++i)
+        {
+            std::vector<OSMNodeID> leg(begin + best->stops[i - 1], begin + best->stops[i] + 1);
+            if (leg.front() == leg.back())
+                continue;
+            const bool reverse = leg.front() > leg.back();
+            if (reverse)
+                std::reverse(leg.begin(), leg.end());
+            auto &speeds = legs[std::move(leg)];
+            auto &speed = reverse ? speeds.backward : speeds.forward;
+            speed = std::max(speed, speed_kmh);
+        }
+    }
+    previous.clear();
+}
+} // namespace
+
 RailwayRoutes::Legs RailwayRoutes::buildLegs()
 {
     Legs legs;
     for (const auto &service : m_services)
     {
-        // A regional extract may contain only part of the service. Only join
-        // consecutive stops that occur on one continuous stretch of track.
-        std::unordered_multimap<OSMNodeID, OSMNodeID> next_stop;
-        for (auto it = service.stops.begin() + 1; it != service.stops.end(); ++it)
-            next_stop.emplace(*(it - 1), *it);
-        next_stop.emplace(service.stops.back(), SPECIAL_OSM_NODEID);
+        std::unordered_map<OSMNodeID, std::vector<std::size_t>> occurrences;
+        for (auto index = service.stops.size(); index > 0; --index)
+            occurrences[service.stops[index - 1]].push_back(index - 1);
 
-        // Each way may be drawn in either direction. Keep the path from the
-        // last stop to each reachable end of the preceding way. A missing or
-        // disconnected track breaks the chain without discarding later stops.
-        std::array<Path, 2> previous;
+        Ends previous;
         for (const auto id : service.ways)
         {
             const auto &track = m_tracks.at(id);
             const auto &nodes = track.nodes;
-            std::array<Path, 2> current;
-            const auto follow = [&](auto first, auto last, Path &path)
+            if (track.railway != service.railway || nodes.empty())
             {
-                for (auto &prefix : previous)
-                    if (!prefix.empty() && prefix.back() == *first)
-                    {
-                        path = std::move(prefix);
-                        break;
-                    }
+                finishStretch(previous, legs, service.speed);
+                continue;
+            }
 
+            // Missing members in a regional extract break the chain. Start
+            // again at the first available stop after the gap.
+            if (!(track.forward && previous.contains(nodes.front())) &&
+                !(track.backward && previous.contains(nodes.back())))
+                finishStretch(previous, legs, service.speed);
+
+            Ends current;
+            const auto follow = [&](auto first, const auto &last, bool fork)
+            {
+                const auto source = previous.find(*first);
+                if (!previous.empty() && source == previous.end())
+                    return;
+
+                Candidates paths;
+                if (source != previous.end())
+                    paths = fork ? source->second : std::move(source->second);
+
+                auto last_node = source == previous.end() ? SPECIAL_OSM_NODEID : *first;
                 for (; first != last; ++first)
                 {
                     const auto node = *first;
-                    if (!path.empty() && path.back() == node)
+                    if (last_node == node)
                         continue;
-                    if (!path.empty())
-                        path.push_back(node);
-                    if (!next_stop.contains(node))
-                        continue;
+                    last_node = node;
+                    for (auto &[next, path] : paths)
+                        if (next != service.stops.size())
+                            path.nodes.push_back(node);
 
-                    if (path.size() > 1 && path.front() != node)
-                    {
-                        const auto [begin, end] = next_stop.equal_range(path.front());
-                        if (std::any_of(begin,
-                                        end,
-                                        [node](const auto &stop) { return stop.second == node; }))
-                        {
-                            // Deduplicate shared legs, including opposite services.
-                            const bool reverse = path.front() > node;
-                            if (reverse)
-                                std::reverse(path.begin(), path.end());
-                            auto &speeds = legs[path];
-                            auto &speed = reverse ? speeds.backward : speeds.forward;
-                            speed = std::max(speed, service.speed);
-                        }
-                    }
-                    path.assign(1, node);
+                    const auto stop = occurrences.find(node);
+                    if (stop != occurrences.end())
+                        visitStop(paths, node, stop->second);
+                }
+                auto &destination = current[last_node];
+                for (auto &[next, path] : paths)
+                {
+                    auto &candidate = destination[next];
+                    if (path.stops.size() > candidate.stops.size())
+                        candidate = std::move(path);
                 }
             };
-            if (track.railway == service.railway && !nodes.empty())
-            {
-                if (track.forward)
-                    follow(nodes.begin(), nodes.end(), current[0]);
-                if (track.backward)
-                    follow(nodes.rbegin(), nodes.rend(), current[1]);
-            }
+            // Both directions of a closed way can extend the same prefix.
+            if (track.forward)
+                follow(nodes.begin(), nodes.end(), track.backward && nodes.front() == nodes.back());
+            if (track.backward)
+                follow(nodes.rbegin(), nodes.rend(), false);
             previous = std::move(current);
         }
+        finishStretch(previous, legs, service.speed);
     }
     m_services.clear();
     m_tracks.clear();
