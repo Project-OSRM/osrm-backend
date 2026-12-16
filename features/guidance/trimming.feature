@@ -52,3 +52,28 @@ Feature: General Post-Processing related features
         When I route I should get
             | waypoints | route |
             | a,j       | ef,ef |
+
+    Scenario: A turn within a metre of departure keeps the approach distance and geometry
+        Given the node locations
+            | node | lat       | lon       |
+            | a    | 1.0       | 1.0       |
+            | b    | 1.0       | 1.0026949 |
+            | n    | 1.0026949 | 1.0026949 |
+            | e    | 1.0       | 1.0053898 |
+            | 1    | 1.0       | 1.0026904 |
+            | 2    | 1.0018    | 1.0026949 |
+            | 3    | 1.000005  | 1.0026949 |
+
+        And the ways
+            | nodes |
+            | ab    |
+            | bn    |
+            | be    |
+
+        And the query options
+            | annotations | nodes |
+
+        When I route I should get
+            | waypoints | route | turns         | distance | distances | a:nodes |
+            | 1,2       | bn,bn | depart,arrive | 199.6m   | 199.6m,0m | abn     |
+            | 1,3       | bn,bn | depart,arrive | 1.1m     | 1.1m,0m   | abn     |
