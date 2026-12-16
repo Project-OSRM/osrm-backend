@@ -423,7 +423,7 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
         // Then float rounding cannot give a point on an earlier segment a smaller distance.
         auto segment_target = datafacade.GetCoordinateOfNode(forward_geometry.back());
         for (std::size_t segment = forward_geometry.size() - 1;
-             segment > data.fwd_segment_position + 1;
+             segment > std::size_t{data.fwd_segment_position} + 1;
              --segment)
         {
             const auto previous = datafacade.GetCoordinateOfNode(forward_geometry[segment - 1]);
