@@ -151,6 +151,7 @@ function setup()
     },
 
     railway_speeds = {
+      rail = 10,
       train = 10,
       railway = 10,
       subway = 10,
@@ -438,7 +439,8 @@ function speed_handler(profile,way,result,data)
     result.backward_speed = profile.platform_speeds[data.public_transport]
     data.way_type_allows_pushing = true
   -- railways
-  elseif profile.use_public_transport and data.railway and profile.railway_speeds[data.railway] and profile.access_tag_whitelist[data.access] then
+  elseif profile.use_public_transport and profile.railway_speeds[data.railway]
+      and not profile.bicycle_speeds[data.highway] and profile.access_tag_whitelist[data.access] then
     result.forward_mode = mode.train
     result.backward_mode = mode.train
     result.forward_speed = profile.railway_speeds[data.railway]

@@ -123,6 +123,7 @@
         {"key": "capacity:car", "description": "used for movable bridges"},
         {"key": "side_road", "value": "yes", "description": "gets speed penalty"},
         {"key": "side_road", "value": "rotary", "description": "gets speed penalty"},
+        {"key": "railway", "value": "rail", "object_types": ["way"], "description": "Train travel in the bicycle profile with explicit permission"},
         {"key": "route", "object_types": ["way"]},
         {"key": "highway", "value": "crossing", "object_types": ["node"]},
         {"key": "highway", "value": "give_way", "object_types": ["node"]},
