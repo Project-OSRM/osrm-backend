@@ -12,12 +12,18 @@
 
 #include "storage/tar_fwd.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <unordered_map>
 #include <unordered_set>
 
 namespace osrm::extractor
 {
+
+namespace detail
+{
+NodeID checkedNodeCount(std::uint64_t count);
+}
 
 /**
  * Uses  memory containers to store all the data that

@@ -170,6 +170,54 @@ Feature: Bike - Carrying bicycles on rail services
             | (nil)       | yes     |
             | residential |         |
 
+    Scenario: Bike - The only service runs from the higher stop ID to the lower one
+        Given the node map
+            """
+            a 1 b   x   c 2 d
+            """
+
+        And the ways
+            | nodes | highway     | railway |
+            | ab    | residential |         |
+            | bxc   | (nil)       | rail    |
+            | cd    | residential |         |
+
+        And the relations
+            | type  | route | bicycle | node:stop | way: |
+            | route | train | yes     | c,b       | bxc  |
+
+        When I route I should get
+            | from | to | code    | modes                         |
+            | 1    | 2  | NoRoute |                               |
+            | 2    | 1  | Ok      | cycling,train,cycling,cycling |
+
+    Scenario: Bike - A missing geometry node invalidates only its service leg
+        Given the node map
+            """
+            a 1 b   x   c   d 2 e
+                        |
+                        3
+                        |
+                        f
+            """
+
+        And the ways
+            | nodes | highway     | railway |
+            | ab    | residential |         |
+            | bxcd  | (nil)       | rail    |
+            | de    | residential |         |
+            | cf    | residential |         |
+
+        And the relations
+            | type  | route | bicycle | node:stop | way: |
+            | route | train | yes     | b,c,d     | bxcd |
+
+        And node "x" is removed from OSM data
+        When I route I should get
+            | from | to | code    | modes                         |
+            | 1    | 2  | NoRoute |                               |
+            | 3    | 2  | Ok      | cycling,train,cycling,cycling |
+
     Scenario: Bike - The public transport switch disables relation-based travel
         Given the profile file "bicycle" initialized with
         """

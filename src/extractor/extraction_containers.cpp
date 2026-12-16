@@ -472,6 +472,14 @@ void ExtractionContainers::WriteCharData(const std::string &file_name)
     log << "ok, after " << TIMER_SEC(write_index) << "s";
 }
 
+NodeID detail::checkedNodeCount(std::uint64_t count)
+{
+    if (count > std::numeric_limits<NodeID>::max())
+        throw util::exception("Node count " + std::to_string(count) + " exceeds the limit of " +
+                              std::to_string(std::numeric_limits<NodeID>::max()) + SOURCE_REF);
+    return static_cast<NodeID>(count);
+}
+
 void ExtractionContainers::checkUsedNodeCount(std::size_t original_used_count)
 {
     const auto dropped_count = original_used_count - used_node_id_list.size();
@@ -481,13 +489,7 @@ void ExtractionContainers::checkUsedNodeCount(std::size_t original_used_count)
                               << " node(s) referenced by ways were not found in the input data"
                                  " and will be ignored";
     }
-    if (used_node_id_list.size() > std::numeric_limits<NodeID>::max())
-    {
-        throw util::exception("There are too many nodes remaining after filtering, OSRM only "
-                              "supports 2^32 unique nodes, but there were " +
-                              std::to_string(used_node_id_list.size()) + SOURCE_REF);
-    }
-    max_internal_node_id = boost::numeric_cast<std::uint64_t>(used_node_id_list.size());
+    max_internal_node_id = detail::checkedNodeCount(used_node_id_list.size());
 }
 
 void ExtractionContainers::PrepareNodes(NodeLocationIndex *locations, std::size_t extra_nodes)
@@ -652,11 +654,12 @@ void ExtractionContainers::appendRailwayEdges(const RailwayRoutes::Legs &legs)
         if (std::find(nodes.begin(), nodes.end(), SPECIAL_NODEID) != nodes.end())
             continue;
 
+        // Check the whole leg before copying any intermediate geometry vertices.
+        const std::uint64_t extra_nodes = nodes.size() - 2;
+        max_internal_node_id = detail::checkedNodeCount(used_nodes.size() + extra_nodes);
         // Keep real coordinates and OSM IDs, but only share graph vertices at stops.
         for (auto it = nodes.begin() + 1; it != nodes.end() - 1; ++it)
         {
-            if (used_nodes.size() >= SPECIAL_NODEID)
-                throw util::exception("Too many nodes for rail service geometry" + SOURCE_REF);
             used_nodes.push_back(used_nodes[*it]);
             *it = static_cast<NodeID>(used_nodes.size() - 1);
         }
@@ -685,7 +688,7 @@ void ExtractionContainers::appendRailwayEdges(const RailwayRoutes::Legs &legs)
                     emit(speeds.backward, false, true);
             });
     }
-    max_internal_node_id = static_cast<unsigned>(used_nodes.size());
+    BOOST_ASSERT(max_internal_node_id == used_nodes.size());
 }
 
 void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environment,
