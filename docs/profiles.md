@@ -143,20 +143,34 @@ classes                               | Sequence         | Determines the allowe
 restrictions                          | Sequence         | Determines which turn restrictions will be used for this profile.
 suffix_list                           | Set              | List of name suffixes needed for determining if "Highway 101 NW" the same road as "Highway 101 ES".
 relation_types @anchor relation_types | Sequence         | Determines which relation types should be stored for reference. Only these relation types will be queryable using the `relations` parameter in @ref process_node, @ref process_way, and @ref process_relation.
+route_relations                       | Sequence         | Selects `route=*` values on `type=route` relations to pass to @ref process_relation without storing every route in the relations index.
 
 ### process_relation(profile, relation, relations) {#process_relation}
 
-@note This function is called only if @ref pedestrian_areas "area meshing" is
-configured.  At present the only thing you can do here is to register areas for meshing.
-
-The `process_relation` function is called for every relation in an early stage, before
-@ref process_node and @ref process_way are being called.
+The extractor calls `process_relation` before @ref process_node and @ref process_way
+for services selected by `route_relations`. When @ref pedestrian_areas "area meshing"
+is enabled, it calls this function for every relation.
 
 Argument  | Type       | Description
 ----------|------------|-------------------------------------------
 profile   | Properties | The @ref properties configured in `setup`.
 relation  | Relation   | The relation to process.
 relations | Relations  | Contains the parent relations of `relation`.
+
+The bicycle profile accepts train and subway services with `bicycle=yes` when
+`use_public_transport` is enabled. It calls `railway_routes:relation(relation, railway, speed)`
+with the expected track type and the profile speed in km/h. During way processing,
+`railway_routes:way(way, forward, backward)` supplies the track geometry and its
+permitted directions. The extractor follows connected ways with empty roles in
+relation order. Stops are node members with role `stop`, listed in travel order.
+The first stop may have role `stop_entry_only` and the last `stop_exit_only`.
+Services with these roles at intermediate stops are skipped.
+The return journey requires its own service in the opposite direction.
+
+Only stops shared with the routable network allow boarding or alighting. Tracks
+crossing a street between stops stay separate. Platform members do not create
+links to nearby streets. This model uses profile speeds without timetables or
+waiting times. Explicit access on individual railway ways is handled separately.
 
 ### process_node(profile, node, result, relations) {#process_node}
 Process an OSM node to determine whether this node is an obstacle, if it can be passed at all and whether passing it incurs a delay.

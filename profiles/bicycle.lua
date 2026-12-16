@@ -36,6 +36,7 @@ function setup()
     turn_penalty              = 6,
     turn_bias                 = 1.4,
     use_public_transport      = true,
+    route_relations           = Sequence { 'train', 'subway' },
 
     -- Exclude narrow ways, in particular to route with cargo bike
     width                     = nil, -- Cargo bike could 0.5 width, in meters
@@ -283,6 +284,19 @@ function process_node(profile, node, result)
   result.traffic_lights = TrafficSignal.get_value(node)
 end
 
+function process_relation(profile, relation)
+  if not profile.use_public_transport or not relation:has_tag('type', 'route')
+      or not relation:has_tag('bicycle', 'yes') then
+    return
+  end
+
+  local route = relation:get_value_by_key('route')
+  local railway = route == 'train' and 'rail' or route == 'subway' and 'subway'
+  if railway and profile.railway_speeds[railway] then
+    railway_routes:relation(relation, railway, profile.railway_speeds[railway])
+  end
+end
+
 function handle_bicycle_tags(profile,way,result,data)
     -- initial routability check, filters out buildings, boundaries, etc
   data.route = way:get_value_by_key("route")
@@ -338,6 +352,15 @@ function handle_bicycle_tags(profile,way,result,data)
   speed_handler(profile,way,result,data)
 
   oneway_handler(profile,way,result,data)
+
+  -- Permission to take a bicycle on a service does not grant access to its tracks.
+  if profile.use_public_transport and (data.railway == 'rail' or data.railway == 'subway')
+      and not data.highway and not data.access and result.forward_speed < 0
+      and result.backward_speed < 0 then
+    railway_routes:way(way,
+        result.forward_mode ~= mode.inaccessible and not profile.access_tag_blacklist[data.forward_access],
+        result.backward_mode ~= mode.inaccessible and not profile.access_tag_blacklist[data.backward_access])
+  end
 
   cycleway_handler(profile,way,result,data)
 
@@ -788,5 +811,6 @@ return {
   setup = setup,
   process_way = process_way,
   process_node = process_node,
-  process_turn = process_turn
+  process_turn = process_turn,
+  process_relation = process_relation
 }

@@ -5,6 +5,7 @@
 #include "extractor/node_location_index.hpp"
 #include "extractor/nodes_of_way.hpp"
 #include "extractor/query_node.hpp"
+#include "extractor/railway_routes.hpp"
 #include "extractor/record_spool.hpp"
 #include "extractor/restriction.hpp"
 #include "extractor/scripting_environment.hpp"
@@ -33,10 +34,11 @@ class ExtractionContainers
     ReferencedWays IdentifyRestrictionWays();
     ReferencedWays IdentifyManeuverOverrideWays();
 
-    void PrepareNodes(NodeLocationIndex *locations);
+    void PrepareNodes(NodeLocationIndex *locations, std::size_t extra_nodes);
     void checkUsedNodeCount(std::size_t original_used_count);
     void PrepareManeuverOverrides(const ReferencedWays &maneuver_override_ways);
     void PrepareRestrictions(const ReferencedWays &restriction_ways);
+    void appendRailwayEdges(const RailwayRoutes::Legs &legs);
     void PrepareEdges(ScriptingEnvironment &scripting_environment,
                       RecordSpool<NodeBasedEdge> &prepared_edges);
 

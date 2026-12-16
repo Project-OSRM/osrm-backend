@@ -436,7 +436,17 @@ void ExtractionContainers::PrepareData(ScriptingEnvironment &scripting_environme
     way_node_id_offsets.clear();
     way_node_id_offsets.shrink_to_fit();
 
-    PrepareNodes(locations);
+    auto legs = scripting_environment.m_railway_routes.buildLegs();
+    std::size_t extra_nodes = 0;
+    for (const auto &[path, speeds] : legs)
+    {
+        BOOST_ASSERT(path.size() >= 2);
+        used_node_id_list.insert(used_node_id_list.end(), path.begin(), path.end());
+        extra_nodes += path.size() - 2;
+    }
+    PrepareNodes(locations, extra_nodes);
+    appendRailwayEdges(legs);
+    legs.clear();
     releaseUnusedHeapPages();
     restoreEdges();
     PrepareEdges(scripting_environment, prepared_edges);
@@ -480,7 +490,7 @@ void ExtractionContainers::checkUsedNodeCount(std::size_t original_used_count)
     max_internal_node_id = boost::numeric_cast<std::uint64_t>(used_node_id_list.size());
 }
 
-void ExtractionContainers::PrepareNodes(NodeLocationIndex *locations)
+void ExtractionContainers::PrepareNodes(NodeLocationIndex *locations, std::size_t extra_nodes)
 {
     {
         util::UnbufferedLog log;
@@ -519,7 +529,7 @@ void ExtractionContainers::PrepareNodes(NodeLocationIndex *locations)
                               });
             locations->clear();
             releaseUnusedHeapPages();
-            used_nodes.reserve(original_used_count);
+            used_nodes.reserve(original_used_count + extra_nodes);
             for (std::size_t index = 0; index < original_used_count; ++index)
             {
                 if (selected_locations[index].is_undefined())
@@ -590,6 +600,7 @@ void ExtractionContainers::PrepareNodes(NodeLocationIndex *locations)
         util::UnbufferedLog log;
         log << "Confirming/Writing used nodes     ... ";
         TIMER_START(write_nodes);
+        used_nodes.reserve(used_node_id_list.size() + extra_nodes);
         // identify all used nodes by a merging step of two sorted lists
         auto node_iterator = all_nodes_list.begin();
         const auto all_nodes_list_end = all_nodes_list.end();
@@ -622,6 +633,61 @@ void ExtractionContainers::PrepareNodes(NodeLocationIndex *locations)
     util::Log() << "Processed " << max_internal_node_id << " nodes";
 }
 
+void ExtractionContainers::appendRailwayEdges(const RailwayRoutes::Legs &legs)
+{
+    if (legs.empty())
+        return;
+
+    const auto annotation =
+        boost::numeric_cast<AnnotationID>(all_edges_annotation_data_list.size());
+    all_edges_annotation_data_list.push_back(
+        {EMPTY_STRINGVIEWID, INVALID_LANE_DESCRIPTIONID, 0, TRAVEL_MODE_TRAIN, false});
+    for (const auto &[path, speeds] : legs)
+    {
+        std::vector<NodeID> nodes;
+        nodes.reserve(path.size());
+        for (const auto id : path)
+            nodes.push_back(mapExternalToInternalNodeID(
+                used_node_id_list.begin(), used_node_id_list.end(), id));
+        if (std::find(nodes.begin(), nodes.end(), SPECIAL_NODEID) != nodes.end())
+            continue;
+
+        // Keep real coordinates and OSM IDs, but only share graph vertices at stops.
+        for (auto it = nodes.begin() + 1; it != nodes.end() - 1; ++it)
+        {
+            if (used_nodes.size() >= SPECIAL_NODEID)
+                throw util::exception("Too many nodes for rail service geometry" + SOURCE_REF);
+            used_nodes.push_back(used_nodes[*it]);
+            *it = static_cast<NodeID>(used_nodes.size() - 1);
+        }
+
+        util::for_each_pair(
+            nodes,
+            [&](const NodeID from, const NodeID to)
+            {
+                const auto emit = [&](double speed, bool forward, bool backward)
+                {
+                    using Value = detail::ByEdgeOrByMeterValue;
+                    const Value cost(Value::by_meter, speed / 3.6);
+                    InternalExtractorEdge input(
+                        used_nodes[from].node_id, used_nodes[to].node_id, cost, cost, {});
+                    input.result.source = from;
+                    input.result.target = to;
+                    input.result.annotation_data = annotation;
+                    input.result.flags.forward = forward;
+                    input.result.flags.backward = backward;
+                    input.result.flags.road_classification.SetLowPriorityFlag(true);
+                    appendEdge(input);
+                };
+                if (speeds.forward > 0)
+                    emit(speeds.forward, true, speeds.forward == speeds.backward);
+                if (speeds.backward > 0 && speeds.forward != speeds.backward)
+                    emit(speeds.backward, false, true);
+            });
+    }
+    max_internal_node_id = static_cast<unsigned>(used_nodes.size());
+}
+
 void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environment,
                                         RecordSpool<NodeBasedEdge> &prepared_edges)
 {
@@ -644,7 +710,8 @@ void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environm
         auto edge_iterator = all_edges_list.begin();
 
         const auto all_edges_list_end = all_edges_list.end();
-        const auto used_nodes_end = used_nodes.end();
+        // Only the original vertices form the sorted OSM lookup range.
+        const auto used_nodes_end = used_nodes.begin() + used_node_id_list.size();
 
         while (edge_iterator != all_edges_list_end && node_iterator != used_nodes_end)
         {
@@ -673,11 +740,10 @@ void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environm
 
             BOOST_ASSERT(edge_iterator->result.osm_source_id == node_iterator->node_id);
 
-            // assign new node id
-            const auto node_id = mapExternalToInternalNodeID(
-                used_node_id_list.begin(), used_node_id_list.end(), node_iterator->node_id);
-            BOOST_ASSERT(node_id != SPECIAL_NODEID);
-            edge_iterator->result.source = node_id;
+            // Service edges already have their own internal geometry vertices.
+            if (edge_iterator->result.source == SPECIAL_NODEID)
+                edge_iterator->result.source =
+                    static_cast<NodeID>(node_iterator - used_nodes.begin());
 
             edge_iterator->source_coordinate.lat = node_iterator->lat;
             edge_iterator->source_coordinate.lon = node_iterator->lon;
@@ -715,7 +781,7 @@ void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environm
         auto node_iterator = used_nodes.begin();
         auto edge_iterator = all_edges_list.begin();
         const auto all_edges_list_end_ = all_edges_list.end();
-        const auto used_nodes_end_ = used_nodes.end();
+        const auto used_nodes_end_ = used_nodes.begin() + used_node_id_list.size();
 
         const auto weight_multiplier =
             scripting_environment.GetProfileProperties().GetWeightMultiplier();
@@ -779,11 +845,8 @@ void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environm
                 {1}, to_alias<EdgeDuration>(std::round(segment.duration * 10.)));
             edge.distance = to_alias<EdgeDistance>(accurate_distance);
 
-            // assign new node id
-            const auto node_id = mapExternalToInternalNodeID(
-                used_node_id_list.begin(), used_node_id_list.end(), node_iterator->node_id);
-            BOOST_ASSERT(node_id != SPECIAL_NODEID);
-            edge.target = node_id;
+            if (edge.target == SPECIAL_NODEID)
+                edge.target = static_cast<NodeID>(node_iterator - used_nodes.begin());
 
             // orient edges consistently: source id < target id
             // important for multi-edge removal
