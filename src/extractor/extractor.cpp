@@ -814,12 +814,15 @@ Extractor::ParsedOSMData Extractor::ParseOSMData(ScriptingEnvironment &scripting
                               SOURCE_REF);
     }
 
+    // A profile may use the train class only on relation-generated edges.
+    SetClassNames(scripting_environment.GetClassNames(), classes_map, profile_properties);
+    const auto train = classes_map.find("train");
     extraction_containers.PrepareData(scripting_environment,
                                       config.GetPath(".osrm.names").string(),
                                       reuse_location_index ? &location_cache : nullptr,
-                                      prepared_edges);
+                                      prepared_edges,
+                                      train == classes_map.end() ? ClassData{0} : train->second);
 
-    SetClassNames(scripting_environment.GetClassNames(), classes_map, profile_properties);
     auto excludable_classes = scripting_environment.GetExcludableClasses();
     SetExcludableClasses(classes_map, excludable_classes, profile_properties);
     files::writeProfileProperties(config.GetPath(".osrm.properties").string(), profile_properties);

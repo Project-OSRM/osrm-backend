@@ -158,8 +158,9 @@ relation  | Relation   | The relation to process.
 relations | Relations  | Contains the parent relations of `relation`.
 
 The bicycle profile accepts train and subway services with `bicycle=yes` when
-`use_public_transport` is enabled. It calls `railway_routes:relation(relation, railway, speed)`
-with the expected track type and the profile speed in km/h. During way processing,
+`use_public_transport` is enabled. It calls `railway_routes:relation(relation, railway, speed, rate)`
+with the expected track type, speed in km/h and rate in meters per unit of routing
+weight. During way processing,
 `railway_routes:way(way, forward, backward)` supplies the track geometry and its
 permitted directions. The extractor follows connected ways with empty roles in
 relation order. Stops are node members with role `stop`, listed in travel order.
@@ -175,6 +176,21 @@ crossing a street between stops stay separate. Platform members do not create
 links to nearby streets. This model uses profile speeds without timetables or
 waiting times. A track can be part of a service even when it also permits
 ordinary travel, such as a street shared with a railway.
+
+The default `bicycle` weight uses travel time in seconds for ordinary travel.
+For train and subway legs it multiplies the time on board by
+`train_weight_multiplier` (default 1.5) and adds `train_boarding_penalty`
+(default 900 seconds) when entering train mode. Staying on the train through
+intermediate stops incurs no additional boarding cost. These preferences affect
+route selection and leave the reported duration unchanged. The optional
+`cyclability` weight also uses these preferences. The `duration` and `distance`
+weights retain their respective units without rail penalties.
+
+The bicycle profile supports `exclude=train`, `exclude=ferry` and
+`exclude=train,ferry`. The train class covers all train-mode edges, including
+subways. Streets shared with a railway remain available for cycling. Each
+configured exclusion combination requires additional preprocessing and storage.
+Rebuild the routing data after changing the profile.
 
 ### process_node(profile, node, result, relations) {#process_node}
 Process an OSM node to determine whether this node is an obstacle, if it can be passed at all and whether passing it incurs a delay.

@@ -425,7 +425,8 @@ void ExtractionContainers::restoreEdges()
 void ExtractionContainers::PrepareData(ScriptingEnvironment &scripting_environment,
                                        const std::string &name_file_name,
                                        NodeLocationIndex *locations,
-                                       RecordSpool<NodeBasedEdge> &prepared_edges)
+                                       RecordSpool<NodeBasedEdge> &prepared_edges,
+                                       ClassData train_class)
 {
     const auto restriction_ways = IdentifyRestrictionWays();
     const auto maneuver_override_ways = IdentifyManeuverOverrideWays();
@@ -438,14 +439,14 @@ void ExtractionContainers::PrepareData(ScriptingEnvironment &scripting_environme
 
     auto legs = scripting_environment.m_railway_routes.buildLegs();
     std::size_t extra_nodes = 0;
-    for (const auto &[path, speeds] : legs)
+    for (const auto &[path, leg] : legs)
     {
         BOOST_ASSERT(path.size() >= 2);
         used_node_id_list.insert(used_node_id_list.end(), path.begin(), path.end());
         extra_nodes += path.size() - 2;
     }
     PrepareNodes(locations, extra_nodes);
-    appendRailwayEdges(legs);
+    appendRailwayEdges(legs, train_class);
     legs.clear();
     releaseUnusedHeapPages();
     restoreEdges();
@@ -635,7 +636,8 @@ void ExtractionContainers::PrepareNodes(NodeLocationIndex *locations, std::size_
     util::Log() << "Processed " << max_internal_node_id << " nodes";
 }
 
-void ExtractionContainers::appendRailwayEdges(const RailwayRoutes::Legs &legs)
+void ExtractionContainers::appendRailwayEdges(const RailwayRoutes::Legs &legs,
+                                              ClassData train_class)
 {
     if (legs.empty())
         return;
@@ -643,8 +645,8 @@ void ExtractionContainers::appendRailwayEdges(const RailwayRoutes::Legs &legs)
     const auto annotation =
         boost::numeric_cast<AnnotationID>(all_edges_annotation_data_list.size());
     all_edges_annotation_data_list.push_back(
-        {EMPTY_STRINGVIEWID, INVALID_LANE_DESCRIPTIONID, 0, TRAVEL_MODE_TRAIN, false});
-    for (const auto &[path, speeds] : legs)
+        {EMPTY_STRINGVIEWID, INVALID_LANE_DESCRIPTIONID, train_class, TRAVEL_MODE_TRAIN, false});
+    for (const auto &[path, leg] : legs)
     {
         std::vector<NodeID> nodes;
         nodes.reserve(path.size());
@@ -668,12 +670,13 @@ void ExtractionContainers::appendRailwayEdges(const RailwayRoutes::Legs &legs)
             nodes,
             [&](const NodeID from, const NodeID to)
             {
-                const auto emit = [&](double speed, bool forward, bool backward)
+                const auto emit = [&](const RailwayRoutes::Cost &cost, bool forward, bool backward)
                 {
                     using Value = detail::ByEdgeOrByMeterValue;
-                    const Value cost(Value::by_meter, speed / 3.6);
+                    const Value weight(Value::by_meter, cost.rate);
+                    const Value duration(Value::by_meter, cost.speed / 3.6);
                     InternalExtractorEdge input(
-                        used_nodes[from].node_id, used_nodes[to].node_id, cost, cost, {});
+                        used_nodes[from].node_id, used_nodes[to].node_id, weight, duration, {});
                     input.result.source = from;
                     input.result.target = to;
                     input.result.annotation_data = annotation;
@@ -682,10 +685,10 @@ void ExtractionContainers::appendRailwayEdges(const RailwayRoutes::Legs &legs)
                     input.result.flags.road_classification.SetLowPriorityFlag(true);
                     appendEdge(input);
                 };
-                if (speeds.forward > 0)
-                    emit(speeds.forward, true, speeds.forward == speeds.backward);
-                if (speeds.backward > 0 && speeds.forward != speeds.backward)
-                    emit(speeds.backward, false, true);
+                if (leg.forward.speed > 0)
+                    emit(leg.forward, true, leg.forward == leg.backward);
+                if (leg.backward.speed > 0 && leg.forward != leg.backward)
+                    emit(leg.backward, false, true);
             });
     }
     BOOST_ASSERT(max_internal_node_id == used_nodes.size());

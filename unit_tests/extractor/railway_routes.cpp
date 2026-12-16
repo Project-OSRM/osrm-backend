@@ -25,7 +25,7 @@ struct RailwayFixture
     template <typename... Members> void addService(Members... members)
     {
         const auto pos = osmium::builder::add_relation(buffer, members...);
-        routes.addRelation(buffer.get<osmium::Relation>(pos), "rail", 10);
+        routes.addRelation(buffer.get<osmium::Relation>(pos), "rail", 10, 10 / 3.6);
     }
 
     void addTrack(int id, std::initializer_list<osmium::object_id_type> nodes)
@@ -67,9 +67,32 @@ BOOST_AUTO_TEST_CASE(invalid_service_speeds_do_not_create_legs)
                                -1.,
                                std::numeric_limits<double>::infinity(),
                                std::numeric_limits<double>::quiet_NaN()})
-        routes.addRelation(buffer.get<osmium::Relation>(pos), "rail", speed);
+    {
+        routes.addRelation(buffer.get<osmium::Relation>(pos), "rail", speed, 1);
+        routes.addRelation(buffer.get<osmium::Relation>(pos), "rail", 10, speed);
+    }
     addTrack(10, {1, 2});
     BOOST_CHECK(routes.buildLegs().empty());
+}
+
+BOOST_AUTO_TEST_CASE(shared_service_legs_keep_the_lowest_weight_and_its_corresponding_speed)
+{
+    const auto pos =
+        osmium::builder::add_relation(buffer,
+                                      attr::_member(osmium::item_type::node, 1, "stop"),
+                                      attr::_member(osmium::item_type::node, 2, "stop"),
+                                      attr::_member(osmium::item_type::way, 10, ""));
+    const auto &service = buffer.get<osmium::Relation>(pos);
+    routes.addRelation(service, "rail", 10, 2);
+    routes.addRelation(service, "rail", 20, 1);
+    routes.addRelation(service, "rail", 12, 2);
+    addTrack(10, {1, 2});
+
+    const auto legs = routes.buildLegs();
+    BOOST_REQUIRE_EQUAL(legs.size(), 1);
+    const auto &cost = legs.begin()->second.forward;
+    BOOST_CHECK_EQUAL(cost.speed, 12);
+    BOOST_CHECK_EQUAL(cost.rate, 2);
 }
 
 BOOST_AUTO_TEST_CASE(restricted_intermediate_stops_cannot_be_used_as_regular_stops)
@@ -102,7 +125,7 @@ BOOST_AUTO_TEST_CASE(a_loop_back_to_the_same_stop_does_not_create_a_self_edge)
     addTrack(10, {1, 2, 1, 3});
     const auto legs = routes.buildLegs();
     BOOST_REQUIRE_EQUAL(legs.size(), 1);
-    BOOST_CHECK_EQUAL(legs.at({{1}, {3}}).forward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{1}, {3}}).forward.speed, 10);
 }
 
 BOOST_AUTO_TEST_CASE(clipped_service_keeps_only_connected_consecutive_stops)
@@ -119,10 +142,10 @@ BOOST_AUTO_TEST_CASE(clipped_service_keeps_only_connected_consecutive_stops)
 
     const auto legs = routes.buildLegs();
     BOOST_REQUIRE_EQUAL(legs.size(), 1);
-    const auto &[path, speeds] = *legs.begin();
+    const auto &[path, leg] = *legs.begin();
     BOOST_CHECK((path == std::vector<OSMNodeID>{{2}, {4}, {3}}));
-    BOOST_CHECK_EQUAL(speeds.forward, 10);
-    BOOST_CHECK_EQUAL(speeds.backward, 0);
+    BOOST_CHECK_EQUAL(leg.forward.speed, 10);
+    BOOST_CHECK_EQUAL(leg.backward.speed, 0);
 }
 
 BOOST_AUTO_TEST_CASE(terminal_roles_and_platforms_do_not_allow_reverse_boarding)
@@ -134,8 +157,8 @@ BOOST_AUTO_TEST_CASE(terminal_roles_and_platforms_do_not_allow_reverse_boarding)
     addTrack(10, {1, 2, 3});
     const auto legs = routes.buildLegs();
     BOOST_REQUIRE_EQUAL(legs.size(), 1);
-    BOOST_CHECK_EQUAL(legs.begin()->second.forward, 0);
-    BOOST_CHECK_EQUAL(legs.begin()->second.backward, 10);
+    BOOST_CHECK_EQUAL(legs.begin()->second.forward.speed, 0);
+    BOOST_CHECK_EQUAL(legs.begin()->second.backward.speed, 10);
 }
 
 BOOST_AUTO_TEST_CASE(repeated_services_share_a_single_bidirectional_leg)
@@ -149,8 +172,8 @@ BOOST_AUTO_TEST_CASE(repeated_services_share_a_single_bidirectional_leg)
     addTrack(10, {1, 2, 3});
     const auto legs = routes.buildLegs();
     BOOST_REQUIRE_EQUAL(legs.size(), 1);
-    BOOST_CHECK_EQUAL(legs.begin()->second.forward, 10);
-    BOOST_CHECK_EQUAL(legs.begin()->second.backward, 10);
+    BOOST_CHECK_EQUAL(legs.begin()->second.forward.speed, 10);
+    BOOST_CHECK_EQUAL(legs.begin()->second.backward.speed, 10);
 }
 
 BOOST_AUTO_TEST_CASE(closed_way_orientation_follows_service_stops)
@@ -165,8 +188,8 @@ BOOST_AUTO_TEST_CASE(closed_way_orientation_follows_service_stops)
 
     const auto legs = routes.buildLegs();
     BOOST_REQUIRE_EQUAL(legs.size(), 2);
-    BOOST_CHECK_EQUAL(legs.at({{2}, {3}}).backward, 10);
-    BOOST_CHECK_EQUAL(legs.at({{2}, {1}, {4}}).forward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {3}}).backward.speed, 10);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {1}, {4}}).forward.speed, 10);
 }
 
 BOOST_AUTO_TEST_CASE(passing_a_later_stop_does_not_create_a_shortcut)
@@ -181,8 +204,8 @@ BOOST_AUTO_TEST_CASE(passing_a_later_stop_does_not_create_a_shortcut)
 
     const auto legs = routes.buildLegs();
     BOOST_REQUIRE_EQUAL(legs.size(), 2);
-    BOOST_CHECK_EQUAL(legs.at({{1}, {3}, {2}}).forward, 10);
-    BOOST_CHECK_EQUAL(legs.at({{2}, {4}, {3}}).forward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{1}, {3}, {2}}).forward.speed, 10);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {4}, {3}}).forward.speed, 10);
 }
 
 BOOST_AUTO_TEST_CASE(closed_way_preserves_incoming_geometry_in_either_direction)
@@ -200,9 +223,9 @@ BOOST_AUTO_TEST_CASE(closed_way_preserves_incoming_geometry_in_either_direction)
 
     const auto legs = routes.buildLegs();
     BOOST_REQUIRE_EQUAL(legs.size(), 3);
-    BOOST_CHECK_EQUAL(legs.at({{3}, {1}, {5}}).backward, 10);
-    BOOST_CHECK_EQUAL(legs.at({{2}, {3}}).backward, 10);
-    BOOST_CHECK_EQUAL(legs.at({{2}, {1}, {4}}).forward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{3}, {1}, {5}}).backward.speed, 10);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {3}}).backward.speed, 10);
+    BOOST_CHECK_EQUAL(legs.at({{2}, {1}, {4}}).forward.speed, 10);
 }
 
 BOOST_AUTO_TEST_CASE(repeated_stop_visits_do_not_skip_the_intervening_leg)
@@ -216,9 +239,9 @@ BOOST_AUTO_TEST_CASE(repeated_stop_visits_do_not_skip_the_intervening_leg)
 
     const auto legs = routes.buildLegs();
     BOOST_REQUIRE_EQUAL(legs.size(), 3);
-    BOOST_CHECK_EQUAL(legs.at({{1}, {2}}).forward, 10);
-    BOOST_CHECK_EQUAL(legs.at({{1}, {4}, {2}}).backward, 10);
-    BOOST_CHECK_EQUAL(legs.at({{1}, {3}}).forward, 10);
+    BOOST_CHECK_EQUAL(legs.at({{1}, {2}}).forward.speed, 10);
+    BOOST_CHECK_EQUAL(legs.at({{1}, {4}, {2}}).backward.speed, 10);
+    BOOST_CHECK_EQUAL(legs.at({{1}, {3}}).forward.speed, 10);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

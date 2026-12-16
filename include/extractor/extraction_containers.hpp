@@ -1,6 +1,7 @@
 #ifndef EXTRACTION_CONTAINERS_HPP
 #define EXTRACTION_CONTAINERS_HPP
 
+#include "extractor/class_data.hpp"
 #include "extractor/internal_extractor_edge.hpp"
 #include "extractor/node_location_index.hpp"
 #include "extractor/nodes_of_way.hpp"
@@ -44,7 +45,7 @@ class ExtractionContainers
     void checkUsedNodeCount(std::size_t original_used_count);
     void PrepareManeuverOverrides(const ReferencedWays &maneuver_override_ways);
     void PrepareRestrictions(const ReferencedWays &restriction_ways);
-    void appendRailwayEdges(const RailwayRoutes::Legs &legs);
+    void appendRailwayEdges(const RailwayRoutes::Legs &legs, ClassData train_class);
     void PrepareEdges(ScriptingEnvironment &scripting_environment,
                       RecordSpool<NodeBasedEdge> &prepared_edges);
 
@@ -95,7 +96,8 @@ class ExtractionContainers
     void PrepareData(ScriptingEnvironment &scripting_environment,
                      const std::string &names_data_path,
                      NodeLocationIndex *locations,
-                     RecordSpool<NodeBasedEdge> &prepared_edges);
+                     RecordSpool<NodeBasedEdge> &prepared_edges,
+                     ClassData train_class);
 };
 } // namespace osrm::extractor
 

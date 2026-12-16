@@ -19,13 +19,22 @@ namespace osrm::extractor
 // geometry, even where an OSM road or another service shares the same node.
 class RailwayRoutes
 {
+  public:
+    struct Cost
+    {
+        double speed = 0;
+        double rate = 0;
+        bool operator==(const Cost &) const = default;
+    };
+
+  private:
     using WayID = osmium::object_id_type;
     using Path = std::vector<OSMNodeID>;
 
     struct Service
     {
         std::string railway;
-        double speed;
+        Cost cost;
         Path stops;
         std::vector<WayID> ways;
     };
@@ -42,14 +51,17 @@ class RailwayRoutes
     std::unordered_map<WayID, Track> m_tracks;
 
   public:
-    struct Speeds
+    struct Leg
     {
-        double forward = 0;
-        double backward = 0;
+        Cost forward;
+        Cost backward;
     };
-    using Legs = std::map<Path, Speeds>;
+    using Legs = std::map<Path, Leg>;
 
-    void addRelation(const osmium::Relation &relation, const std::string &railway, double speed);
+    void addRelation(const osmium::Relation &relation,
+                     const std::string &railway,
+                     double speed,
+                     double rate);
     void addWay(const osmium::Way &way, bool forward, bool backward);
     Legs buildLegs();
 };

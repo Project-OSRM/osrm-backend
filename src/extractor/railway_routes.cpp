@@ -10,12 +10,13 @@ namespace osrm::extractor
 
 void RailwayRoutes::addRelation(const osmium::Relation &relation,
                                 const std::string &railway,
-                                double speed)
+                                double speed,
+                                double rate)
 {
-    if (!std::isfinite(speed) || speed <= 0)
+    if (!std::isfinite(speed) || speed <= 0 || !std::isfinite(rate) || rate <= 0)
         return;
 
-    Service service{railway, speed, {}, {}};
+    Service service{railway, {speed, rate}, {}, {}};
     bool exit_only = false;
     for (const auto &member : relation.members())
     {
@@ -91,7 +92,7 @@ void visitStop(Candidates &paths, OSMNodeID node, const std::vector<std::size_t>
     }
 }
 
-void finishStretch(Ends &previous, RailwayRoutes::Legs &legs, double speed_kmh)
+void finishStretch(Ends &previous, RailwayRoutes::Legs &legs, const RailwayRoutes::Cost &cost)
 {
     // Commit a single direction for each continuous stretch of track.
     const Traversal *best = nullptr;
@@ -111,9 +112,12 @@ void finishStretch(Ends &previous, RailwayRoutes::Legs &legs, double speed_kmh)
             const bool reverse = leg.front() > leg.back();
             if (reverse)
                 std::reverse(leg.begin(), leg.end());
-            auto &speeds = legs[std::move(leg)];
-            auto &speed = reverse ? speeds.backward : speeds.forward;
-            speed = std::max(speed, speed_kmh);
+            auto &directions = legs[std::move(leg)];
+            auto &best_cost = reverse ? directions.backward : directions.forward;
+            // For equal geometry a higher rate means a lower routing weight.
+            if (cost.rate > best_cost.rate ||
+                (cost.rate == best_cost.rate && cost.speed > best_cost.speed))
+                best_cost = cost;
         }
     }
     previous.clear();
@@ -136,7 +140,7 @@ RailwayRoutes::Legs RailwayRoutes::buildLegs()
             const auto &nodes = track.nodes;
             if (track.railway != service.railway || nodes.empty())
             {
-                finishStretch(previous, legs, service.speed);
+                finishStretch(previous, legs, service.cost);
                 continue;
             }
 
@@ -144,7 +148,7 @@ RailwayRoutes::Legs RailwayRoutes::buildLegs()
             // again at the first available stop after the gap.
             if (!(track.forward && previous.contains(nodes.front())) &&
                 !(track.backward && previous.contains(nodes.back())))
-                finishStretch(previous, legs, service.speed);
+                finishStretch(previous, legs, service.cost);
 
             Ends current;
             const auto follow = [&](auto first, const auto &last, bool fork)
@@ -187,7 +191,7 @@ RailwayRoutes::Legs RailwayRoutes::buildLegs()
                 follow(nodes.rbegin(), nodes.rend(), false);
             previous = std::move(current);
         }
-        finishStretch(previous, legs, service.speed);
+        finishStretch(previous, legs, service.cost);
     }
     m_services.clear();
     m_tracks.clear();

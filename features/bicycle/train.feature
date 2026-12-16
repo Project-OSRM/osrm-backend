@@ -5,6 +5,7 @@ Feature: Bike - Bringing bicycles on trains and subways
         Given the profile "bicycle"
 
     Scenario Outline: Bike - Railways with explicit permission use train mode
+        Given a grid size of 200 meters
         Given the node map
             """
             a 1 b   c 2 d
@@ -17,9 +18,17 @@ Feature: Bike - Bringing bicycles on trains and subways
             | cd    | residential |           |         |
 
         When I route I should get
-            | from | to | modes                         |
-            | 1    | 2  | cycling,train,cycling,cycling |
-            | 2    | 1  | cycling,train,cycling,cycling |
+            | from | to | modes                         | time       | weight    |
+            | 1    | 2  | cycling,train,cycling,cycling | 240s +- 1  | 1212 +- 1 |
+            | 2    | 1  | cycling,train,cycling,cycling | 240s +- 1  | 1212 +- 1 |
+
+        Given the query options
+            | exclude | train |
+
+        When I route I should get
+            | from | to | code    |
+            | 1    | 2  | NoRoute |
+            | 2    | 1  | NoRoute |
 
         Examples:
             | railway |
@@ -27,6 +36,8 @@ Feature: Bike - Bringing bicycles on trains and subways
             | subway  |
 
     Scenario: Bike - A street that shares a track remains a cycling link
+        Given the query options
+            | exclude | train |
         Then routability should be
             | highway     | railway | bicycle | bothw   |
             | residential | rail    | yes     | cycling |
