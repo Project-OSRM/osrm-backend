@@ -1,10 +1,7 @@
 @routing @bicycle @exclude
 Feature: Bicycle - Exclude flags
     Background:
-        Given the profile file "bicycle" initialized with
-        """
-        profile.excludable = Sequence { Set { 'ferry' } }
-        """
+        Given the profile "bicycle"
         Given the node map
             """
             a....b~~~~~c...f

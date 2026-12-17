@@ -489,6 +489,9 @@ void Sol2ScriptingEnvironment::InitContext(LuaScriptingContext &context)
         "relation",
         &area::AreaManager::relation);
 
+    context.state.new_usertype<RailwayRoutes>(
+        "RailwayRoutes", "relation", &RailwayRoutes::addRelation, "way", &RailwayRoutes::addWay);
+    context.state["railway_routes"] = std::ref(m_railway_routes);
     context.state["obstacle_map"] = std::ref(m_obstacle_map);
     context.state["area_manager"] = std::ref(m_area_manager);
 
@@ -1179,8 +1182,16 @@ void Sol2ScriptingEnvironment::ProcessRelation(ScriptingResults &results)
     auto &local_context = this->GetSol2Context();
     if (local_context.has_relation_function)
     {
+        const auto routes = GetStringListFromTable("route_relations");
         for (const osmium::Relation &relation : results.osmium_buffer->select<osmium::Relation>())
         {
+            if (!m_area_manager.is_enabled())
+            {
+                const auto route = relation.get_value_by_key("route");
+                if (!route || std::find(routes.begin(), routes.end(), route) == routes.end() ||
+                    !relation.tags().has_tag("type", "route"))
+                    continue;
+            }
             local_context.ProcessRelation(relation, m_relations_stash);
         }
     }
@@ -1393,6 +1404,12 @@ std::vector<std::string> Sol2ScriptingEnvironment::GetRestrictions()
     default:
         return {};
     }
+}
+
+bool Sol2ScriptingEnvironment::HasRouteRelations()
+{
+    return GetSol2Context().has_relation_function &&
+           !GetStringListFromTable("route_relations").empty();
 }
 
 std::vector<std::string> Sol2ScriptingEnvironment::GetRelations()

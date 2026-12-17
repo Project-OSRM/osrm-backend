@@ -7,6 +7,7 @@
 #include "extractor/maneuver_override.hpp"
 #include "extractor/obstacles.hpp"
 #include "extractor/profile_properties.hpp"
+#include "extractor/railway_routes.hpp"
 #include "extractor/restriction.hpp"
 
 #include <osmium/memory/buffer.hpp>
@@ -69,6 +70,7 @@ class ScriptingEnvironment
     virtual std::vector<std::string> GetNameSuffixList() = 0;
     virtual std::vector<std::string> GetRestrictions() = 0;
     virtual std::vector<std::string> GetRelations() = 0;
+    virtual bool HasRouteRelations() { return false; }
     virtual void ProcessTurn(ExtractionTurn &turn) = 0;
     virtual void ProcessSegment(ExtractionSegment &segment) = 0;
 
@@ -95,6 +97,7 @@ class ScriptingEnvironment
     ObstacleMap m_obstacle_map;
     /** The `area_manager` global shared by all threads. */
     area::AreaManager m_area_manager;
+    RailwayRoutes m_railway_routes;
 };
 } // namespace extractor
 } // namespace osrm
