@@ -1,6 +1,7 @@
 #ifndef TRIP_NOON_BEAN_HPP
 #define TRIP_NOON_BEAN_HPP
 
+#include "engine/trip/trip_directional_graph.hpp"
 #include "engine/trip/trip_dynamic_programming.hpp"
 #include "engine/trip/trip_farthest_insertion.hpp"
 #include "util/dist_table_wrapper.hpp"
@@ -99,6 +100,7 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
 {
     using detail::INVALID_TRIP_COST;
     using detail::TripCost;
+    const detail::DirectionalTripGraph graph(durations, offsets, fixed_start, fixed_end, roundtrip);
     const auto road_states = offsets.back();
     const auto break_node = roundtrip ? SPECIAL_NODEID : road_states;
     if (!roundtrip)
@@ -106,17 +108,12 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
 
     const auto groups = static_cast<NodeID>(offsets.size() - 1);
     const auto nodes = offsets.back();
-    BOOST_ASSERT(durations.size() == static_cast<std::size_t>(road_states) * road_states);
 
-    std::vector<NodeID> group_of(nodes);
     std::vector<NodeID> predecessors(nodes);
     for (NodeID group = 0; group < groups; ++group)
     {
         for (auto state = offsets[group]; state < offsets[group + 1]; ++state)
-        {
-            group_of[state] = group;
             predecessors[state] = state == offsets[group] ? offsets[group + 1] - 1 : state - 1;
-        }
     }
 
     TripCost max_duration = 0;
@@ -133,32 +130,6 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
     const auto penalty = groups * max_duration + 1;
     const auto forbidden = 2 * penalty + max_duration + 1;
 
-    const auto transition = [&](NodeID from, NodeID to) -> TripCost
-    {
-        if (!roundtrip)
-        {
-            if (from == break_node)
-                return fixed_start == SPECIAL_NODEID || group_of[to] == fixed_start
-                           ? 0
-                           : INVALID_TRIP_COST;
-            if (to == break_node)
-                return fixed_end == SPECIAL_NODEID || group_of[from] == fixed_end
-                           ? 0
-                           : INVALID_TRIP_COST;
-            if (group_of[to] == fixed_start || group_of[from] == fixed_end)
-                return INVALID_TRIP_COST;
-        }
-        else if (fixed_start != SPECIAL_NODEID && fixed_end != SPECIAL_NODEID &&
-                 ((group_of[from] == fixed_end) != (group_of[to] == fixed_start)))
-        {
-            return INVALID_TRIP_COST;
-        }
-
-        const auto duration = durations[static_cast<std::size_t>(from) * road_states + to];
-        return duration == INVALID_EDGE_DURATION ? INVALID_TRIP_COST
-                                                 : from_alias<TripCost>(duration);
-    };
-
     util::DistTableWrapper<TripCost> transformed(
         std::vector<TripCost>(static_cast<std::size_t>(nodes) * nodes, INVALID_TRIP_COST), nodes);
     util::DistTableWrapper<TripCost> projected(
@@ -167,8 +138,8 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
     {
         for (NodeID to = 0; to < nodes; ++to)
         {
-            const auto source_group = group_of[from];
-            const auto target_group = group_of[to];
+            const auto source_group = graph.groupOf(from);
+            const auto target_group = graph.groupOf(to);
             if (source_group == target_group)
             {
                 // Add a zero-cost cycle within each group.
@@ -177,9 +148,10 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
                 continue;
             }
 
-            const auto cost = transition(from, to);
-            if (cost == INVALID_TRIP_COST)
+            const auto duration = graph.duration(from, to);
+            if (duration == INVALID_EDGE_DURATION)
                 continue;
+            const auto cost = from_alias<TripCost>(duration);
             // Shift outgoing edges to the predecessor of the chosen entry state.
             transformed.SetValue(predecessors[from], to, cost + penalty);
             projected.SetValue(
@@ -198,10 +170,10 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
         {
             const auto from = tour[index];
             const auto to = tour[(index + 1) % tour.size()];
-            const auto group = group_of[to];
+            const auto group = graph.groupOf(to);
             if (transformed(from, to) == INVALID_TRIP_COST)
                 return {};
-            if (group_of[from] != group)
+            if (graph.groupOf(from) != group)
             {
                 if (visited[group])
                     return {};
@@ -224,7 +196,7 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
                                          ? fixed_start
                                          : (fixed_end != SPECIAL_NODEID ? fixed_end : 0);
             const auto first = std::ranges::find_if(
-                choices, [&](auto node) { return group_of[node] == first_group; });
+                choices, [&](auto node) { return graph.groupOf(node) == first_group; });
             std::rotate(choices.begin(), first, choices.end());
         }
         return choices;

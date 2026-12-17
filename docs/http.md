@@ -622,6 +622,8 @@ In case of error the following `code`s are supported in addition to the general 
 | Type              | Description         |
 |-------------------|---------------------|
 | `NoTrips`         | No trip found. Coordinates may be disconnected, compatible directions may be unavailable, or the direction-aware heuristic may have missed a feasible tour.|
+
+With `continue_straight=true`, the `NoTrips` message includes zero-based input stop indices when the directional graph identifies stops that cannot be visited under the trip constraints. When no specific stop can be identified, the message stays generic.
 | `NotImplemented`  | This request is not supported |
 
 All other properties might be undefined.

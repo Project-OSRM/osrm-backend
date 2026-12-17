@@ -3,6 +3,7 @@
 
 #include "engine/api/trip_api.hpp"
 #include "engine/api/trip_parameters.hpp"
+#include "engine/trip/trip_directional_graph.hpp"
 #include "engine/trip/trip_dynamic_programming.hpp"
 #include "engine/trip/trip_farthest_insertion.hpp"
 #include "engine/trip/trip_noon_bean.hpp"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -159,7 +161,13 @@ void ManipulateTableForNonRoundtripFE(const std::size_t destination_id,
 
 namespace
 {
-std::optional<std::vector<NodeID>>
+struct DirectionalOrder
+{
+    std::vector<NodeID> order;
+    std::vector<NodeID> blocked_stops;
+};
+
+std::optional<DirectionalOrder>
 computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
                         std::vector<PhantomNodeCandidates> &stops,
                         const NodeID fixed_start,
@@ -169,6 +177,7 @@ computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
 {
     std::vector<PhantomNodeCandidates> states;
     std::vector<NodeID> offsets{0};
+    std::vector<NodeID> blocked_stops;
     for (const auto &stop : stops)
     {
         for (const auto &candidate : stop)
@@ -181,14 +190,20 @@ computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
                 return std::nullopt;
         }
         if (states.size() == offsets.back())
-            return std::vector<NodeID>{};
+            blocked_stops.push_back(static_cast<NodeID>(offsets.size() - 1));
         offsets.push_back(static_cast<NodeID>(states.size()));
     }
 
+    if (!blocked_stops.empty())
+        return DirectionalOrder{{}, std::move(blocked_stops)};
+
     auto durations = algorithms.ManyToManySearch(states, {}, {}, false).first;
     if (durations.empty())
-        return std::vector<NodeID>{};
+        return DirectionalOrder{};
     const auto choices = trip::noonBeanTrip(durations, offsets, fixed_start, fixed_end, roundtrip);
+    if (choices.empty())
+        return DirectionalOrder{
+            {}, trip::findBlockedTripStops(durations, offsets, fixed_start, fixed_end, roundtrip)};
 
     std::vector<NodeID> order;
     order.reserve(choices.size());
@@ -199,7 +214,7 @@ computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
         stops[stop] = std::move(states[state]);
         order.push_back(stop);
     }
-    return order;
+    return DirectionalOrder{std::move(order), {}};
 }
 
 std::vector<NodeID> computeTripOrder(util::DistTableWrapper<EdgeDuration> &result_duration_table,
@@ -357,7 +372,15 @@ Status TripPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
             algorithms, snapped_phantoms, start, end, parameters.roundtrip, 2 * trip_size_limit);
         if (!order)
             return Error("TooBig", "Too many directional trip states.", result);
-        duration_trip = std::move(*order);
+        if (!order->blocked_stops.empty())
+        {
+            std::string message = "No compatible visit for input stop indices ";
+            message += std::to_string(order->blocked_stops.front());
+            for (std::size_t i = 1; i < order->blocked_stops.size(); ++i)
+                message += ", " + std::to_string(order->blocked_stops[i]);
+            return Error("NoTrips", message + " (zero-based).", result);
+        }
+        duration_trip = std::move(order->order);
     }
     else
     {

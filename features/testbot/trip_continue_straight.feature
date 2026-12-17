@@ -33,6 +33,55 @@ Feature: Optimize trip directions at waypoints
             | false             | 30 +-0.2 |
             | true              | 90 +-0.2 |
 
+    Scenario Outline: NoTrips reports an input stop on a one-way spur
+        Given the extract extra arguments "--small-component-size 1"
+        Given the query options
+            | continue_straight | true |
+
+        Given the node map
+            """
+            a 1   3 b
+                    2
+                    4
+                    c
+            """
+
+        And the ways
+            | nodes | highway | oneway |
+            | ab    | primary | no     |
+            | bc    | primary | yes    |
+
+        When I plan a trip I should get
+            | waypoints | source | destination   | roundtrip   | status  | message                                                       |
+            | 1,2,3     | first  | <destination> | <roundtrip> | NoTrips | No compatible visit for input stop indices 1 (zero-based).    |
+            | 1,2,4,3   | first  | <destination> | <roundtrip> | NoTrips | No compatible visit for input stop indices 1, 2 (zero-based). |
+
+        Examples:
+            | destination | roundtrip |
+            | last        | false     |
+            | any         | true      |
+
+    Scenario: A round trip without a uniquely blocked stop returns generic NoTrips
+        Given the extract extra arguments "--small-component-size 1"
+        Given the query options
+            | continue_straight | true |
+
+        Given the node map
+            """
+            a 1 2 b
+
+            c 3 4 d
+            """
+
+        And the ways
+            | nodes | highway |
+            | ab    | primary |
+            | cd    | primary |
+
+        When I plan a trip I should get
+            | waypoints | status  | message                                     |
+            | 1,2,3,4   | NoTrips | No trip visiting all destinations possible. |
+
     @no_datastore
     Scenario: A junction snap can exceed the directional state limit
         Given the data load extra arguments "--max-trip-size 3"
