@@ -93,7 +93,10 @@ class Engine final : public EngineInterface
     { return route_plugin.HandleRequest(GetAlgorithms(params), params, result); }
 
     Status Table(const api::TableParameters &params, api::ResultT &result) const override final
-    { return table_plugin.HandleRequest(GetAlgorithms(params), params, result); }
+    {
+        return table_plugin.HandleRequest(
+            GetAlgorithms(params, ManyToManyMode::Table), params, result);
+    }
 
     Status Nearest(const api::NearestParameters &params, api::ResultT &result) const override final
     { return nearest_plugin.HandleRequest(GetAlgorithms(params), params, result); }
@@ -108,8 +111,10 @@ class Engine final : public EngineInterface
     { return tile_plugin.HandleRequest(GetAlgorithms(params), params, result); }
 
   private:
-    template <typename ParametersT> auto GetAlgorithms(const ParametersT &params) const
-    { return RoutingAlgorithms<Algorithm>{heaps, facade_provider->Get(params)}; }
+    template <typename ParametersT>
+    auto GetAlgorithms(const ParametersT &params,
+                       ManyToManyMode many_to_many_mode = ManyToManyMode::General) const
+    { return RoutingAlgorithms<Algorithm>{heaps, facade_provider->Get(params), many_to_many_mode}; }
     std::unique_ptr<DataFacadeProvider<Algorithm>> facade_provider;
     mutable SearchEngineData<Algorithm> heaps;
 

@@ -188,6 +188,9 @@ file(GLOB UpdaterGlob src/updater/*.cpp)
 file(GLOB StorageGlob src/storage/*.cpp)
 file(GLOB ServerGlob src/server/*.cpp src/server/**/*.cpp)
 file(GLOB EngineGlob src/engine/*.cpp src/engine/**/*.cpp)
+if(NOT ENABLE_EXPERIMENTAL_CH_DAG_RPHAST)
+  list(REMOVE_ITEM EngineGlob "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/routing_algorithms/many_to_many_ch_rphast.cpp")
+endif()
 
 add_library(UTIL OBJECT ${UtilGlob})
 # For historical reason the guidance and extract code are separate.

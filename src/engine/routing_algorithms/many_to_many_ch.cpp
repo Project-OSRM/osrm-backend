@@ -261,4 +261,25 @@ manyToManySearch(SearchEngineData<ch::Algorithm> &engine_working_data,
     return std::make_pair(std::move(durations_table), std::move(distances_table));
 }
 
+namespace ch
+{
+std::pair<std::vector<EdgeDuration>, std::vector<EdgeDistance>>
+manyToManyTableSearch(SearchEngineData<Algorithm> &working,
+                      const DataFacade<Algorithm> &facade,
+                      const std::vector<PhantomNodeCandidates> &candidates,
+                      const std::vector<std::size_t> &sources,
+                      const std::vector<std::size_t> &targets,
+                      bool calculate_distance)
+{
+#ifdef OSRM_EXPERIMENTAL_CH_DAG_RPHAST
+    if (!calculate_distance)
+    {
+        if (auto durations = tryBatchedTable(working, facade, candidates, sources, targets))
+            return {std::move(*durations), {}};
+    }
+#endif
+    return manyToManySearch(working, facade, candidates, sources, targets, calculate_distance);
+}
+} // namespace ch
+
 } // namespace osrm::engine::routing_algorithms

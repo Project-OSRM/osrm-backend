@@ -1,13 +1,13 @@
 #include "engine/routing_algorithms/many_to_many.hpp"
 
-#ifdef OSRM_EXPERIMENTAL_CH_DAG_RPHAST
-
 #include "engine/routing_algorithms/routing_base.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <utility>
+
+#include <boost/assert.hpp>
 
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
@@ -17,14 +17,21 @@ namespace osrm::engine::routing_algorithms::ch
 {
 namespace
 {
-// Signed seeds are biased into unsigned SIMD lanes.
-// Valid seeds/paths satisfy 0 <= val + BIAS < (1<<30) << INF_U32 = (1<<31).
-// Valid edges satisfy 0 <= edge_val < (1<<30), so INF_U32 + edge_val < 3*(1<<30) < 2^32 (no wrap!).
+// Signed seeds are biased into unsigned SIMD lanes. Finite sweep labels must stay below
+// INF_U32; adding an edge to an unreachable lane cannot wrap because INF_U32 + MAX_SAFE_EDGE
+// fits in a uint32_t.
 constexpr std::int64_t BIAS = 1LL << 28;
 constexpr std::uint32_t INF_U32 = 1U << 31;
 constexpr std::int64_t MAX_SAFE_EDGE = (1LL << 29) - 1;
+// Endpoints use a tighter range than intermediate labels. The other endpoint's offset
+// can be negative, so it must be applied before checking the final value.
 constexpr std::int64_t MAX_SAFE_PATH = (1LL << 30) - 1;
 constexpr std::size_t MAX_TILE = 128;
+constexpr std::size_t MAX_BATCH_BYTES = 128 * 1024 * 1024;
+constexpr unsigned MAX_UNION_NODES = 128 * 1024;
+constexpr std::size_t MAX_UNION_ARCS = 1024 * 1024;
+constexpr std::size_t MAX_SIDE_ENDPOINTS = 32 * 1024;
+constexpr std::size_t MAX_SIDE_SEEDS = 128 * 1024;
 
 inline bool canEncodeSeed(std::int64_t w, std::int64_t d)
 {
@@ -39,6 +46,38 @@ struct CompactEdge
     std::uint32_t d;
 };
 
+struct PathBound
+{
+    unsigned Weight = INF_U32;
+    unsigned Duration = INF_U32;
+
+    void include(unsigned weight, unsigned duration)
+    {
+        if (Weight == INF_U32)
+        {
+            Weight = weight;
+            Duration = duration;
+        }
+        else
+        {
+            Weight = std::max(Weight, weight);
+            Duration = std::max(Duration, duration);
+        }
+    }
+
+    bool tryExtendTo(PathBound &next, const CompactEdge &edge) const
+    {
+        if (Weight == INF_U32)
+            return true;
+        const auto weight = std::uint64_t{Weight} + edge.w;
+        const auto duration = std::uint64_t{Duration} + edge.d;
+        if (weight >= INF_U32 || duration >= INF_U32)
+            return false;
+        next.include(static_cast<unsigned>(weight), static_cast<unsigned>(duration));
+        return true;
+    }
+};
+
 struct Seed
 {
     NodeID node;
@@ -46,6 +85,7 @@ struct Seed
     std::int64_t w;
     std::int64_t d;
     std::int64_t app;
+    unsigned union_id = SPECIAL_NODEID;
 };
 
 struct UnionNode
@@ -60,51 +100,95 @@ struct UnionNode
     std::uint8_t flags; // bit 0: scanned, bit 1: in_up, bit 2: in_dn
 };
 
-// Request graph scratch is reused per worker; all adjacency is rescanned for the active filter.
+class NodeLookup
+{
+  public:
+    std::pair<unsigned, bool> findOrInsert(NodeID node, unsigned next_id)
+    {
+        BOOST_ASSERT(node != SPECIAL_NODEID);
+        auto *slot = &findSlot(node);
+        if (slot->Node == node)
+            return {slot->Index, false};
+        if (next_id == MAX_UNION_NODES)
+            return {SPECIAL_NODEID, false};
+        if (next_id == m_slots.size() / 2)
+        {
+            auto old_slots = std::move(m_slots);
+            m_slots = std::vector<Slot>(old_slots.size() * 2);
+            --m_shift;
+            for (const auto &old : old_slots)
+                if (old.Node != SPECIAL_NODEID)
+                    findSlot(old.Node) = old;
+            slot = &findSlot(node);
+        }
+        *slot = {node, next_id};
+        return {next_id, true};
+    }
+
+    std::size_t bytes() const { return m_slots.capacity() * sizeof(Slot); }
+
+  private:
+    struct Slot
+    {
+        NodeID Node = SPECIAL_NODEID;
+        unsigned Index = 0;
+    };
+
+    Slot &findSlot(NodeID node)
+    {
+        const auto hash = std::uint64_t{node} * 0x9e3779b97f4a7c15ULL;
+        auto pos = static_cast<std::size_t>(hash >> m_shift);
+        const auto mask = m_slots.size() - 1;
+        while (m_slots[pos].Node != SPECIAL_NODEID && m_slots[pos].Node != node)
+            pos = (pos + 1) & mask;
+        return m_slots[pos];
+    }
+
+    static constexpr unsigned INITIAL_SLOTS = 256;
+    std::vector<Slot> m_slots = std::vector<Slot>(INITIAL_SLOTS);
+    int m_shift = 64 - std::countr_zero(INITIAL_SLOTS);
+};
+
+// Scratch belongs to the request, not the worker or the shared facade.
 struct Workspace
 {
-    std::vector<std::uint32_t> union_stamp;
-    std::vector<std::uint32_t> union_idx;
-    std::uint32_t stamp = 0;
-
+    NodeLookup lookup;
     std::vector<UnionNode> nodes;
     std::vector<CompactEdge> fwd_edges, bwd_edges;
-
     std::vector<std::uint32_t> q_up, q_dn;
     std::vector<std::uint32_t> up_order, dn_order;
-
-    // Shared label buffers for both sweeps.
-    std::vector<std::uint32_t> dist_w;
-    std::vector<std::uint32_t> dist_d;
+    std::vector<std::uint32_t> dist_w, dist_d;
     std::vector<std::uint64_t> mask; // 2 words per union node (supports tile <= 128)
 
-    void prepare(NodeID n)
+    unsigned getUid(NodeID node)
     {
-        if (union_stamp.size() < n)
-        {
-            union_stamp.assign(n, 0);
-            union_idx.resize(n);
-            stamp = 0;
-        }
-        ++stamp;
-        if (stamp == 0)
-        {
-            std::fill(union_stamp.begin(), union_stamp.end(), 0);
-            stamp = 1;
-        }
-        nodes.clear();
-        if (nodes.capacity() < 8192)
-            nodes.reserve(8192);
-        fwd_edges.clear();
-        bwd_edges.clear();
-        q_up.clear();
-        q_dn.clear();
-        up_order.clear();
-        dn_order.clear();
+        const auto [uid, inserted] = lookup.findOrInsert(node, static_cast<unsigned>(nodes.size()));
+        if (inserted)
+            nodes.push_back({node, 0, 0, 0, 0, 0, 0, 0});
+        return uid;
+    }
+
+    std::size_t graphBytes() const
+    {
+        return lookup.bytes() + nodes.capacity() * sizeof(UnionNode) +
+               (fwd_edges.capacity() + bwd_edges.capacity()) * sizeof(CompactEdge) +
+               (q_up.capacity() + q_dn.capacity() + up_order.capacity() + dn_order.capacity()) *
+                   sizeof(std::uint32_t);
     }
 };
 
-thread_local Workspace g_ws;
+struct BatchedResult
+{
+    std::vector<EdgeDuration> Durations;
+    std::vector<bool> FallbackCells;
+
+    void markFallback(std::size_t cell)
+    {
+        if (FallbackCells.empty())
+            FallbackCells.resize(Durations.size());
+        FallbackCells[cell] = true;
+    }
+};
 
 // Vectorized 4-wide NEON (or auto-vectorized scalar) edge relaxation: dst[0..L_pad) = min(dst, src
 // + (ew, ed))
@@ -273,12 +357,11 @@ inline void sweepDownNodeTiled(std::uint32_t *__restrict dst_w,
 }
 
 template <bool Transposed>
-bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
-                      const DataFacade<ch::Algorithm> &facade,
+bool runBatchedRPHAST(const DataFacade<ch::Algorithm> &facade,
                       const std::vector<PhantomNodeCandidates> &candidates_list,
                       const std::vector<std::size_t> &source_indices,
                       const std::vector<std::size_t> &target_indices,
-                      std::vector<EdgeDuration> &durations_table)
+                      BatchedResult &result)
 {
     const std::size_t S = source_indices.size();
     const std::size_t T = target_indices.size();
@@ -307,7 +390,7 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
                         static_cast<std::int64_t>(static_cast<int>(pn.GetForwardWeightAsSource()));
                     const auto d = static_cast<std::int64_t>(
                         static_cast<int>(pn.GetForwardDurationAsSource()));
-                    if (!canEncodeSeed(w, d))
+                    if (out.size() == MAX_SIDE_SEEDS || !canEncodeSeed(w, d))
                         return false;
                     out.push_back({pn.forward_segment_id.id, s, w, d, app});
                 }
@@ -317,7 +400,7 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
                         static_cast<std::int64_t>(static_cast<int>(pn.GetReverseWeightAsSource()));
                     const auto d = static_cast<std::int64_t>(
                         static_cast<int>(pn.GetReverseDurationAsSource()));
-                    if (!canEncodeSeed(w, d))
+                    if (out.size() == MAX_SIDE_SEEDS || !canEncodeSeed(w, d))
                         return false;
                     out.push_back({pn.reverse_segment_id.id, s, w, d, app});
                 }
@@ -341,7 +424,7 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
                         static_cast<std::int64_t>(static_cast<int>(pn.GetForwardWeightAsTarget()));
                     const auto d = static_cast<std::int64_t>(
                         static_cast<int>(pn.GetForwardDurationAsTarget()));
-                    if (!canEncodeSeed(w, d))
+                    if (out.size() == MAX_SIDE_SEEDS || !canEncodeSeed(w, d))
                         return false;
                     out.push_back({pn.forward_segment_id.id, t, w, d, app});
                 }
@@ -351,7 +434,7 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
                         static_cast<std::int64_t>(static_cast<int>(pn.GetReverseWeightAsTarget()));
                     const auto d = static_cast<std::int64_t>(
                         static_cast<int>(pn.GetReverseDurationAsTarget()));
-                    if (!canEncodeSeed(w, d))
+                    if (out.size() == MAX_SIDE_SEEDS || !canEncodeSeed(w, d))
                         return false;
                     out.push_back({pn.reverse_segment_id.id, t, w, d, app});
                 }
@@ -371,22 +454,7 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
             return false;
     }
 
-    auto &ws = g_ws;
-    ws.prepare(facade.GetNumberOfNodes());
-    const std::uint32_t cur_stamp = ws.stamp;
-
-    auto getUid = [&](NodeID orig) -> std::uint32_t
-    {
-        if (ws.union_stamp[orig] != cur_stamp)
-        {
-            ws.union_stamp[orig] = cur_stamp;
-            const auto id = static_cast<std::uint32_t>(ws.nodes.size());
-            ws.union_idx[orig] = id;
-            ws.nodes.push_back({orig, 0, 0, 0, 0, 0, 0, 0});
-            return id;
-        }
-        return ws.union_idx[orig];
-    };
+    Workspace ws;
 
     // Single-pass mmap scan per unique node in U_A \cup U_B!
     auto ensureScanned = [&](std::uint32_t uid) -> bool
@@ -405,11 +473,16 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
             const auto &d = facade.GetEdgeData(e);
             if (!d.forward && !d.backward)
                 continue;
+            const unsigned arc_count = unsigned(d.forward) + unsigned(d.backward);
+            if (arc_count > MAX_UNION_ARCS - ws.fwd_edges.size() - ws.bwd_edges.size())
+                return false;
             const int w = static_cast<int>(d.weight);
             const int dur = static_cast<int>(d.duration);
             if (w < 0 || w > MAX_SAFE_EDGE || dur < 0 || dur > MAX_SAFE_EDGE)
                 return false;
-            const std::uint32_t vid = getUid(v);
+            const auto vid = ws.getUid(v);
+            if (vid == SPECIAL_NODEID)
+                return false;
             const auto uw = static_cast<std::uint32_t>(w);
             const auto ud = static_cast<std::uint32_t>(dur);
             if (d.forward)
@@ -441,9 +514,12 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
     const auto &dn_edges = Transposed ? ws.fwd_edges : ws.bwd_edges;
 
     // BFS for U_A (up-DAG)
-    for (const auto &sd : a_seeds)
+    for (auto &sd : a_seeds)
     {
-        const std::uint32_t uid = getUid(sd.node);
+        const auto uid = ws.getUid(sd.node);
+        if (uid == SPECIAL_NODEID)
+            return false;
+        sd.union_id = uid;
         if ((ws.nodes[uid].flags & 2U) == 0)
         {
             ws.nodes[uid].flags |= 2U;
@@ -469,9 +545,12 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
     }
 
     // BFS for U_B (dn-DAG) — reuses already-scanned edges for all shared nodes!
-    for (const auto &bd : b_seeds)
+    for (auto &bd : b_seeds)
     {
-        const std::uint32_t uid = getUid(bd.node);
+        const auto uid = ws.getUid(bd.node);
+        if (uid == SPECIAL_NODEID)
+            return false;
+        bd.union_id = uid;
         if ((ws.nodes[uid].flags & 4U) == 0)
         {
             ws.nodes[uid].flags |= 4U;
@@ -535,33 +614,79 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
         return false; // cycle guard
 
     const std::size_t n_union = ws.nodes.size();
+    const auto tile_lanes = std::min(MAX_TILE, A_count);
+    const auto padded_lanes = (tile_lanes + 3) & ~std::size_t{3};
+    const auto cells = S * T;
+    const auto scratch_bytes =
+        ws.graphBytes() + (a_seeds.capacity() + b_seeds.capacity()) * sizeof(Seed) +
+        (max_a_app.capacity() + max_b_app.capacity()) * sizeof(std::int64_t) +
+        a_seeds.size() * sizeof(std::pair<unsigned, unsigned>) +
+        n_union * (sizeof(PathBound) + 2 * sizeof(std::uint64_t)) +
+        2 * (n_union * padded_lanes + tile_lanes * B_count) * sizeof(std::uint32_t);
+    // Allow room for the result and its lazily allocated fallback mask as well as the sweeps.
+    if (scratch_bytes >= MAX_BATCH_BYTES ||
+        cells > (MAX_BATCH_BYTES - scratch_bytes) / (sizeof(EdgeDuration) + sizeof(bool)))
+        return false;
 
-    // Detect same-node negative-offset (s, t) pairs using O(A log A + B log A) sort/lookup (0 bytes
-    // * N)
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> fallback_cells;
-    std::vector<std::pair<NodeID, std::uint32_t>> a_by_node;
+    {
+        // Bound every seeded prefix before the tiled sweeps. Weight and duration need
+        // independent bounds: the cheapest path need not have the shortest duration.
+        std::vector<PathBound> path_bounds(n_union);
+        for (const auto &seed : a_seeds)
+            path_bounds[seed.union_id].include(static_cast<unsigned>(seed.w + BIAS),
+                                               static_cast<unsigned>(seed.d + BIAS));
+
+        for (const auto uid : ws.up_order)
+        {
+            const auto [begin, end] = upRange(uid);
+            for (auto e = begin; e < end; ++e)
+            {
+                const auto &edge = up_edges[e];
+                if (!path_bounds[uid].tryExtendTo(path_bounds[edge.target], edge))
+                    return false;
+            }
+        }
+        // The downward sweep starts with the bounds from the upward sweep and traverses
+        // the target DAG backwards. The final target offsets are checked separately in int64_t.
+        for (auto it = ws.dn_order.rbegin(); it != ws.dn_order.rend(); ++it)
+        {
+            const auto uid = *it;
+            const auto [begin, end] = dnRange(uid);
+            for (auto e = begin; e < end; ++e)
+            {
+                const auto &edge = dn_edges[e];
+                if (!path_bounds[edge.target].tryExtendTo(path_bounds[uid], edge))
+                    return false;
+            }
+        }
+    }
+
+    result.Durations.assign(cells, MAXIMAL_EDGE_DURATION);
+
+    // Detect same-node negative-offset pairs before the sweeps.
+    std::vector<std::pair<unsigned, unsigned>> a_by_node;
     a_by_node.reserve(a_seeds.size());
     for (std::uint32_t ai = 0; ai < a_seeds.size(); ++ai)
-        a_by_node.emplace_back(a_seeds[ai].node, ai);
+        a_by_node.emplace_back(a_seeds[ai].union_id, ai);
     std::sort(a_by_node.begin(), a_by_node.end());
     for (const auto &bd : b_seeds)
     {
         auto it = std::lower_bound(
-            a_by_node.begin(), a_by_node.end(), std::pair<NodeID, std::uint32_t>{bd.node, 0});
-        for (; it != a_by_node.end() && it->first == bd.node; ++it)
+            a_by_node.begin(), a_by_node.end(), std::pair<unsigned, unsigned>{bd.union_id, 0});
+        for (; it != a_by_node.end() && it->first == bd.union_id; ++it)
         {
             const auto &ad = a_seeds[it->second];
             if ((ad.w + bd.w) - (ad.app + bd.app) < 0)
             {
                 const std::uint32_t s = Transposed ? bd.idx : ad.idx;
                 const std::uint32_t t = Transposed ? ad.idx : bd.idx;
-                fallback_cells.emplace_back(s, t);
+                result.markFallback(s * T + t);
             }
         }
     }
 
-    std::vector<std::uint32_t> best_w(MAX_TILE * B_count);
-    std::vector<std::uint32_t> best_d(MAX_TILE * B_count);
+    std::vector<std::uint32_t> best_w(tile_lanes * B_count);
+    std::vector<std::uint32_t> best_d(tile_lanes * B_count);
 
     std::uint32_t act[16];
 
@@ -581,7 +706,7 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
             if (sd.idx < a_base || sd.idx >= a_end)
                 continue;
             const std::size_t lane = sd.idx - a_base;
-            const std::uint32_t uid = ws.union_idx[sd.node];
+            const std::uint32_t uid = sd.union_id;
             const auto sw = static_cast<std::uint32_t>(sd.w + BIAS);
             const auto sdur = static_cast<std::uint32_t>(sd.d + BIAS);
             auto &cw = ws.dist_w[std::size_t{uid} * L_pad + lane];
@@ -693,7 +818,7 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
         std::fill(best_d.begin(), best_d.begin() + L * B_count, INF_U32);
         for (const auto &bd : b_seeds)
         {
-            const std::uint32_t uid = ws.union_idx[bd.node];
+            const std::uint32_t uid = bd.union_id;
             if ((ws.mask[std::size_t{uid} * 2] | ws.mask[std::size_t{uid} * 2 + 1]) == 0)
                 continue;
             const std::uint32_t *__restrict rw = ws.dist_w.data() + std::size_t{uid} * L_pad;
@@ -734,31 +859,16 @@ bool runBatchedRPHAST(SearchEngineData<ch::Algorithm> &engine_working_data,
                 const std::uint32_t t = Transposed ? a_idx : b_idx;
                 if (w < a_app + max_b_app[b_idx])
                 {
-                    fallback_cells.emplace_back(s, t);
+                    result.markFallback(s * T + t);
                     continue;
                 }
                 const std::int64_t d = static_cast<std::int64_t>(best_d[pos]) - BIAS;
-                durations_table[s * T + t] = EdgeDuration{static_cast<EdgeDuration::value_type>(d)};
+                result.Durations[s * T + t] =
+                    EdgeDuration{static_cast<EdgeDuration::value_type>(d)};
             }
         }
     }
 
-    if (!fallback_cells.empty())
-    {
-        std::sort(fallback_cells.begin(), fallback_cells.end());
-        fallback_cells.erase(std::unique(fallback_cells.begin(), fallback_cells.end()),
-                             fallback_cells.end());
-        std::vector<std::size_t> one_s(1), one_t(1);
-        for (const auto &[s, t] : fallback_cells)
-        {
-            one_s[0] = source_indices[s];
-            one_t[0] = target_indices[t];
-            auto one_dur =
-                manyToManySearch(engine_working_data, facade, candidates_list, one_s, one_t, false)
-                    .first;
-            durations_table[s * T + t] = one_dur[0];
-        }
-    }
     return true;
 }
 
@@ -771,30 +881,33 @@ tryBatchedTable(SearchEngineData<Algorithm> &working,
                 const std::vector<std::size_t> &sources,
                 const std::vector<std::size_t> &targets)
 {
-    if (sources.empty() || targets.empty() || (sources.size() == 1 && targets.size() == 1))
+    if (sources.empty() || targets.empty() || (sources.size() == 1 && targets.size() == 1) ||
+        sources.size() > MAX_SIDE_ENDPOINTS || targets.size() > MAX_SIDE_ENDPOINTS ||
+        sources.size() > MAX_BATCH_BYTES / sizeof(EdgeDuration) / targets.size())
         return std::nullopt;
 
-    std::vector<EdgeDuration> durations(sources.size() * targets.size(), MAXIMAL_EDGE_DURATION);
-    const bool ok =
-        targets.size() < sources.size()
-            ? runBatchedRPHAST<true>(working, facade, candidates, sources, targets, durations)
-            : runBatchedRPHAST<false>(working, facade, candidates, sources, targets, durations);
+    BatchedResult result;
+    const bool ok = targets.size() < sources.size()
+                        ? runBatchedRPHAST<true>(facade, candidates, sources, targets, result)
+                        : runBatchedRPHAST<false>(facade, candidates, sources, targets, result);
     if (!ok)
         return std::nullopt;
-    return durations;
+
+    // Batched scratch has been released before calling stock CH for any individual cells.
+    if (!result.FallbackCells.empty())
+    {
+        std::vector<std::size_t> one_s(1), one_t(1);
+        for (std::size_t cell = 0; cell < result.FallbackCells.size(); ++cell)
+        {
+            if (!result.FallbackCells[cell])
+                continue;
+            one_s[0] = sources[cell / targets.size()];
+            one_t[0] = targets[cell % targets.size()];
+            auto durations =
+                manyToManySearch(working, facade, candidates, one_s, one_t, false).first;
+            result.Durations[cell] = durations[0];
+        }
+    }
+    return std::move(result.Durations);
 }
 } // namespace osrm::engine::routing_algorithms::ch
-
-#else
-
-namespace osrm::engine::routing_algorithms::ch
-{
-std::optional<std::vector<EdgeDuration>> tryBatchedTable(SearchEngineData<Algorithm> &,
-                                                         const DataFacade<Algorithm> &,
-                                                         const std::vector<PhantomNodeCandidates> &,
-                                                         const std::vector<std::size_t> &,
-                                                         const std::vector<std::size_t> &)
-{ return std::nullopt; }
-} // namespace osrm::engine::routing_algorithms::ch
-
-#endif

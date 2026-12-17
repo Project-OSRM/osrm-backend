@@ -35,8 +35,7 @@ class RoutingAlgorithmsInterface
     ManyToManySearch(const std::vector<PhantomNodeCandidates> &candidates_list,
                      const std::vector<std::size_t> &source_indices,
                      const std::vector<std::size_t> &target_indices,
-                     const bool calculate_distance,
-                     const bool use_table_path = false) const = 0;
+                     const bool calculate_distance) const = 0;
 
     virtual routing_algorithms::SubMatchingList
     MapMatching(const routing_algorithms::CandidateLists &candidates_list,
@@ -62,14 +61,21 @@ class RoutingAlgorithmsInterface
     virtual bool IsValid() const = 0;
 };
 
+enum class ManyToManyMode
+{
+    General,
+    Table
+};
+
 // Short-lived object passed to each plugin in request to wrap routing algorithms
 template <routing_algorithms::RoutingAlgorithm Algorithm>
 class RoutingAlgorithms final : public RoutingAlgorithmsInterface
 {
   public:
     RoutingAlgorithms(SearchEngineData<Algorithm> &heaps,
-                      std::shared_ptr<const DataFacade<Algorithm>> facade)
-        : heaps(heaps), facade(std::move(facade))
+                      std::shared_ptr<const DataFacade<Algorithm>> facade,
+                      ManyToManyMode many_to_many_mode = ManyToManyMode::General)
+        : heaps(heaps), facade(std::move(facade)), m_many_to_many_mode(many_to_many_mode)
     {
     }
 
@@ -90,8 +96,7 @@ class RoutingAlgorithms final : public RoutingAlgorithmsInterface
     ManyToManySearch(const std::vector<PhantomNodeCandidates> &candidates_list,
                      const std::vector<std::size_t> &source_indices,
                      const std::vector<std::size_t> &target_indices,
-                     const bool calculate_distance,
-                     const bool use_table_path = false) const final override;
+                     const bool calculate_distance) const final override;
 
     routing_algorithms::SubMatchingList
     MapMatching(const routing_algorithms::CandidateLists &candidates_list,
@@ -135,6 +140,7 @@ class RoutingAlgorithms final : public RoutingAlgorithmsInterface
   private:
     SearchEngineData<Algorithm> &heaps;
     std::shared_ptr<const DataFacade<Algorithm>> facade;
+    ManyToManyMode m_many_to_many_mode;
 };
 
 template <routing_algorithms::RoutingAlgorithm Algorithm>
@@ -182,8 +188,7 @@ RoutingAlgorithms<Algorithm>::ManyToManySearch(
     const std::vector<PhantomNodeCandidates> &candidates_list,
     const std::vector<std::size_t> &_source_indices,
     const std::vector<std::size_t> &_target_indices,
-    const bool calculate_distance,
-    const bool use_table_path) const
+    const bool calculate_distance) const
 {
     BOOST_ASSERT(!candidates_list.empty());
 
@@ -202,10 +207,15 @@ RoutingAlgorithms<Algorithm>::ManyToManySearch(
     }
 
     if constexpr (std::is_same_v<Algorithm, routing_algorithms::ch::Algorithm>)
-        if (use_table_path && !calculate_distance)
-            if (auto durations = routing_algorithms::ch::tryBatchedTable(
-                    heaps, *facade, candidates_list, source_indices, target_indices))
-                return {std::move(*durations), {}};
+    {
+        if (m_many_to_many_mode == ManyToManyMode::Table)
+            return routing_algorithms::ch::manyToManyTableSearch(heaps,
+                                                                 *facade,
+                                                                 candidates_list,
+                                                                 source_indices,
+                                                                 target_indices,
+                                                                 calculate_distance);
+    }
 
     return routing_algorithms::manyToManySearch(heaps,
                                                 *facade,
