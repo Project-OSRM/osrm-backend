@@ -330,6 +330,11 @@ BOOST_AUTO_TEST_CASE(noon_bean_heuristic_preserves_compatible_directions)
 
     check_tour(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true));
 
+    const auto fixed_seed = osrm::engine::trip::detail::makeRoundTripSeed(durations, offsets, 3, 2);
+    check_tour(fixed_seed);
+    BOOST_CHECK_EQUAL(fixed_seed.front(), selected[3]);
+    BOOST_CHECK_EQUAL(fixed_seed.back(), selected[2]);
+
     const auto fixed = noonBeanTrip(durations, offsets, 3, 2, true);
     check_tour(fixed);
     BOOST_CHECK_EQUAL(fixed.front(), selected[3]);
