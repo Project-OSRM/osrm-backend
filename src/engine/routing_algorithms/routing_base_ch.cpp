@@ -36,6 +36,28 @@ void retrievePackedPathFromHeap(const SearchEngineData<Algorithm>::QueryHeap &fo
     retrievePackedPathFromSingleHeap(reverse_heap, middle_node_id, packed_path);
 }
 
+void retrievePackedPathFromHeap(const SearchEngineData<Algorithm>::QueryHeap &forward_heap,
+                                const SearchEngineData<Algorithm>::QueryHeap &reverse_heap,
+                                const ForcedStepPath &forced_step_path,
+                                std::vector<NodeID> &packed_path)
+{
+    BOOST_ASSERT(forced_step_path.node != SPECIAL_NODEID &&
+                 forced_step_path.neighbour != SPECIAL_NODEID);
+    if (forced_step_path.starts_at_node)
+    {
+        packed_path.push_back(forced_step_path.node);
+        packed_path.push_back(forced_step_path.neighbour);
+        retrievePackedPathFromSingleHeap(reverse_heap, forced_step_path.neighbour, packed_path);
+    }
+    else
+    {
+        retrievePackedPathFromSingleHeap(forward_heap, forced_step_path.neighbour, packed_path);
+        std::reverse(packed_path.begin(), packed_path.end());
+        packed_path.push_back(forced_step_path.neighbour);
+        packed_path.push_back(forced_step_path.node);
+    }
+}
+
 void retrievePackedPathFromSingleHeap(const SearchEngineData<Algorithm>::QueryHeap &search_heap,
                                       const NodeID middle_node_id,
                                       std::vector<NodeID> &packed_path)
@@ -100,6 +122,7 @@ void search(SearchEngineData<Algorithm> & /*engine_working_data*/,
 
     NodeID middle = SPECIAL_NODEID;
     weight = weight_upper_bound;
+    ForcedStepPath forced_step_path;
 
     // get offset to account for offsets on phantom nodes on compressed edges
     const auto min_edge_offset = std::min<EdgeWeight>({0}, forward_heap.MinKey());
@@ -118,7 +141,8 @@ void search(SearchEngineData<Algorithm> & /*engine_working_data*/,
                                            middle,
                                            weight,
                                            min_edge_offset,
-                                           force_step_nodes);
+                                           force_step_nodes,
+                                           &forced_step_path);
         }
         if (!reverse_heap.Empty())
         {
@@ -128,7 +152,8 @@ void search(SearchEngineData<Algorithm> & /*engine_working_data*/,
                                            middle,
                                            weight,
                                            min_edge_offset,
-                                           force_step_nodes);
+                                           force_step_nodes,
+                                           &forced_step_path);
         }
     }
 
@@ -145,9 +170,13 @@ void search(SearchEngineData<Algorithm> & /*engine_working_data*/,
     // Was a paths over one of the forward/reverse nodes not found?
     BOOST_ASSERT_MSG((SPECIAL_NODEID != middle && INVALID_EDGE_WEIGHT != weight), "no path found");
 
+    if (forced_step_path.node != SPECIAL_NODEID)
+    {
+        retrievePackedPathFromHeap(forward_heap, reverse_heap, forced_step_path, packed_leg);
+    }
     // We have to detect and report self-loops this way because we cannot insert the
     // same node twice into the heap with differing weights.
-    if (weight != forward_heap.GetKey(middle) + reverse_heap.GetKey(middle))
+    else if (weight != forward_heap.GetKey(middle) + reverse_heap.GetKey(middle))
     {
         packed_leg.push_back(middle);
         packed_leg.push_back(middle);

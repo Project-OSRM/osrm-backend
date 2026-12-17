@@ -11,6 +11,8 @@
 
 #include <boost/assert.hpp>
 
+#include <algorithm>
+
 namespace osrm::engine::routing_algorithms::ch
 {
 
@@ -75,6 +77,59 @@ void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
     }
 }
 
+// A node that needs a forced step (see shouldForceStep) is seeded in both heaps, and both
+// seeds stay its labels, as no path to the node is shorter. The two seeds do not make a path,
+// but either seed does with a path that reaches the node over an edge. If that edge goes down
+// from the node, CH stores it at its other end only, and the searches can meet on such a path
+// at the node alone, where the seed hides it. meetAtForcedNodes keeps the best of these paths
+// instead: one search reached node from neighbour, and the other's seed at node ends it.
+struct ForcedStepPath
+{
+    NodeID node = SPECIAL_NODEID;
+    NodeID neighbour = SPECIAL_NODEID;
+    // The path starts at node and goes on to neighbour, or else comes from neighbour to node
+    bool starts_at_node = false;
+};
+
+template <bool DIRECTION>
+void meetAtForcedNodes(const DataFacade<Algorithm> &facade,
+                       const SearchEngineData<Algorithm>::QueryHeap::HeapNode &heapNode,
+                       const SearchEngineData<Algorithm>::QueryHeap &forward_heap,
+                       const SearchEngineData<Algorithm>::QueryHeap &reverse_heap,
+                       const std::vector<NodeID> &force_step_nodes,
+                       NodeID &middle_node_id,
+                       EdgeWeight &upper_bound,
+                       ForcedStepPath &forced_step_path)
+{
+    for (const auto edge : facade.GetAdjacentEdgeRange(heapNode.node))
+    {
+        const auto &data = facade.GetEdgeData(edge);
+        const NodeID to = facade.GetTarget(edge);
+        if (!(DIRECTION == FORWARD_DIRECTION ? data.forward : data.backward) ||
+            std::find(force_step_nodes.begin(), force_step_nodes.end(), to) ==
+                force_step_nodes.end())
+        {
+            continue;
+        }
+
+        const auto toHeapNode = forward_heap.GetHeapNodeIfWasInserted(to);
+        const auto reverseHeapNode = reverse_heap.GetHeapNodeIfWasInserted(to);
+        if (!toHeapNode || toHeapNode->data.parent != to || !reverseHeapNode ||
+            reverseHeapNode->data.parent != to)
+        {
+            continue;
+        }
+
+        const EdgeWeight weight = heapNode.weight + data.weight + reverseHeapNode->weight;
+        if (weight >= EdgeWeight{0} && weight < upper_bound)
+        {
+            middle_node_id = to;
+            upper_bound = weight;
+            forced_step_path = {to, heapNode.node, DIRECTION == REVERSE_DIRECTION};
+        }
+    }
+}
+
 /*
 min_edge_offset is needed in case we use multiple
 nodes as start/target nodes with different (even negative) offsets.
@@ -113,7 +168,8 @@ void routingStep(const DataFacade<Algorithm> &facade,
                  NodeID &middle_node_id,
                  EdgeWeight &upper_bound,
                  EdgeWeight min_edge_offset,
-                 const std::vector<NodeID> &force_step_nodes)
+                 const std::vector<NodeID> &force_step_nodes,
+                 ForcedStepPath *forced_step_path = nullptr)
 {
     auto heapNode = forward_heap.DeleteMinGetHeapNode();
     const auto reverseHeapNode = reverse_heap.GetHeapNodeIfWasInserted(heapNode.node);
@@ -127,6 +183,10 @@ void routingStep(const DataFacade<Algorithm> &facade,
         {
             middle_node_id = heapNode.node;
             upper_bound = new_weight;
+            if (forced_step_path)
+            {
+                *forced_step_path = {};
+            }
         }
         else
         {
@@ -147,6 +207,10 @@ void routingStep(const DataFacade<Algorithm> &facade,
                         {
                             middle_node_id = heapNode.node;
                             upper_bound = loop_weight;
+                            if (forced_step_path)
+                            {
+                                *forced_step_path = {};
+                            }
                         }
                     }
                 }
@@ -170,6 +234,18 @@ void routingStep(const DataFacade<Algorithm> &facade,
     }
 
     relaxOutgoingEdges<DIRECTION>(facade, heapNode, forward_heap);
+
+    if (forced_step_path && !force_step_nodes.empty())
+    {
+        meetAtForcedNodes<DIRECTION>(facade,
+                                     heapNode,
+                                     forward_heap,
+                                     reverse_heap,
+                                     force_step_nodes,
+                                     middle_node_id,
+                                     upper_bound,
+                                     *forced_step_path);
+    }
 }
 
 /**
@@ -413,6 +489,11 @@ void unpackEdge(const DataFacade<Algorithm> &facade,
 void retrievePackedPathFromHeap(const SearchEngineData<Algorithm>::QueryHeap &forward_heap,
                                 const SearchEngineData<Algorithm>::QueryHeap &reverse_heap,
                                 const NodeID middle_node_id,
+                                std::vector<NodeID> &packed_path);
+
+void retrievePackedPathFromHeap(const SearchEngineData<Algorithm>::QueryHeap &forward_heap,
+                                const SearchEngineData<Algorithm>::QueryHeap &reverse_heap,
+                                const ForcedStepPath &forced_step_path,
                                 std::vector<NodeID> &packed_path);
 
 void retrievePackedPathFromSingleHeap(const SearchEngineData<Algorithm>::QueryHeap &search_heap,

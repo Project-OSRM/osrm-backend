@@ -487,3 +487,59 @@ Feature: Basic trip planning
             | waypoints | trips | durations | geometry                                                              |
             | a,b,c,d   | adcba |       7.6 | 1,1,0.99991,1.00009,1,1,1,1.00009,0.99991,1,1,1.00009,1,1             |
             | d,b,c,a   | dacbd |       7.6 | 0.99991,1.00009,1,1,1,1.00009,0.99991,1,1,1.00009,1,1,0.99991,1.00009 |
+
+    # 1 may only set off towards b and 2 is behind it on the same road
+    Scenario: Testbot - Trip: Turn round at the next dead end
+        Given a grid size of 100 meters
+
+        Given the node map
+            """
+            a - - - e 2 1 b
+            """
+
+        And the ways
+            | nodes |
+            | ae    |
+            | eb    |
+
+        And the query options
+            | approaches | curb;unrestricted |
+
+        When I plan a trip I should get
+            | waypoints | distance |
+            | 1,2       | 400 +-1  |
+
+        Given the query options
+            | approaches | opposite;unrestricted |
+
+        When I plan a trip I should get
+            | waypoints | distance |
+            | 1,2       | 400 +-1  |
+
+    # The same, mirrored
+    Scenario: Testbot - Trip: Turn round at the next dead end, mirrored
+        Given a grid size of 100 meters
+
+        Given the node map
+            """
+            b 1 2 e - - - a
+            """
+
+        And the ways
+            | nodes |
+            | ae    |
+            | eb    |
+
+        And the query options
+            | approaches | opposite;unrestricted |
+
+        When I plan a trip I should get
+            | waypoints | distance |
+            | 1,2       | 400 +-1  |
+
+        Given the query options
+            | approaches | curb;unrestricted |
+
+        When I plan a trip I should get
+            | waypoints | distance |
+            | 1,2       | 400 +-1  |
