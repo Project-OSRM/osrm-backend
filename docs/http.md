@@ -1,7 +1,7 @@
 # OSRM HTTP server
 
-The built-in HTTP server is a basic HTTP/1.0 server that supports a 'keep-alive' extension. Persistent connections are limited to 512 requests per
-connection and allow no more than 5 seconds between requests.
+The built-in HTTP server is a basic HTTP/1.1 server that also accepts HTTP/1.0 requests. Persistent connections are limited to 512 requests per
+connection and, by default, allow no more than 5 seconds between requests.
 
 ## General options
 
