@@ -13,6 +13,7 @@
 using osrm::engine::trip::BruteForceTrip;
 using osrm::engine::trip::DynamicProgrammingTrip;
 using osrm::engine::trip::findBlockedTripStops;
+using osrm::engine::trip::findCompleteRoundTripStates;
 using osrm::engine::trip::noonBeanTrip;
 using osrm::util::DistTableWrapper;
 
@@ -286,6 +287,8 @@ BOOST_AUTO_TEST_CASE(no_blocked_stops_when_heuristic_misses_a_feasible_cycle)
     for (NodeID from = 0; from < states; from += 2)
         durations[from * states + (from + 2) % states] = EdgeDuration{100};
 
+    // The cycle spans every stop, but those states do not form a complete matrix.
+    BOOST_CHECK(findCompleteRoundTripStates(durations, offsets).empty());
     BOOST_CHECK(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true).empty());
     BOOST_CHECK(
         findBlockedTripStops(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true).empty());
@@ -308,11 +311,35 @@ BOOST_AUTO_TEST_CASE(noon_bean_heuristic_preserves_compatible_directions)
     }
     offsets.push_back(states);
 
-    auto tour = noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true);
-    BOOST_REQUIRE_EQUAL(tour.size(), stops);
-    std::ranges::sort(tour);
+    const auto selected = findCompleteRoundTripStates(durations, offsets);
+    BOOST_REQUIRE_EQUAL(selected.size(), stops);
     for (NodeID stop = 0; stop < stops; ++stop)
-        BOOST_CHECK_EQUAL(tour[stop], 2 * stop + 1);
+        BOOST_CHECK_EQUAL(selected[stop], 2 * stop + 1);
+
+    const auto check_tour = [&](const std::vector<NodeID> &tour)
+    {
+        BOOST_REQUIRE_EQUAL(tour.size(), stops);
+        auto sorted = tour;
+        std::ranges::sort(sorted);
+        BOOST_CHECK_EQUAL_COLLECTIONS(
+            sorted.begin(), sorted.end(), selected.begin(), selected.end());
+        for (NodeID leg = 0; leg < stops; ++leg)
+            BOOST_CHECK(durations[tour[leg] * states + tour[(leg + 1) % stops]] !=
+                        INVALID_EDGE_DURATION);
+    };
+
+    check_tour(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true));
+
+    const auto fixed = noonBeanTrip(durations, offsets, 3, 2, true);
+    check_tour(fixed);
+    BOOST_CHECK_EQUAL(fixed.front(), selected[3]);
+    BOOST_CHECK_EQUAL(fixed.back(), selected[2]);
+
+    // A single missing ordered pair rejects the seed. The current solver can
+    // still visit every stop using another ordering.
+    durations[states + 5] = INVALID_EDGE_DURATION;
+    BOOST_CHECK(findCompleteRoundTripStates(durations, offsets).empty());
+    check_tour(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

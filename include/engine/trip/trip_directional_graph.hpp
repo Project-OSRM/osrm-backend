@@ -135,6 +135,58 @@ class DirectionalTripGraph
 };
 } // namespace detail
 
+inline std::vector<NodeID> findCompleteRoundTripStates(std::span<const EdgeDuration> durations,
+                                                       std::span<const NodeID> offsets)
+{
+    const detail::DirectionalTripGraph graph(
+        durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true);
+    util::TarjanSCC components(graph);
+    components.Run(logDEBUG);
+
+    const auto stop_count = offsets.size() - 1;
+    std::vector<NodeID> last_stop(components.GetNumberOfComponents(), SPECIAL_NODEID);
+    std::vector<std::size_t> stops_covered(components.GetNumberOfComponents(), 0);
+    for (NodeID state = 0; state < graph.GetNumberOfNodes(); ++state)
+    {
+        const auto component = components.GetComponentID(state);
+        const auto stop = graph.groupOf(state);
+        if (last_stop[component] != stop)
+        {
+            last_stop[component] = stop;
+            ++stops_covered[component];
+        }
+    }
+
+    for (std::size_t component = 0; component < stops_covered.size(); ++component)
+    {
+        if (stops_covered[component] != stop_count)
+            continue;
+
+        std::vector<NodeID> selected;
+        selected.reserve(stop_count);
+        for (NodeID state = 0; state < graph.GetNumberOfNodes(); ++state)
+            if (graph.groupOf(state) == selected.size() &&
+                components.GetComponentID(state) == component)
+                selected.push_back(state);
+        BOOST_ASSERT(selected.size() == stop_count);
+
+        // An SCC only guarantees paths between states. Insertion needs a finite
+        // matrix entry for every ordered pair it might use as a leg.
+        const auto complete = std::ranges::all_of(
+            selected,
+            [&](NodeID from)
+            {
+                return std::ranges::all_of(
+                    selected,
+                    [&](NodeID to)
+                    { return from == to || graph.duration(from, to) != INVALID_EDGE_DURATION; });
+            });
+        if (complete)
+            return selected;
+    }
+    return {};
+}
+
 inline std::vector<NodeID> findBlockedTripStops(std::span<const EdgeDuration> durations,
                                                 std::span<const NodeID> offsets,
                                                 NodeID fixed_start,

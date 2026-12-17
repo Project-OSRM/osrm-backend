@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <numeric>
 #include <ranges>
 #include <span>
 #include <utility>
@@ -88,6 +89,35 @@ inline std::vector<NodeID> chooseTripStates(const std::vector<NodeID> &order,
     }
     return tour;
 }
+
+inline std::vector<NodeID> optimizeRoundTripSeed(const DirectionalTripGraph &graph,
+                                                 const std::vector<NodeID> &selected,
+                                                 NodeID fixed_start,
+                                                 NodeID fixed_end)
+{
+    const auto stops = selected.size();
+    // Every selected pair has been verified, so input order already forms a cycle.
+    std::vector<NodeID> order(stops);
+    std::iota(order.begin(), order.end(), NodeID{0});
+    if (fixed_start != SPECIAL_NODEID && fixed_end != SPECIAL_NODEID)
+    {
+        // These endpoints have to be adjacent across the round trip's closing leg.
+        std::rotate(order.begin(), order.begin() + fixed_start, order.end());
+        const auto end = std::ranges::find(order, fixed_end);
+        std::rotate(end, std::next(end), order.end());
+    }
+
+    util::DistTableWrapper<TripCost> costs(std::vector<TripCost>(stops * stops, INVALID_TRIP_COST),
+                                           stops);
+    for (NodeID from = 0; from < stops; ++from)
+        for (NodeID to = 0; to < stops; ++to)
+        {
+            const auto duration = graph.duration(selected[from], selected[to]);
+            if (duration != INVALID_EDGE_DURATION)
+                costs.SetValue(from, to, from_alias<TripCost>(duration));
+        }
+    return TwoOptTrip(std::move(order), costs, INVALID_TRIP_COST);
+}
 } // namespace detail
 
 // Each range [offsets[i], offsets[i+1]) contains the directed states for stop i.
@@ -129,6 +159,10 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
         return {};
     const auto penalty = groups * max_duration + 1;
     const auto forbidden = 2 * penalty + max_duration + 1;
+
+    const auto scc_states = roundtrip && nodes > DP_MAX_FEASIBLE
+                                ? findCompleteRoundTripStates(durations, offsets)
+                                : std::vector<NodeID>{};
 
     util::DistTableWrapper<TripCost> transformed(
         std::vector<TripCost>(static_cast<std::size_t>(nodes) * nodes, INVALID_TRIP_COST), nodes);
@@ -205,14 +239,33 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
     if (nodes <= DP_MAX_FEASIBLE)
         return decode(DynamicProgrammingTrip(nodes, transformed, INVALID_TRIP_COST));
 
+    const auto choose_seed = [&](std::vector<NodeID> &order)
+    {
+        const auto smallest_group = std::ranges::min_element(
+            order,
+            [&](auto first, auto second)
+            {
+                return offsets[first + 1] - offsets[first] < offsets[second + 1] - offsets[second];
+            });
+        std::rotate(order.begin(), smallest_group, order.end());
+        return detail::chooseTripStates(order, offsets, predecessors, transformed);
+    };
+
+    if (!scc_states.empty())
+    {
+        auto scc_order = detail::optimizeRoundTripSeed(graph, scc_states, fixed_start, fixed_end);
+        auto seed = choose_seed(scc_order);
+        if (!seed.empty())
+        {
+            auto choices = decode(TwoOptTrip(std::move(seed), transformed, INVALID_TRIP_COST));
+            if (!choices.empty())
+                return choices;
+        }
+    }
+
     auto order = TwoOptTrip(
         FarthestInsertionTrip(groups, projected, INVALID_TRIP_COST), projected, INVALID_TRIP_COST);
-    const auto smallest_group = std::ranges::min_element(
-        order,
-        [&](auto first, auto second)
-        { return offsets[first + 1] - offsets[first] < offsets[second + 1] - offsets[second]; });
-    std::rotate(order.begin(), smallest_group, order.end());
-    auto seed = detail::chooseTripStates(order, offsets, predecessors, transformed);
+    auto seed = choose_seed(order);
     if (!seed.empty())
         return decode(TwoOptTrip(std::move(seed), transformed, INVALID_TRIP_COST));
 
