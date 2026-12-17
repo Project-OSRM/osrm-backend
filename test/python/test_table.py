@@ -1,4 +1,5 @@
 import pytest
+from concurrent.futures import ThreadPoolExecutor
 import osrm
 import constants
 
@@ -139,3 +140,24 @@ class TestTable:
 
         table_params.scale_factor = 1
         osrm_py.Table(table_params)
+
+    def test_table_concurrent_parameter_mutation(self):
+        from osrm.osrm_ext import _arm_table_test
+
+        osrm_py = osrm.OSRM(storage_config=mld_data_path, algorithm="MLD", use_shared_memory=False)
+        table_params = osrm.TableParameters(coordinates=two_test_coordinates, annotations=["duration"])
+        wait_for_snapshot, mutation_done = _arm_table_test()
+
+        def mutate_parameters():
+            wait_for_snapshot()
+            table_params.skip_waypoints = True
+            mutation_done()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            worker = executor.submit(mutate_parameters)
+            res = osrm_py.Table(table_params)
+            worker.result(timeout=15)
+
+        assert table_params.skip_waypoints
+        assert "sources" in res
+        assert "destinations" in res

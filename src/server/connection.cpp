@@ -124,6 +124,9 @@ void Connection::process_request()
         SetInternalServerError(response_);
     }
 
+    // Count this request first, so that the last one served on the connection says "close".
+    ++processed_requests_;
+
     const bool keep_alive = should_keep_alive();
     response_.keep_alive(keep_alive);
 
@@ -160,8 +163,6 @@ void Connection::process_request()
 
     response_.prepare_payload();
 
-    ++processed_requests_;
-
     handle_write();
 }
 
@@ -177,7 +178,8 @@ void Connection::handle_write()
                        {
                            if (!ec)
                            {
-                               if (self->should_keep_alive())
+                               // Do what the response told the client instead of deciding again.
+                               if (self->response_.keep_alive())
                                {
                                    self->handle_read();
                                }

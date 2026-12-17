@@ -663,7 +663,7 @@ bool runBatchedRPHAST(const DataFacade<ch::Algorithm> &facade,
 
     result.Durations.assign(cells, MAXIMAL_EDGE_DURATION);
 
-    // Detect same-node negative-offset pairs before the sweeps.
+    // Let stock CH handle backwards same-node pairs, including ties from rounded weights.
     std::vector<std::pair<unsigned, unsigned>> a_by_node;
     a_by_node.reserve(a_seeds.size());
     for (std::uint32_t ai = 0; ai < a_seeds.size(); ++ai)
@@ -676,12 +676,18 @@ bool runBatchedRPHAST(const DataFacade<ch::Algorithm> &facade,
         for (; it != a_by_node.end() && it->first == bd.union_id; ++it)
         {
             const auto &ad = a_seeds[it->second];
-            if ((ad.w + bd.w) - (ad.app + bd.app) < 0)
-            {
-                const std::uint32_t s = Transposed ? bd.idx : ad.idx;
-                const std::uint32_t t = Transposed ? ad.idx : bd.idx;
+            const auto graph_weight = (ad.w + bd.w) - (ad.app + bd.app);
+            if (graph_weight > 0)
+                continue;
+
+            const auto s = Transposed ? bd.idx : ad.idx;
+            const auto t = Transposed ? ad.idx : bd.idx;
+            const auto source = source_indices[s];
+            const auto target = target_indices[t];
+            if (graph_weight < 0 ||
+                (source != target &&
+                 isSourceDownstream(ad.node, candidates_list[source], candidates_list[target])))
                 result.markFallback(s * T + t);
-            }
         }
     }
 

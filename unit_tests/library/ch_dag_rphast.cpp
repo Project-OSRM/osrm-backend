@@ -100,7 +100,7 @@ class TableGraphFixture
     std::filesystem::path m_root = std::filesystem::temp_directory_path() / random_string(16);
 };
 
-PhantomNode makePhantom(NodeID node)
+PhantomNode makePhantom(NodeID node, double order_ratio = 0.)
 {
     PhantomNode segment;
     segment.forward_segment_id = SegmentID{node, true};
@@ -124,6 +124,9 @@ PhantomNode makePhantom(NodeID node)
                        false,
                        {},
                        {},
+                       order_ratio,
+                       0,
+                       0,
                        0};
 }
 
@@ -299,6 +302,31 @@ BOOST_FIXTURE_TEST_CASE(fallback_mask_preserves_same_node_loop, TableGraphFixtur
         routing_algorithms::ch::tryBatchedTable(working, *facade, candidates, {0}, {1, 2});
     BOOST_REQUIRE(durations);
     BOOST_CHECK(*durations == (std::vector<EdgeDuration>{EdgeDuration{85}, EdgeDuration{35}}));
+}
+
+BOOST_FIXTURE_TEST_CASE(equal_rounded_weights_preserve_the_same_node_loop, TableGraphFixture)
+{
+    const auto facade = loadChain(4, 2, EdgeWeight{8}, EdgeDuration{10}, true);
+    const std::vector<PhantomNodeCandidates> candidates{
+        {makePhantom(0, 0.75)}, {makePhantom(0, 0.25)}, {makePhantom(4)}, {makePhantom(5)}};
+    SearchEngineData<Algorithm> working;
+
+    // The downstream source needs a loop despite tying the target's rounded weight.
+    const auto forward =
+        routing_algorithms::ch::tryBatchedTable(working, *facade, candidates, {0}, {1, 2});
+    BOOST_REQUIRE(forward);
+    BOOST_CHECK(*forward == (std::vector<EdgeDuration>{EdgeDuration{90}, EdgeDuration{40}}));
+
+    const auto transposed =
+        routing_algorithms::ch::tryBatchedTable(working, *facade, candidates, {0, 3}, {1});
+    BOOST_REQUIRE(transposed);
+    BOOST_CHECK(*transposed ==
+                (std::vector<EdgeDuration>{EdgeDuration{90}, MAXIMAL_EDGE_DURATION}));
+
+    const auto upstream =
+        routing_algorithms::ch::tryBatchedTable(working, *facade, candidates, {1}, {0, 2});
+    BOOST_REQUIRE(upstream);
+    BOOST_CHECK(*upstream == (std::vector<EdgeDuration>{EdgeDuration{0}, EdgeDuration{40}}));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
