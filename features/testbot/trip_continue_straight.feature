@@ -82,6 +82,37 @@ Feature: Optimize trip directions at waypoints
             | waypoints | status  | message                                     |
             | 1,2,3,4   | NoTrips | No trip visiting all destinations possible. |
 
+    Scenario: A directed return path depends on the request's excluded classes
+        Given the query options
+            | continue_straight | true |
+
+        Given the node map
+            """
+            a 1   2 b
+
+            d 4   3 c
+            """
+
+        And the ways
+            | nodes | highway  | oneway |
+            | ab    | primary  | yes    |
+            | bc    | motorway | yes    |
+            | cd    | primary  | yes    |
+            | da    | primary  | yes    |
+
+        When I plan a trip I should get
+            | waypoints | status |
+            | 1,2,3,4   | Ok     |
+
+        Given the query options
+            | continue_straight | true     |
+            | exclude           | motorway |
+
+        When I plan a trip I should get
+            | waypoints | status  |
+            | 1,2,3,4   | NoTrips |
+            | 1,1       | Ok      |
+
     @no_datastore
     Scenario: A junction snap can exceed the directional state limit
         Given the data load extra arguments "--max-trip-size 3"

@@ -606,6 +606,7 @@ curl 'http://router.project-osrm.org/trip/v1/driving/13.388860,52.517037;13.3976
 ```
 
 When `continue_straight=true`, the exact solver is used for up to 15 directional states, including a virtual state for an open trip. Larger requests use a heuristic. A round trip uses the same direction when it leaves and returns to its first stop.
+For round trips, OSRM selects a feasible starting tour from precomputed directed road components before optimizing the stop order. Prepare the dataset with `osrm-contract` for CH or `osrm-customize` for MLD to generate these components.
 The mode supports road snaps. A waypoint snapped inside an open area returns `NotImplemented`.
 The number of road states may be up to twice the configured trip size limit. With an unlimited trip size setting, the limit is twice the number of input coordinates. Requests above the state limit return `TooBig`.
 
@@ -621,10 +622,10 @@ In case of error the following `code`s are supported in addition to the general 
 
 | Type              | Description         |
 |-------------------|---------------------|
-| `NoTrips`         | No trip found. Coordinates may be disconnected, compatible directions may be unavailable, or the direction-aware heuristic may have missed a feasible tour.|
+| `NoTrips`         | No trip found. Coordinates may be disconnected or compatible directions may be unavailable. For an open trip, the direction-aware heuristic may have missed a feasible tour. |
+| `NotImplemented`  | This request is not supported. For a direction-aware round trip on an older dataset, rerun `osrm-contract` or `osrm-customize`. |
 
 With `continue_straight=true`, the `NoTrips` message includes zero-based input stop indices when the directional graph identifies stops that cannot be visited under the trip constraints. When no specific stop can be identified, the message stays generic.
-| `NotImplemented`  | This request is not supported |
 
 All other properties might be undefined.
 

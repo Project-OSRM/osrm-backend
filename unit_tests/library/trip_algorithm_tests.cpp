@@ -5,6 +5,7 @@
 #include "engine/trip/trip_dynamic_programming.hpp"
 #include "engine/trip/trip_farthest_insertion.hpp"
 #include "engine/trip/trip_noon_bean.hpp"
+#include "util/directed_trip_components.hpp"
 #include "util/dist_table_wrapper.hpp"
 #include "util/typedefs.hpp"
 
@@ -13,7 +14,6 @@
 using osrm::engine::trip::BruteForceTrip;
 using osrm::engine::trip::DynamicProgrammingTrip;
 using osrm::engine::trip::findBlockedTripStops;
-using osrm::engine::trip::findCompleteRoundTripStates;
 using osrm::engine::trip::noonBeanTrip;
 using osrm::util::DistTableWrapper;
 
@@ -282,14 +282,18 @@ BOOST_AUTO_TEST_CASE(no_blocked_stops_when_heuristic_misses_a_feasible_cycle)
     constexpr NodeID states = stops * 2;
     const std::vector<NodeID> offsets{0, 2, 4, 6, 8, 10, 12, 14, states};
     std::vector<EdgeDuration> durations(states * states, INVALID_EDGE_DURATION);
+    std::vector<NodeID> seed;
     // The even-numbered states form a feasible tour. The unused direction
     // at each stop still counts toward the heuristic threshold.
     for (NodeID from = 0; from < states; from += 2)
+    {
         durations[from * states + (from + 2) % states] = EdgeDuration{100};
+        seed.push_back(from);
+    }
 
-    // The cycle spans every stop, but those states do not form a complete matrix.
-    BOOST_CHECK(findCompleteRoundTripStates(durations, offsets).empty());
     BOOST_CHECK(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true).empty());
+    BOOST_CHECK(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true, seed) ==
+                seed);
     BOOST_CHECK(
         findBlockedTripStops(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true).empty());
 }
@@ -311,10 +315,9 @@ BOOST_AUTO_TEST_CASE(noon_bean_heuristic_preserves_compatible_directions)
     }
     offsets.push_back(states);
 
-    const auto selected = findCompleteRoundTripStates(durations, offsets);
-    BOOST_REQUIRE_EQUAL(selected.size(), stops);
+    std::vector<NodeID> selected;
     for (NodeID stop = 0; stop < stops; ++stop)
-        BOOST_CHECK_EQUAL(selected[stop], 2 * stop + 1);
+        selected.push_back(2 * stop + 1);
 
     const auto check_tour = [&](const std::vector<NodeID> &tour)
     {
@@ -330,21 +333,39 @@ BOOST_AUTO_TEST_CASE(noon_bean_heuristic_preserves_compatible_directions)
 
     check_tour(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true));
 
-    const auto fixed_seed = osrm::engine::trip::detail::makeRoundTripSeed(durations, offsets, 3, 2);
+    auto fixed_seed = selected;
+    osrm::engine::trip::detail::setRoundTripEndpoints(fixed_seed, selected[3], selected[2]);
     check_tour(fixed_seed);
     BOOST_CHECK_EQUAL(fixed_seed.front(), selected[3]);
     BOOST_CHECK_EQUAL(fixed_seed.back(), selected[2]);
 
-    const auto fixed = noonBeanTrip(durations, offsets, 3, 2, true);
+    const auto fixed = noonBeanTrip(durations, offsets, 3, 2, true, fixed_seed);
     check_tour(fixed);
     BOOST_CHECK_EQUAL(fixed.front(), selected[3]);
     BOOST_CHECK_EQUAL(fixed.back(), selected[2]);
 
-    // A single missing ordered pair rejects the seed. The current solver can
-    // still visit every stop using another ordering.
+    // The SCC seed is independent of the duration matrix. A missing shortcut
+    // still permits optimizing a tour whose actual legs have finite costs.
     durations[states + 5] = INVALID_EDGE_DURATION;
-    BOOST_CHECK(findCompleteRoundTripStates(durations, offsets).empty());
-    check_tour(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true));
+    check_tour(noonBeanTrip(durations, offsets, SPECIAL_NODEID, SPECIAL_NODEID, true, selected));
+}
+
+BOOST_AUTO_TEST_CASE(road_components_respect_direction_excludes_and_closures)
+{
+    using osrm::extractor::EdgeBasedEdge;
+    const auto road = [](NodeID from, NodeID to, EdgeWeight weight = EdgeWeight{1})
+    { return EdgeBasedEdge{from, to, 0, weight, EdgeDuration{1}, EdgeDistance{1}, true, false}; };
+    const std::vector edges{
+        road(0, 1), road(1, 0), road(1, 2), road(2, 1, INVALID_EDGE_WEIGHT), road(2, 2)};
+    const std::vector<std::vector<bool>> filters{{true, true, true}, {true, false, true}};
+    const auto labels = osrm::util::computeDirectedTripComponents(3, edges, filters);
+    BOOST_REQUIRE_EQUAL(labels.size(), 2u);
+    BOOST_CHECK(labels[0][0] != SPECIAL_NODEID);
+    BOOST_CHECK_EQUAL(labels[0][0], labels[0][1]);
+    BOOST_CHECK_NE(labels[0][0], labels[0][2]);
+    BOOST_CHECK_EQUAL(labels[1][0], SPECIAL_NODEID);
+    BOOST_CHECK_EQUAL(labels[1][1], SPECIAL_NODEID);
+    BOOST_CHECK_NE(labels[1][2], SPECIAL_NODEID);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

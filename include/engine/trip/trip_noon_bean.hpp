@@ -4,6 +4,7 @@
 #include "engine/trip/trip_directional_graph.hpp"
 #include "engine/trip/trip_dynamic_programming.hpp"
 #include "engine/trip/trip_farthest_insertion.hpp"
+#include "engine/trip/trip_seed.hpp"
 #include "util/dist_table_wrapper.hpp"
 #include "util/typedefs.hpp"
 
@@ -89,37 +90,6 @@ inline std::vector<NodeID> chooseTripStates(const std::vector<NodeID> &order,
     return tour;
 }
 
-inline void setRoundTripEndpoints(std::vector<NodeID> &order, NodeID first, NodeID last)
-{
-    std::rotate(order.begin(), std::ranges::find(order, first), order.end());
-    if (last != SPECIAL_NODEID)
-    {
-        // These endpoints have to be adjacent across the round trip's closing leg.
-        const auto end = std::ranges::find(order, last);
-        std::rotate(end, std::next(end), order.end());
-    }
-}
-
-inline std::vector<NodeID> makeRoundTripSeed(std::span<const EdgeDuration> durations,
-                                             std::span<const NodeID> offsets,
-                                             NodeID fixed_start,
-                                             NodeID fixed_end)
-{
-    auto states = findCompleteRoundTripStates(durations, offsets);
-    if (states.empty())
-        return states;
-
-    // Every selected pair has been verified, so input order already forms a cycle.
-    // Putting the requested endpoints at the start and end preserves feasibility.
-    const auto first =
-        fixed_start != SPECIAL_NODEID ? fixed_start : (fixed_end != SPECIAL_NODEID ? fixed_end : 0);
-    const auto last = fixed_start != SPECIAL_NODEID && fixed_end != SPECIAL_NODEID
-                          ? states[fixed_end]
-                          : SPECIAL_NODEID;
-    setRoundTripEndpoints(states, states[first], last);
-    return states;
-}
-
 inline TripCost roundTripDuration(const DirectionalTripGraph &graph, std::span<const NodeID> tour)
 {
     TripCost cost = 0;
@@ -127,7 +97,8 @@ inline TripCost roundTripDuration(const DirectionalTripGraph &graph, std::span<c
     for (const auto to : tour)
     {
         const auto duration = graph.duration(from, to);
-        BOOST_ASSERT(duration != INVALID_EDGE_DURATION);
+        if (duration == INVALID_EDGE_DURATION)
+            return INVALID_TRIP_COST;
         cost += from_alias<TripCost>(duration);
         from = to;
     }
@@ -141,7 +112,8 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
                                         std::vector<NodeID> offsets,
                                         const NodeID fixed_start,
                                         const NodeID fixed_end,
-                                        const bool roundtrip)
+                                        const bool roundtrip,
+                                        std::vector<NodeID> scc_seed = {})
 {
     using detail::INVALID_TRIP_COST;
     using detail::TripCost;
@@ -171,13 +143,9 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
     // One extra inter-group edge must cost more than any valid tour's travel time.
     // Leave room for summing the penalized edges, including the heuristic's fallback.
     if (max_duration >= (INVALID_TRIP_COST / nodes / (groups + TripCost{1}) - 1) / 4)
-        return {};
+        return scc_seed;
     const auto penalty = groups * max_duration + 1;
     const auto forbidden = 2 * penalty + max_duration + 1;
-
-    auto scc_seed = roundtrip && nodes > DP_MAX_FEASIBLE
-                        ? detail::makeRoundTripSeed(durations, offsets, fixed_start, fixed_end)
-                        : std::vector<NodeID>{};
 
     util::DistTableWrapper<TripCost> transformed(
         std::vector<TripCost>(static_cast<std::size_t>(nodes) * nodes, INVALID_TRIP_COST), nodes);
@@ -252,7 +220,12 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
     };
 
     if (nodes <= DP_MAX_FEASIBLE)
-        return decode(DynamicProgrammingTrip(nodes, transformed, INVALID_TRIP_COST));
+    {
+        auto choices = decode(DynamicProgrammingTrip(nodes, transformed, INVALID_TRIP_COST));
+        if (!choices.empty())
+            return choices;
+        return scc_seed;
+    }
 
     auto order = TwoOptTrip(
         FarthestInsertionTrip(groups, projected, INVALID_TRIP_COST), projected, INVALID_TRIP_COST);

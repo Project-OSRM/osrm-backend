@@ -7,6 +7,7 @@
 #include "engine/trip/trip_dynamic_programming.hpp"
 #include "engine/trip/trip_farthest_insertion.hpp"
 #include "engine/trip/trip_noon_bean.hpp"
+#include "engine/trip/trip_seed.hpp"
 #include "util/dist_table_wrapper.hpp" // to access the dist table more easily
 
 #include <boost/assert.hpp>
@@ -197,13 +198,25 @@ computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
     if (!blocked_stops.empty())
         return DirectionalOrder{{}, std::move(blocked_stops)};
 
+    auto seed = roundtrip ? trip::makeDirectedRoundTripSeed(
+                                algorithms.GetFacade(), states, offsets, fixed_start, fixed_end)
+                          : std::vector<NodeID>{};
     auto durations = algorithms.ManyToManySearch(states, {}, {}, false).first;
-    if (durations.empty())
-        return DirectionalOrder{};
-    const auto choices = trip::noonBeanTrip(durations, offsets, fixed_start, fixed_end, roundtrip);
-    if (choices.empty())
+    if (roundtrip && seed.empty() && !durations.empty())
         return DirectionalOrder{
             {}, trip::findBlockedTripStops(durations, offsets, fixed_start, fixed_end, roundtrip)};
+
+    const auto choices =
+        durations.empty()
+            ? std::move(seed)
+            : trip::noonBeanTrip(
+                  durations, offsets, fixed_start, fixed_end, roundtrip, std::move(seed));
+    if (choices.empty())
+        return durations.empty()
+                   ? DirectionalOrder{}
+                   : DirectionalOrder{{},
+                                      trip::findBlockedTripStops(
+                                          durations, offsets, fixed_start, fixed_end, roundtrip)};
 
     std::vector<NodeID> order;
     order.reserve(choices.size());
@@ -365,6 +378,11 @@ Status TripPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
     std::vector<NodeID> duration_trip;
     if (continue_straight)
     {
+        if (parameters.roundtrip && facade.GetDirectedTripComponents().empty())
+            return Error("NotImplemented",
+                         "Continue straight round trips require directed components. Re-run "
+                         "osrm-contract or osrm-customize for this dataset.",
+                         result);
         const auto trip_size_limit = max_locations_trip > 0
                                          ? static_cast<std::size_t>(max_locations_trip)
                                          : number_of_locations;
