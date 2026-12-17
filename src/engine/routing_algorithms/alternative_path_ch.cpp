@@ -50,7 +50,9 @@ void alternativeRoutingStep(const DataFacade<Algorithm> &facade,
                             EdgeWeight *upper_bound_to_shortest_path_weight,
                             std::vector<NodeID> &search_space_intersection,
                             std::vector<SearchSpaceEdge> &search_space,
-                            const EdgeWeight min_edge_offset)
+                            const EdgeWeight min_edge_offset,
+                            const std::vector<NodeID> &force_step_nodes,
+                            ForcedStepPath &forced_step_path)
 {
     QueryHeap &forward_heap = DIRECTION == FORWARD_DIRECTION ? heap1 : heap2;
     QueryHeap &reverse_heap = DIRECTION == FORWARD_DIRECTION ? heap2 : heap1;
@@ -81,6 +83,7 @@ void alternativeRoutingStep(const DataFacade<Algorithm> &facade,
             {
                 *middle_node = heapNode.node;
                 *upper_bound_to_shortest_path_weight = new_weight;
+                forced_step_path = {};
             }
             else
             {
@@ -92,7 +95,8 @@ void alternativeRoutingStep(const DataFacade<Algorithm> &facade,
                     new_weight_with_loop <= *upper_bound_to_shortest_path_weight)
                 {
                     *middle_node = heapNode.node;
-                    *upper_bound_to_shortest_path_weight = loop_weight;
+                    *upper_bound_to_shortest_path_weight = new_weight_with_loop;
+                    forced_step_path = {};
                 }
             }
         }
@@ -125,6 +129,18 @@ void alternativeRoutingStep(const DataFacade<Algorithm> &facade,
                 forward_heap.DecreaseKey(*toHeapNode);
             }
         }
+    }
+
+    if (!force_step_nodes.empty())
+    {
+        meetAtForcedNodes<DIRECTION>(facade,
+                                     heapNode,
+                                     forward_heap,
+                                     reverse_heap,
+                                     force_step_nodes,
+                                     *middle_node,
+                                     *upper_bound_to_shortest_path_weight,
+                                     forced_step_path);
     }
 }
 
@@ -582,6 +598,8 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
 
     EdgeWeight upper_bound_to_shortest_path_weight = INVALID_EDGE_WEIGHT;
     NodeID middle_node = SPECIAL_NODEID;
+    ForcedStepPath forced_step_path;
+    const auto force_step_nodes = getForceStepNodes(endpoint_candidates);
 
     insertNodesInHeaps(forward_heap1, reverse_heap1, endpoint_candidates);
     // get offset to account for offsets on phantom nodes on compressed edges
@@ -603,7 +621,9 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
                                                       &upper_bound_to_shortest_path_weight,
                                                       via_node_candidate_list,
                                                       forward_search_space,
-                                                      min_edge_offset);
+                                                      min_edge_offset,
+                                                      force_step_nodes,
+                                                      forced_step_path);
         }
         if (0 < reverse_heap1.Size())
         {
@@ -614,7 +634,9 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
                                                       &upper_bound_to_shortest_path_weight,
                                                       via_node_candidate_list,
                                                       reverse_search_space,
-                                                      min_edge_offset);
+                                                      min_edge_offset,
+                                                      force_step_nodes,
+                                                      forced_step_path);
         }
     }
 
@@ -631,9 +653,22 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
     std::vector<NodeID> packed_reverse_path;
 
     const bool path_is_a_loop =
+        forced_step_path.node == SPECIAL_NODEID &&
         upper_bound_to_shortest_path_weight !=
-        forward_heap1.GetKey(middle_node) + reverse_heap1.GetKey(middle_node);
-    if (path_is_a_loop)
+            forward_heap1.GetKey(middle_node) + reverse_heap1.GetKey(middle_node);
+    if (forced_step_path.node != SPECIAL_NODEID)
+    {
+        // The path starts or ends at middle_node, so only one half leads to it, over neighbour
+        BOOST_ASSERT(middle_node == forced_step_path.node);
+        auto &packed_path =
+            forced_step_path.starts_at_node ? packed_reverse_path : packed_forward_path;
+        packed_path.push_back(forced_step_path.neighbour);
+        retrievePackedPathFromSingleHeap(forced_step_path.starts_at_node ? reverse_heap1
+                                                                         : forward_heap1,
+                                         forced_step_path.neighbour,
+                                         packed_path);
+    }
+    else if (path_is_a_loop)
     {
         // Self Loop
         packed_forward_path.push_back(middle_node);

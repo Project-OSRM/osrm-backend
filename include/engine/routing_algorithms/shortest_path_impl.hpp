@@ -63,7 +63,7 @@ void searchWithUTurn(SearchEngineData<Algorithm> &engine_working_data,
            reverse_heap,
            leg_weight,
            leg_packed_path,
-           {},
+           getForceStepNodes(candidates),
            candidates);
 }
 
