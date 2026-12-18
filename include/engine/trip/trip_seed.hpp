@@ -65,13 +65,67 @@ inline void groupTripSeedStates(std::vector<TripSeedState> &states)
             states.swap(buffer);
         }
 }
-} // namespace detail
 
-inline std::vector<NodeID> makeDirectedRoundTripSeed(const datafacade::BaseDataFacade &facade,
-                                                     std::span<const PhantomNodeCandidates> states,
-                                                     std::span<const NodeID> offsets,
+inline std::vector<NodeID> findBlockedRoundTripStops(std::span<const TripSeedState> candidates,
+                                                     std::size_t stop_count,
                                                      NodeID fixed_start,
                                                      NodeID fixed_end)
+{
+    enum class CycleCoverage : std::uint8_t
+    {
+        None,
+        AnotherStop,
+        FixedEndpoints
+    };
+
+    std::vector<CycleCoverage> coverage(stop_count, CycleCoverage::None);
+    auto required = CycleCoverage::AnotherStop;
+    for (auto first = candidates.begin(); first != candidates.end();)
+    {
+        auto last = first;
+        bool includes_start = fixed_start == SPECIAL_NODEID;
+        bool includes_end = fixed_end == SPECIAL_NODEID;
+        do
+        {
+            includes_start |= last->stop == fixed_start;
+            includes_end |= last->stop == fixed_end;
+            ++last;
+        } while (last != candidates.end() && last->location_key == first->location_key);
+
+        // A group with multiple directions for just one stop cannot serve a second stop.
+        if (first->stop != std::prev(last)->stop)
+        {
+            const auto group_coverage = includes_start && includes_end
+                                            ? CycleCoverage::FixedEndpoints
+                                            : CycleCoverage::AnotherStop;
+            required = std::max(required, group_coverage);
+            for (auto candidate = first; candidate != last; ++candidate)
+                coverage[candidate->stop] = std::max(coverage[candidate->stop], group_coverage);
+        }
+        first = last;
+    }
+
+    // If the fixed endpoints cannot share a group, only report stops with no partner at all.
+    std::vector<NodeID> blocked;
+    for (NodeID stop = 0; stop < stop_count; ++stop)
+        if (coverage[stop] < required)
+            blocked.push_back(stop);
+    return blocked;
+}
+} // namespace detail
+
+struct DirectedRoundTripSeed
+{
+    std::vector<NodeID> Order;
+    std::vector<NodeID> BlockedStops;
+};
+
+inline DirectedRoundTripSeed
+makeDirectedRoundTripSeed(const datafacade::BaseDataFacade &facade,
+                          std::span<const PhantomNodeCandidates> states,
+                          std::span<const NodeID> offsets,
+                          NodeID fixed_start,
+                          NodeID fixed_end)
 {
     const auto labels = facade.GetDirectedTripComponents();
     const auto stop_count = offsets.size() - 1;
@@ -126,10 +180,10 @@ inline std::vector<NodeID> makeDirectedRoundTripSeed(const datafacade::BaseDataF
                                   ? seed[fixed_end]
                                   : SPECIAL_NODEID;
             detail::setRoundTripEndpoints(seed, seed[first], last);
-            return seed;
+            return {std::move(seed), {}};
         }
     }
-    return {};
+    return {{}, detail::findBlockedRoundTripStops(candidates, stop_count, fixed_start, fixed_end)};
 }
 
 } // namespace osrm::engine::trip

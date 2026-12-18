@@ -61,7 +61,7 @@ Feature: Optimize trip directions at waypoints
             | last        | false     |
             | any         | true      |
 
-    Scenario: A round trip without a uniquely blocked stop returns generic NoTrips
+    Scenario: NoTrips uses the fixed endpoints to identify disconnected round-trip stops
         Given the extract extra arguments "--small-component-size 1"
         Given the query options
             | continue_straight | true |
@@ -79,8 +79,12 @@ Feature: Optimize trip directions at waypoints
             | cd    | primary |
 
         When I plan a trip I should get
-            | waypoints | status  | message                                     |
-            | 1,2,3,4   | NoTrips | No trip visiting all destinations possible. |
+            | waypoints | source | destination | status  | message                                                     |
+            | 1,3,2,4   | any    | any         | NoTrips | No trip visiting all destinations possible.                 |
+            | 1,3,2,4   | first  | any         | NoTrips | No compatible visit for input stop indices 1, 3 (zero-based). |
+            | 1,3,2,4   | any    | last        | NoTrips | No compatible visit for input stop indices 0, 2 (zero-based). |
+            | 1,3,4,2   | first  | last        | NoTrips | No compatible visit for input stop indices 1, 2 (zero-based). |
+            | 1,3,2,4   | first  | last        | NoTrips | No trip visiting all destinations possible.                 |
 
     Scenario: A directed return path depends on the request's excluded classes
         Given the query options
@@ -109,9 +113,10 @@ Feature: Optimize trip directions at waypoints
             | exclude           | motorway |
 
         When I plan a trip I should get
-            | waypoints | status  |
-            | 1,2,3,4   | NoTrips |
-            | 1,1       | Ok      |
+            | waypoints | status  | message                                                           |
+            | 1,2,3,4   | NoTrips | No compatible visit for input stop indices 0, 1, 2, 3 (zero-based). |
+            | 1,3,1     | NoTrips | No compatible visit for input stop indices 1 (zero-based).         |
+            | 1,1       | Ok      |                                                                   |
 
     @no_datastore
     Scenario: A junction snap can exceed the directional state limit

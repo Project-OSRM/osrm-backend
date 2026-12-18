@@ -198,13 +198,16 @@ computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
     if (!blocked_stops.empty())
         return DirectionalOrder{{}, std::move(blocked_stops)};
 
-    auto seed = roundtrip ? trip::makeDirectedRoundTripSeed(
-                                algorithms.GetFacade(), states, offsets, fixed_start, fixed_end)
-                          : std::vector<NodeID>{};
+    std::vector<NodeID> seed;
+    if (roundtrip)
+    {
+        auto result = trip::makeDirectedRoundTripSeed(
+            algorithms.GetFacade(), states, offsets, fixed_start, fixed_end);
+        if (result.Order.empty())
+            return DirectionalOrder{{}, std::move(result.BlockedStops)};
+        seed = std::move(result.Order);
+    }
     auto durations = algorithms.ManyToManySearch(states, {}, {}, false).first;
-    if (roundtrip && seed.empty() && !durations.empty())
-        return DirectionalOrder{
-            {}, trip::findBlockedTripStops(durations, offsets, fixed_start, fixed_end, roundtrip)};
 
     const auto choices =
         durations.empty()
