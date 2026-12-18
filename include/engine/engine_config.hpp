@@ -81,6 +81,9 @@ struct EngineConfig final
     int max_results_nearest = -1;
     double default_radius = -1.0;
     int max_alternatives = 3; // set an arbitrary upper bound; can be adjusted by user
+    int max_isochrone_search_nodes = 2'000'000;
+    int max_isochrone_grid_cells = 250'000;
+    int max_isochrone_output_coordinates = 100'000;
     bool use_shared_memory = true;
     std::filesystem::path memory_file;
     bool use_mmap = true;

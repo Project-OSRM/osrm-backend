@@ -1220,3 +1220,47 @@ used instead. All the other differences follow:
 The float vectors cannot represent `null` elements. Clients can translate `-1.0` to their language's null value to match JSON responses. Valid zero-duration or zero-distance cells remain `0.0`; cells estimated with `fallback_speed` retain their computed values.
 
 **Compatibility note:** Older versions encoded unreachable FlatBuffers cells as `0.0`, making them indistinguishable from valid zero values. Returning `-1.0` changes that behavior without changing the schema. Clients must handle the new sentinel; reachability cannot be recovered reliably from older responses.
+
+## Isochrone service
+
+```text
+GET /isochrone/v1/{profile}/{longitude},{latitude}?contours_seconds=300,600&direction=outbound
+```
+
+Isochrones work on a standard MLD dataset prepared with `osrm-extract`, `osrm-partition`,
+and `osrm-customize`. They do not require additional files. CH, POST, and FlatBuffers are
+not supported by this service.
+
+| Option | Meaning |
+| --- | --- |
+| `contours_seconds` | Required. One to eight positive thresholds, at most 3600 seconds each. Output preserves request order; thresholds are rounded down to deciseconds. |
+| `direction` | `outbound` (default) shows where you can go from the snap. `inbound` shows where you can reach the snap from. |
+| `cell_size` | Grid cell width and height in metres (50–1000, default 100). |
+| `polygons` | `true` (default) returns filled `MultiPolygon` geometry. `false` returns all closed boundary rings as a `MultiLineString`. |
+| `radiuses`, `bearings`, `approaches`, `exclude`, `snapping` | OSRM snapping and exclusion options, for a single coordinate. A supplied bearing uses ordinary road snapping rather than open-area approaches. |
+
+A successful response has `code: "Ok"` and is a GeoJSON `FeatureCollection`, with one
+feature per threshold. `properties.contour_seconds` is the requested threshold;
+`properties.effective_contour_seconds` is the threshold used by the engine. Geometry
+uses longitude, latitude order. A contour with no qualifying cells has an empty
+`coordinates` array.
+
+Paths and competing arrivals are selected by **profile routing weight**. The cutoff is
+applied to the selected path's elapsed duration, not the fastest alternative's duration.
+The contours outline raster cells touched by qualifying road geometry; they are a
+coverage approximation, not an exact geofence. A cell can cover off-road areas or both
+sides of a barrier. Extents that wrap longitude or reach a pole are not supported.
+
+A small duration does not guarantee a small search: to preserve weight-selected arrivals,
+MLD can examine the entire reachable component. OSRM bounds discovered search nodes
+(default 2,000,000), grid cells (250,000), and output coordinates across all contours
+(100,000). Configure these positive caps using `--max-isochrone-search-nodes`,
+`--max-isochrone-grid-cells`, and `--max-isochrone-output-coordinates`. Separate internal
+limits also cap snapping candidates, geometry probes and segments, and rasterization work.
+These caps are not latency or concurrency guarantees.
+
+Errors use the usual OSRM response format: `InvalidQuery` for malformed requests,
+`InvalidOptions` for invalid parameters, `InvalidValue` for unsupported exclusions,
+`NoSegment` when no legal snap is found, `NotImplemented` for unsupported modes or
+extents, and `TooBig` for exceeded limits. `InternalError` indicates an unusable search
+or geometry result. An incomplete search or exceeded budget never returns partial contours.

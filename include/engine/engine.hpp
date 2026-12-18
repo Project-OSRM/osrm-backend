@@ -1,6 +1,7 @@
 #ifndef ENGINE_HPP
 #define ENGINE_HPP
 
+#include "engine/api/isochrone_parameters.hpp"
 #include "engine/api/match_parameters.hpp"
 #include "engine/api/nearest_parameters.hpp"
 #include "engine/api/route_parameters.hpp"
@@ -10,6 +11,7 @@
 #include "engine/concepts.hpp"
 #include "engine/datafacade_provider.hpp"
 #include "engine/engine_config.hpp"
+#include "engine/plugins/isochrone.hpp"
 #include "engine/plugins/match.hpp"
 #include "engine/plugins/nearest.hpp"
 #include "engine/plugins/table.hpp"
@@ -22,6 +24,7 @@
 #include "util/json_container.hpp"
 
 #include <memory>
+#include <type_traits>
 
 namespace osrm::engine
 {
@@ -36,6 +39,8 @@ class EngineInterface
                            api::ResultT &result) const = 0;
     virtual Status Trip(const api::TripParameters &parameters, api::ResultT &result) const = 0;
     virtual Status Match(const api::MatchParameters &parameters, api::ResultT &result) const = 0;
+    virtual Status Isochrone(const api::IsochroneParameters &parameters,
+                             util::json::Object &result) const = 0;
     virtual Status Tile(const api::TileParameters &parameters, api::ResultT &result) const = 0;
 };
 
@@ -53,8 +58,8 @@ class Engine final : public EngineInterface
           trip_plugin(config.max_locations_trip, config.default_radius),                        //
           match_plugin(config.max_locations_map_matching,
                        config.max_radius_map_matching,
-                       config.default_radius), //
-          tile_plugin()                        //
+                       config.default_radius),    //
+          isochrone_plugin(config), tile_plugin() //
 
     {
         if (config.use_shared_memory)
@@ -104,6 +109,21 @@ class Engine final : public EngineInterface
     Status Match(const api::MatchParameters &params, api::ResultT &result) const override final
     { return match_plugin.HandleRequest(GetAlgorithms(params), params, result); }
 
+    Status Isochrone(const api::IsochroneParameters &params,
+                     util::json::Object &result) const override final
+    {
+        if constexpr (std::is_same_v<Algorithm, routing_algorithms::mld::Algorithm>)
+        {
+            const auto facade = facade_provider->Get(params);
+            return isochrone_plugin.handleRequest(heaps, facade.get(), params, result);
+        }
+        else
+        {
+            result.values = {{"code", "NotImplemented"}, {"message", "Isochrones require MLD."}};
+            return Status::Error;
+        }
+    }
+
     Status Tile(const api::TileParameters &params, api::ResultT &result) const override final
     { return tile_plugin.HandleRequest(GetAlgorithms(params), params, result); }
 
@@ -118,6 +138,7 @@ class Engine final : public EngineInterface
     const plugins::NearestPlugin nearest_plugin;
     const plugins::TripPlugin trip_plugin;
     const plugins::MatchPlugin match_plugin;
+    const plugins::IsochronePlugin isochrone_plugin;
     const plugins::TilePlugin tile_plugin;
 };
 } // namespace osrm::engine
