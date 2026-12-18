@@ -61,6 +61,41 @@ Feature: Optimize trip directions at waypoints
             | last        | false     |
             | any         | true      |
 
+    Scenario: Returning to the depot requires reversing at a pickup on a two-way road
+        Given the extract extra arguments "--small-component-size 1"
+        Given the node map
+            """
+                    d
+
+            a 1 b 2 c
+
+                f   e
+            """
+
+        And the ways
+            | nodes | oneway |
+            | ab    | no     |
+            | bf    | no     |
+            | bc    | no     |
+            | dc    | yes    |
+            | ce    | yes    |
+
+        Given the query options
+            | continue_straight | true |
+
+        When I plan a trip I should get
+            | waypoints | source | destination | roundtrip | status  | message                                                    |
+            | 1,2       | first  | last        | false     | Ok      |                                                            |
+            | 2,1       | first  | last        | false     | Ok      |                                                            |
+            | 1,2,1     | first  | last        | false     | NoTrips | No compatible visit for input stop indices 1 (zero-based). |
+
+        Given the query options
+            | continue_straight | false |
+
+        When I plan a trip I should get
+            | waypoints | source | destination | roundtrip | status |
+            | 1,2,1     | first  | last        | false     | Ok     |
+
     Scenario: An open trip can cross components in the direction of a one-way connection
         Given the extract extra arguments "--small-component-size 1"
         Given the query options
