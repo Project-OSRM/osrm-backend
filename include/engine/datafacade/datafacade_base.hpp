@@ -28,7 +28,6 @@
 #include "util/packed_vector.hpp"
 #include "util/spatial_delta_view.hpp"
 #include "util/string_util.hpp"
-#include "util/trip_component_view.hpp"
 #include "util/typedefs.hpp"
 
 #include "osrm/coordinate.hpp"
@@ -81,7 +80,7 @@ class BaseDataFacade
 
     virtual ComponentID GetComponentID(const NodeID edge_based_node_id) const = 0;
 
-    virtual util::TripComponentView GetDirectedTripComponents() const { return {}; }
+    virtual std::span<const NodeID> GetDirectedTripComponents() const { return {}; }
 
     virtual NodeForwardRange GetUncompressedForwardGeometry(const PackedGeometryID id) const = 0;
     virtual NodeReverseRange GetUncompressedReverseGeometry(const PackedGeometryID id) const = 0;

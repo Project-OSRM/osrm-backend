@@ -155,7 +155,7 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     util::vector_view<unsigned> geometry_index;
     util::SpatialNodeLookup geometry_nodes;
     extractor::EdgeBasedNodeDataView edge_based_node_data;
-    util::TripComponentView m_directed_trip_components;
+    std::span<const NodeID> m_directed_trip_components;
     std::optional<osrm::guidance::TurnDataView> turn_data;
 
     std::optional<util::vector_view<util::guidance::LaneTupleIdPair>> m_lane_tuple_id_pairs;
@@ -206,8 +206,10 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
             index.GetBlockPtr<extractor::ProfileProperties>("/common/properties");
 
         exclude_mask = m_profile_properties->excludable_classes[exclude_index];
-        m_directed_trip_components =
-            storage::readTripComponents(index, ch ? "/ch" : "/mld", exclude_index);
+        const auto trip_block = storage::tripComponentBlock(ch ? "/ch" : "/mld", exclude_index);
+        if (index.HasBlock(trip_block))
+            m_directed_trip_components = {index.GetBlockPtr<NodeID>(trip_block),
+                                          index.GetBlockEntries(trip_block)};
 
         // We no longer use "/common/connectivity_checksum", as osrm.edges is an optional dataset.
         // Instead, we load the value from the MLD or CH graph, whichever is loaded.
@@ -240,9 +242,6 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
         }
 
         edge_based_node_data = make_ebn_data_view(index, "/common/ebg_node_data");
-        if (!m_directed_trip_components.empty() &&
-            m_directed_trip_components.size() != edge_based_node_data.NumberOfNodes())
-            throw util::exception("Trip component count does not match the edge-based graph");
 
         const std::string turn_prefix =
             ch && index.HasBlock("/ch/turn_penalty/weight") ? "/ch" : "/common";
@@ -454,7 +453,7 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     ComponentID GetComponentID(const NodeID edge_based_node_id) const override final
     { return edge_based_node_data.GetComponentID(edge_based_node_id); }
 
-    util::TripComponentView GetDirectedTripComponents() const override final
+    std::span<const NodeID> GetDirectedTripComponents() const override final
     { return m_directed_trip_components; }
 
     extractor::TravelMode GetTravelMode(const NodeID edge_based_node_id) const override final

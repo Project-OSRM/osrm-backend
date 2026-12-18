@@ -1,6 +1,5 @@
 #include <boost/test/unit_test.hpp>
 
-#include "storage/trip_components.hpp"
 #include "engine/trip/trip_brute_force.hpp"
 #include "engine/trip/trip_directional_graph.hpp"
 #include "engine/trip/trip_dynamic_programming.hpp"
@@ -367,27 +366,6 @@ BOOST_AUTO_TEST_CASE(road_components_respect_direction_excludes_and_closures)
     BOOST_CHECK_EQUAL(labels[1][0], SPECIAL_NODEID);
     BOOST_CHECK_EQUAL(labels[1][1], SPECIAL_NODEID);
     BOOST_CHECK_NE(labels[1][2], SPECIAL_NODEID);
-}
-
-BOOST_AUTO_TEST_CASE(packed_road_components_keep_exact_labels)
-{
-    const auto check_labels = [](const std::vector<NodeID> &labels)
-    {
-        const auto packed = osrm::storage::packTripComponents(labels);
-        const osrm::util::TripComponentView view{
-            packed.Header, packed.Directory, packed.Blocks, packed.Exceptions};
-        BOOST_REQUIRE_EQUAL(view.size(), labels.size());
-        BOOST_CHECK_LT(packed.sizeBytes(), labels.size() * sizeof(NodeID));
-        for (std::size_t i = 0; i < labels.size(); ++i)
-            BOOST_CHECK_EQUAL(view[i], labels[i]);
-    };
-
-    std::vector<NodeID> labels(1025, 37);
-    for (const auto i : {0, 63, 64, 127, 128, 191, 192, 255, 256, 511, 1024})
-        labels[i] = static_cast<NodeID>(i);
-    labels[65] = SPECIAL_NODEID;
-    check_labels(labels);
-    check_labels(std::vector<NodeID>(1025, SPECIAL_NODEID));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
