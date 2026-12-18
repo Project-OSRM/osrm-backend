@@ -386,8 +386,16 @@ Status TripPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
         const auto trip_size_limit = max_locations_trip > 0
                                          ? static_cast<std::size_t>(max_locations_trip)
                                          : number_of_locations;
+        auto state_limit = 2 * trip_size_limit;
+        if (parameters.roundtrip)
+        {
+            // Tied snaps can add directions at a junction. Bound their total by the
+            // request size so the round-trip seed remains linear in the stop count.
+            constexpr std::size_t max_states_per_stop = 8;
+            state_limit = std::min(state_limit, max_states_per_stop * number_of_locations);
+        }
         auto order = computeDirectionalOrder(
-            algorithms, snapped_phantoms, start, end, parameters.roundtrip, 2 * trip_size_limit);
+            algorithms, snapped_phantoms, start, end, parameters.roundtrip, state_limit);
         if (!order)
             return Error("TooBig", "Too many directional trip states.", result);
         if (!order->blocked_stops.empty())

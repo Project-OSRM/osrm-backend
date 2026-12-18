@@ -138,3 +138,31 @@ Feature: Optimize trip directions at waypoints
         When I plan a trip I should get
             | waypoints | status | message                            |
             | b,d,b     | TooBig | Too many directional trip states. |
+
+    Scenario: A round trip limits tied directional states relative to the stop count
+        Given the query options
+            | continue_straight | true |
+
+        Given the node map
+            """
+            a   c   d
+
+            e   b   f
+
+            g   h   i
+            """
+
+        And the ways
+            | nodes |
+            | ab    |
+            | cb    |
+            | db    |
+            | eb    |
+            | fb    |
+            | gb    |
+            | hb    |
+            | ib    |
+
+        When I plan a trip I should get
+            | waypoints | status | message                            |
+            | b,b       | TooBig | Too many directional trip states. |

@@ -608,7 +608,7 @@ curl 'http://router.project-osrm.org/trip/v1/driving/13.388860,52.517037;13.3976
 When `continue_straight=true`, the exact solver is used for up to 15 directional states, including a virtual state for an open trip. Larger requests use a heuristic. A round trip uses the same direction when it leaves and returns to its first stop.
 For round trips, OSRM selects a feasible starting tour from precomputed directed road components before optimizing the stop order. Prepare the dataset with `osrm-contract` for CH or `osrm-customize` for MLD to generate these components.
 The mode supports road snaps. A waypoint snapped inside an open area returns `NotImplemented`.
-The number of road states may be up to twice the configured trip size limit. With an unlimited trip size setting, the limit is twice the number of input coordinates. Requests above the state limit return `TooBig`.
+The number of road states may be up to twice the configured trip size limit. Round trips also cap the total at eight times the number of input coordinates. With an unlimited trip size setting, the limit is twice the number of input coordinates. Requests above the state limit return `TooBig`.
 
 #### Response
 
