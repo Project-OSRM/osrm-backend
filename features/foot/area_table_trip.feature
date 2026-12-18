@@ -104,6 +104,13 @@ Feature: Foot - Tables and trips across a pedestrian area
             | waypoints | trips | distance |
             | p,q,s     | psq   | 647m +-6 |
 
+        Given the query options
+            | continue_straight | true |
+
+        When I plan a trip I should get
+            | waypoints | status         | message                                                                |
+            | p,q,s     | NotImplemented | continue_straight is unavailable for waypoints snapped inside open areas. |
+
     # A pair with one end off the plaza.  Walking is symmetric, so the matrix has to be:
     # an asymmetric cell for a foot profile is the bug announcing itself.  Both cells are
     # 161.7 m, which is 50 m along way A and then 111.8 m straight across the plaza, and

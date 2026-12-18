@@ -11,6 +11,7 @@
 
 #include "storage/shared_datatype.hpp"
 #include "storage/shared_memory_ownership.hpp"
+#include "storage/trip_components.hpp"
 #include "storage/view_factory.hpp"
 
 #include "util/exception.hpp"
@@ -154,6 +155,7 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     util::vector_view<unsigned> geometry_index;
     util::SpatialNodeLookup geometry_nodes;
     extractor::EdgeBasedNodeDataView edge_based_node_data;
+    std::span<const NodeID> m_directed_trip_components;
     std::optional<osrm::guidance::TurnDataView> turn_data;
 
     std::optional<util::vector_view<util::guidance::LaneTupleIdPair>> m_lane_tuple_id_pairs;
@@ -204,6 +206,10 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
             index.GetBlockPtr<extractor::ProfileProperties>("/common/properties");
 
         exclude_mask = m_profile_properties->excludable_classes[exclude_index];
+        const auto trip_block = storage::tripComponentBlock(ch ? "/ch" : "/mld", exclude_index);
+        if (index.HasBlock(trip_block))
+            m_directed_trip_components = {index.GetBlockPtr<NodeID>(trip_block),
+                                          index.GetBlockEntries(trip_block)};
 
         // We no longer use "/common/connectivity_checksum", as osrm.edges is an optional dataset.
         // Instead, we load the value from the MLD or CH graph, whichever is loaded.
@@ -446,6 +452,9 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
 
     ComponentID GetComponentID(const NodeID edge_based_node_id) const override final
     { return edge_based_node_data.GetComponentID(edge_based_node_id); }
+
+    std::span<const NodeID> GetDirectedTripComponents() const override final
+    { return m_directed_trip_components; }
 
     extractor::TravelMode GetTravelMode(const NodeID edge_based_node_id) const override final
     { return edge_based_node_data.GetTravelMode(edge_based_node_id); }

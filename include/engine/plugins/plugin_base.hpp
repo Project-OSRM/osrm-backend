@@ -229,8 +229,11 @@ class BasePlugin
 
     std::vector<PhantomCandidateAlternatives>
     GetPhantomNodes(const datafacade::BaseDataFacade &facade,
-                    const api::BaseParameters &parameters) const
+                    const api::BaseParameters &parameters,
+                    bool *has_area_snap = nullptr) const
     {
+        if (has_area_snap)
+            *has_area_snap = false;
         std::vector<PhantomCandidateAlternatives> alternatives(parameters.coordinates.size());
 
         const bool use_bearings = !parameters.bearings.empty();
@@ -261,6 +264,8 @@ class BasePlugin
                 // Assign the member rather than the pair: a braced `{}` for the second
                 // element cannot be deduced by pair's forwarding constructor, so the
                 // whole thing would go through `pair(const T1 &, const T2 &)` and copy.
+                if (has_area_snap)
+                    *has_area_snap = true;
                 alternatives[i].first = std::move(*in_area);
                 continue;
             }

@@ -175,6 +175,8 @@ Inherits all [RouteParameters](#routeparameters) and [BaseParameters](#baseparam
 - **`destination`** `str` - `"any"` or `"last"`. Default: `"any"`.
 - **`roundtrip`** `bool` - Return to first location. Default: `True`.
 
+Set `continue_straight=True` to choose the stop order and travel direction together. The trip must continue in its arrival direction at each stop. The default allows reversals at stops.
+
 ## Tile
 
 Generates vector tiles with internal routing graph data.
