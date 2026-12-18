@@ -69,6 +69,7 @@ computeDirectedTripComponents(NodeID node_count,
         const FilteredGraph graph{offsets, targets, allowed};
         TarjanSCC components(graph);
         components.Run(logDEBUG);
+        // Keep Tarjan's reverse topological order for the trip feasibility checks.
         auto &mask_labels = labels.emplace_back(node_count, SPECIAL_NODEID);
         for (NodeID node = 0; node < node_count; ++node)
         {

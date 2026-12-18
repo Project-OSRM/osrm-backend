@@ -625,7 +625,7 @@ In case of error the following `code`s are supported in addition to the general 
 | `NoTrips`         | No trip found. Coordinates may be disconnected or compatible directions may be unavailable. For an open trip, the direction-aware heuristic may have missed a feasible tour. |
 | `NotImplemented`  | This request is not supported. For a direction-aware round trip on an older dataset, rerun `osrm-contract` or `osrm-customize`. |
 
-With `continue_straight=true`, the `NoTrips` message includes zero-based input stop indices when a stop is provably blocked. Round trips use the precomputed directed road components to detect that no seed is possible before computing the duration matrix. Open trips use the directional duration graph for these diagnostics. When no specific stop can be identified, the message stays generic.
+With `continue_straight=true`, the `NoTrips` message includes zero-based input stop indices when a stop is provably blocked. Round trips use the precomputed directed road components to detect that no seed is possible before computing the duration matrix. Open trips can also return early when the available stop directions or the directed components rule out the trip. The remaining open trips use the directional duration graph for diagnostics. When no specific stop can be identified, the message stays generic.
 
 All other properties might be undefined.
 

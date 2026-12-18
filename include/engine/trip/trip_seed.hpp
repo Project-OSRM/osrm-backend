@@ -11,6 +11,7 @@
 #include <array>
 #include <cstdint>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <utility>
@@ -21,6 +22,25 @@ namespace osrm::engine::trip
 
 namespace detail
 {
+struct DirectedTripState
+{
+    NodeID Node;
+    bool CanDepart;
+    bool CanArrive;
+};
+
+inline DirectedTripState getDirectedTripState(const PhantomNode &phantom)
+{
+    // Trip states are split into one direction each.
+    const auto departure = phantom.IsValidForwardSource();
+    const auto arrival = phantom.IsValidForwardTarget();
+    if (departure || arrival)
+        return {phantom.forward_segment_id.id, departure, arrival};
+    return {phantom.reverse_segment_id.id,
+            phantom.IsValidReverseSource(),
+            phantom.IsValidReverseTarget()};
+}
+
 inline void setRoundTripEndpoints(std::vector<NodeID> &order, NodeID first, NodeID last)
 {
     const auto start = std::ranges::find(order, first);
@@ -135,12 +155,9 @@ makeDirectedRoundTripSeed(const datafacade::BaseDataFacade &facade,
         for (auto state = offsets[stop]; state < offsets[stop + 1]; ++state)
         {
             const auto &phantom = states[state].front();
-            const auto forward = phantom.IsValidForwardSource() && phantom.IsValidForwardTarget();
-            const auto reverse = phantom.IsValidReverseSource() && phantom.IsValidReverseTarget();
-            if (!forward && !reverse)
+            const auto [node, can_depart, can_arrive] = detail::getDirectedTripState(phantom);
+            if (!can_depart || !can_arrive)
                 continue;
-            const auto node =
-                forward ? phantom.forward_segment_id.id : phantom.reverse_segment_id.id;
             BOOST_ASSERT(node < labels.size());
             if (facade.ExcludeNode(node))
                 continue;
@@ -184,6 +201,86 @@ makeDirectedRoundTripSeed(const datafacade::BaseDataFacade &facade,
         }
     }
     return {{}, detail::findBlockedRoundTripStops(candidates, stop_count, fixed_start, fixed_end)};
+}
+
+inline std::optional<std::vector<NodeID>>
+findOpenTripInfeasibility(const datafacade::BaseDataFacade &facade,
+                          std::span<const PhantomNodeCandidates> states,
+                          std::span<const NodeID> offsets,
+                          NodeID fixed_start,
+                          NodeID fixed_end)
+{
+    const auto labels = facade.GetDirectedTripComponents();
+    const auto at_stop = [&](NodeID stop)
+    { return states.subspan(offsets[stop], offsets[stop + 1] - offsets[stop]); };
+
+    // Component IDs never increase along a path. Unknown labels give no bound.
+    const auto endpoint_bound = [&](NodeID stop, bool departure) -> std::optional<NodeID>
+    {
+        if (labels.empty() || stop == SPECIAL_NODEID)
+            return std::nullopt;
+        std::optional<NodeID> bound;
+        for (const auto &state : at_stop(stop))
+        {
+            const auto [node, can_depart, can_arrive] = detail::getDirectedTripState(state.front());
+            if (!(departure ? can_depart : can_arrive) || facade.ExcludeNode(node))
+                continue;
+            BOOST_ASSERT(node < labels.size());
+            const auto label = labels[node];
+            if (label == SPECIAL_NODEID)
+                return std::nullopt;
+            const auto previous = bound.value_or(label);
+            bound = departure ? std::max(previous, label) : std::min(previous, label);
+        }
+        return bound;
+    };
+
+    const auto upper_bound = endpoint_bound(fixed_start, true);
+    const auto lower_bound = endpoint_bound(fixed_end, false);
+    const auto inverted_bounds = upper_bound && lower_bound && *upper_bound < *lower_bound;
+    const auto within_bounds = [&](NodeID node)
+    {
+        if (inverted_bounds || (!upper_bound && !lower_bound))
+            return true;
+        BOOST_ASSERT(node < labels.size());
+        const auto label = labels[node];
+        if (label == SPECIAL_NODEID)
+        {
+            // Equal bounds force the entire path to stay in that cyclic component.
+            return !upper_bound || !lower_bound || *upper_bound != *lower_bound;
+        }
+        return (!upper_bound || label <= *upper_bound) && (!lower_bound || label >= *lower_bound);
+    };
+
+    std::vector<NodeID> blocked;
+    std::size_t stops_requiring_free_endpoint = 0;
+    for (NodeID stop = 0; stop < offsets.size() - 1; ++stop)
+    {
+        const auto is_start = stop == fixed_start;
+        const auto is_end = stop == fixed_end;
+        const auto is_fixed = is_start || is_end;
+        const auto can_start_here = is_start || (!is_fixed && fixed_start == SPECIAL_NODEID);
+        const auto can_end_here = is_end || (!is_fixed && fixed_end == SPECIAL_NODEID);
+        bool can_be_endpoint = false;
+        bool can_be_via = false;
+        for (const auto &state : at_stop(stop))
+        {
+            const auto [node, can_depart, can_arrive] = detail::getDirectedTripState(state.front());
+            if (facade.ExcludeNode(node) || (!is_fixed && !within_bounds(node)))
+                continue;
+            can_be_endpoint |= (can_start_here && can_depart) || (can_end_here && can_arrive);
+            can_be_via |= !is_fixed && can_depart && can_arrive;
+        }
+        if (!can_be_endpoint && !can_be_via)
+            blocked.push_back(stop);
+        if (!is_fixed && !can_be_via && can_be_endpoint)
+            ++stops_requiring_free_endpoint;
+    }
+
+    // These conflicts rule out the trip without singling out a stop.
+    if (!blocked.empty() || inverted_bounds || stops_requiring_free_endpoint > 1)
+        return blocked;
+    return std::nullopt;
 }
 
 } // namespace osrm::engine::trip

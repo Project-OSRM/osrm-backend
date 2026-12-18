@@ -207,6 +207,11 @@ computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
             return DirectionalOrder{{}, std::move(result.BlockedStops)};
         seed = std::move(result.Order);
     }
+    else if (auto blocked = trip::findOpenTripInfeasibility(
+                 algorithms.GetFacade(), states, offsets, fixed_start, fixed_end))
+    {
+        return DirectionalOrder{{}, std::move(*blocked)};
+    }
     auto durations = algorithms.ManyToManySearch(states, {}, {}, false).first;
 
     const auto choices =

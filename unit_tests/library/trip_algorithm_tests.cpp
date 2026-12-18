@@ -362,7 +362,7 @@ BOOST_AUTO_TEST_CASE(road_components_respect_direction_excludes_and_closures)
     BOOST_REQUIRE_EQUAL(labels.size(), 2u);
     BOOST_CHECK(labels[0][0] != SPECIAL_NODEID);
     BOOST_CHECK_EQUAL(labels[0][0], labels[0][1]);
-    BOOST_CHECK_NE(labels[0][0], labels[0][2]);
+    BOOST_CHECK_GT(labels[0][0], labels[0][2]);
     BOOST_CHECK_EQUAL(labels[1][0], SPECIAL_NODEID);
     BOOST_CHECK_EQUAL(labels[1][1], SPECIAL_NODEID);
     BOOST_CHECK_NE(labels[1][2], SPECIAL_NODEID);

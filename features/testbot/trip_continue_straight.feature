@@ -61,6 +61,40 @@ Feature: Optimize trip directions at waypoints
             | last        | false     |
             | any         | true      |
 
+    Scenario: An open trip can cross components in the direction of a one-way connection
+        Given the extract extra arguments "--small-component-size 1"
+        Given the query options
+            | continue_straight | true |
+
+        Given the node map
+            """
+            a 1 b   2   e 3 f
+
+            d 4 c       h 5 g
+            """
+
+        And the ways
+            | nodes | highway | oneway |
+            | ab    | primary | no     |
+            | bc    | primary | no     |
+            | cd    | primary | no     |
+            | da    | primary | no     |
+            | be    | primary | yes    |
+            | ef    | primary | no     |
+            | fg    | primary | no     |
+            | gh    | primary | no     |
+            | he    | primary | no     |
+
+        When I plan a trip I should get
+            | waypoints | source | destination | roundtrip | status  | message                                                    |
+            | 1,2,3     | first  | last        | false     | Ok      |                                                            |
+            | 1,4,3     | first  | any         | false     | Ok      |                                                            |
+            | 1,4,3     | any    | last        | false     | Ok      |                                                            |
+            | 3,2,1     | first  | last        | false     | NoTrips | No trip visiting all destinations possible.                |
+            | 3,1,5     | first  | last        | false     | NoTrips | No compatible visit for input stop indices 1 (zero-based). |
+            | 3,1,5     | first  | any         | false     | NoTrips | No compatible visit for input stop indices 1 (zero-based). |
+            | 1,3,4     | any    | last        | false     | NoTrips | No compatible visit for input stop indices 1 (zero-based). |
+
     Scenario: NoTrips uses the fixed endpoints to identify disconnected round-trip stops
         Given the extract extra arguments "--small-component-size 1"
         Given the query options
