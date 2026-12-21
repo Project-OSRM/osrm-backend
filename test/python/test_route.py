@@ -285,3 +285,30 @@ class TestRoute:
         )
         res = self.osrm_py.Route(route_params)
         assert round(res["routes"][0]["distance"] * 10) == 1315
+
+    def test_route_waypoints(self):
+        route_params = osrm.RouteParameters(coordinates=three_test_coordinates)
+        assert route_params.waypoints == []
+
+        route_params.waypoints = [0, 2]
+        assert route_params.waypoints == [0, 2]
+        res = self.osrm_py.Route(route_params)
+        assert len(res["waypoints"]) == 3
+        assert len(res["routes"][0]["legs"]) == 1
+
+        route_params.waypoints = [0, 1, 2]
+        assert route_params.waypoints == [0, 1, 2]
+        res = self.osrm_py.Route(route_params)
+        assert len(res["waypoints"]) == 3
+        assert len(res["routes"][0]["legs"]) == 2
+
+    def test_route_skip_waypoints(self):
+        route_params = osrm.RouteParameters(coordinates=two_test_coordinates)
+        assert route_params.skip_waypoints is False
+        res = self.osrm_py.Route(route_params)
+        assert "waypoints" in res
+
+        route_params.skip_waypoints = True
+        assert route_params.skip_waypoints is True
+        res = self.osrm_py.Route(route_params)
+        assert "waypoints" not in res
