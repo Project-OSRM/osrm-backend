@@ -13,7 +13,9 @@
 #include <boost/assert.hpp>
 
 #include <algorithm>
+#include <numeric>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -171,6 +173,7 @@ struct DirectionalOrder
 std::optional<DirectionalOrder>
 computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
                         std::vector<PhantomNodeCandidates> &stops,
+                        const std::span<const NodeID> active_stops,
                         const NodeID fixed_start,
                         const NodeID fixed_end,
                         const bool roundtrip,
@@ -179,9 +182,9 @@ computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
     std::vector<PhantomNodeCandidates> states;
     std::vector<NodeID> offsets{0};
     std::vector<NodeID> blocked_stops;
-    for (const auto &stop : stops)
+    for (const auto input_index : active_stops)
     {
-        for (const auto &candidate : stop)
+        for (const auto &candidate : stops[input_index])
         {
             if (candidate.IsValidForwardSource() || candidate.IsValidForwardTarget())
                 states.push_back({candidate.withDirection(true)});
@@ -231,7 +234,7 @@ computeDirectionalOrder(const RoutingAlgorithmsInterface &algorithms,
     for (const auto state : choices)
     {
         const auto group = std::upper_bound(offsets.begin(), offsets.end(), state);
-        const auto stop = static_cast<NodeID>(std::distance(offsets.begin(), group) - 1);
+        const auto stop = active_stops[std::distance(offsets.begin(), group) - 1];
         stops[stop] = std::move(states[state]);
         order.push_back(stop);
     }
@@ -355,6 +358,8 @@ Status TripPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
 
     const auto &facade = algorithms.GetFacade();
     const auto continue_straight = parameters.continue_straight.value_or(false);
+    if (parameters.skip_unreachable && !continue_straight)
+        return Error("InvalidOptions", "skip_unreachable requires continue_straight=true.", result);
     bool has_area_snap = false;
     auto phantom_node_pairs =
         GetPhantomNodes(facade, parameters, continue_straight ? &has_area_snap : nullptr);
@@ -384,6 +389,7 @@ Status TripPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
     const auto start = fixed_start ? static_cast<NodeID>(source_id) : SPECIAL_NODEID;
     const auto end = fixed_end ? static_cast<NodeID>(destination_id) : SPECIAL_NODEID;
     std::vector<NodeID> duration_trip;
+    std::vector<NodeID> blocked_stops;
     if (continue_straight)
     {
         if (parameters.roundtrip && facade.GetDirectedTripComponents().empty())
@@ -402,19 +408,38 @@ Status TripPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
             constexpr std::size_t max_states_per_stop = 8;
             state_limit = std::min(state_limit, max_states_per_stop * number_of_locations);
         }
-        auto order = computeDirectionalOrder(
-            algorithms, snapped_phantoms, start, end, parameters.roundtrip, state_limit);
-        if (!order)
-            return Error("TooBig", "Too many directional trip states.", result);
-        if (!order->blocked_stops.empty())
+        // Keep the original snaps and indices even when a smaller problem is solved.
+        std::vector<NodeID> active(number_of_locations);
+        std::iota(active.begin(), active.end(), 0u);
+        std::vector<bool> blocked(number_of_locations, false);
+        while (active.size() >= 2)
         {
-            std::string message = "No compatible visit for input stop indices ";
-            message += std::to_string(order->blocked_stops.front());
-            for (std::size_t i = 1; i < order->blocked_stops.size(); ++i)
-                message += ", " + std::to_string(order->blocked_stops[i]);
-            return Error("NoTrips", message + " (zero-based).", result);
+            const auto last = fixed_end ? static_cast<NodeID>(active.size() - 1) : SPECIAL_NODEID;
+            auto order = computeDirectionalOrder(algorithms,
+                                                 snapped_phantoms,
+                                                 active,
+                                                 start,
+                                                 last,
+                                                 parameters.roundtrip,
+                                                 state_limit);
+            if (!order)
+                return Error("TooBig", "Too many directional trip states.", result);
+            if (order->blocked_stops.empty())
+            {
+                duration_trip = std::move(order->order);
+                break;
+            }
+
+            for (const auto stop : order->blocked_stops)
+                blocked[active[stop]] = true;
+            if (!parameters.skip_unreachable || (fixed_start && blocked[start]) ||
+                (fixed_end && blocked[end]))
+                break;
+            std::erase_if(active, [&](NodeID stop) { return blocked[stop]; });
         }
-        duration_trip = std::move(order->order);
+        for (NodeID stop = 0; stop < number_of_locations; ++stop)
+            if (blocked[stop])
+                blocked_stops.push_back(stop);
     }
     else
     {
@@ -431,18 +456,28 @@ Status TripPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
             duration_trip =
                 computeTripOrder(result_duration_table, start, end, parameters.roundtrip);
     }
+    const auto no_trips = [&]()
+    {
+        if (blocked_stops.empty())
+            return Error("NoTrips", "No trip visiting all destinations possible.", result);
+        std::string message = "No compatible visit for input stop indices ";
+        message += std::to_string(blocked_stops.front());
+        for (std::size_t i = 1; i < blocked_stops.size(); ++i)
+            message += ", " + std::to_string(blocked_stops[i]);
+        return Error("NoTrips", message + " (zero-based).", result, blocked_stops);
+    };
     if (duration_trip.empty())
-        return Error("NoTrips", "No trip visiting all destinations possible.", result);
+        return no_trips();
 
     auto route = ComputeRoute(
         algorithms, snapped_phantoms, duration_trip, parameters.roundtrip, continue_straight);
     if (route.shortest_path_weight == INVALID_EDGE_WEIGHT)
-        return Error("NoTrips", "No trip visiting all destinations possible.", result);
+        return no_trips();
 
     // get api response
     const std::vector<std::vector<NodeID>> trips = {duration_trip};
     const std::vector<InternalRouteResult> routes = {route};
-    api::TripAPI trip_api{facade, parameters};
+    api::TripAPI trip_api{facade, parameters, blocked_stops};
     trip_api.MakeResponse(trips, routes, snapped_phantoms, result);
 
     return Status::Ok;

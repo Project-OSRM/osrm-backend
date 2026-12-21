@@ -8,9 +8,11 @@
 #include "osrm/tile_parameters.hpp"
 #include "osrm/trip_parameters.hpp"
 
+#include <cstdint>
 #include <napi.h>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "nodejs/node_osrm.hpp"
 #include "nodejs/node_osrm_support.hpp"
@@ -143,7 +145,7 @@ inline void async(const Napi::CallbackInfo &info,
                 r = osrm::util::json::Object();
                 const auto status = ((*osrm).*(service))(*params, r);
                 auto &json_result = std::get<osrm::json::Object>(r);
-                ParseResult(status, json_result);
+                ParseResult(status, json_result, blocked_stops);
                 if (pluginParams.renderToBuffer)
                 {
                     std::string json_string;
@@ -161,7 +163,7 @@ inline void async(const Napi::CallbackInfo &info,
                 osrm::engine::api::ResultT r = flatbuffers::FlatBufferBuilder();
                 const auto status = ((*osrm).*(service))(*params, r);
                 const auto &fbs_result = std::get<flatbuffers::FlatBufferBuilder>(r);
-                ParseResult(status, fbs_result);
+                ParseResult(status, fbs_result, blocked_stops);
                 BOOST_ASSERT(pluginParams.renderToBuffer);
                 std::string result_str(
                     reinterpret_cast<const char *>(fbs_result.GetBufferPointer()),
@@ -183,6 +185,18 @@ inline void async(const Napi::CallbackInfo &info,
             Callback().Call({Env().Null(), render(Env(), result)});
         }
 
+        void OnError(const Napi::Error &error) override
+        {
+            if (!blocked_stops.empty())
+            {
+                auto indices = Napi::Array::New(Env(), blocked_stops.size());
+                for (std::uint32_t i = 0; i < blocked_stops.size(); ++i)
+                    indices.Set(i, blocked_stops[i]);
+                error.Value().Set("blocked_stop_indices", indices);
+            }
+            Napi::AsyncWorker::OnError(error);
+        }
+
         // Keeps the OSRM object alive even after shutdown until we're done with callback
         std::shared_ptr<osrm::OSRM> osrm;
         ServiceMemFn service;
@@ -190,6 +204,7 @@ inline void async(const Napi::CallbackInfo &info,
         const PluginParameters pluginParams;
 
         ObjectOrString result;
+        std::vector<std::uint32_t> blocked_stops;
     };
 
     Napi::Function callback = info[info.Length() - 1].As<Napi::Function>();
@@ -559,6 +574,7 @@ Napi::Value Engine::match(const Napi::CallbackInfo &info)
  * @param {Function} callback
  * @param {Boolean} [options.roundtrip=true] Return route is a roundtrip.
  * @param {Boolean} [options.continue_straight=false] Choose a stop order that allows the same travel direction on arrival and departure.
+ * @param {Boolean} [options.skip_unreachable=false] With `continue_straight`, skip provably blocked stops while keeping fixed endpoints.
  * @param {String} [options.source=any] Return route starts at `any` or `first` coordinate.
  * @param {String} [options.destination=any] Return route ends at `any` or `last` coordinate.
  * @param {Array} [options.approaches] Restrict the direction on the road network at a waypoint, relative to the input coordinate. Can be `null` (unrestricted, default), `curb` or `opposite`.
@@ -570,6 +586,8 @@ Napi::Value Engine::match(const Napi::CallbackInfo &info)
  *                  1) `trips_index`: index to trips of the sub-trip the point was matched to, and
  *                  2) `waypoint_index`: index of the point in the trip.
  * **`trips`**: an array of [`Route`](#route) objects that assemble the trace.
+ * When OSRM identifies blocked stops, `error.blocked_stop_indices` lists their zero-based input indices.
+ * On a partial trip, `result.blocked_stop_indices` lists the skipped stops and their waypoints are `null`.
  *
  * @example
  * var osrm = new OSRM('network.osrm');

@@ -174,8 +174,11 @@ Inherits all [RouteParameters](#routeparameters) and [BaseParameters](#baseparam
 - **`source`** `str` - `"any"` or `"first"`. Default: `"any"`.
 - **`destination`** `str` - `"any"` or `"last"`. Default: `"any"`.
 - **`roundtrip`** `bool` - Return to first location. Default: `True`.
+- **`skip_unreachable`** `bool` - With `continue_straight=True`, retry without provably blocked stops. Defaults to `False`.
 
 Set `continue_straight=True` to choose the stop order and travel direction together. The trip must continue in its arrival direction at each stop. The default allows reversals at stops.
+
+When OSRM can identify blocked stops, the `RuntimeError` raised for `NoTrips` has a `blocked_stop_indices` attribute with their zero-based input indices. With `skip_unreachable=True`, a partial trip includes `result["blocked_stop_indices"]` and a `None` entry in `result["waypoints"]` for each skipped stop. Fixed endpoints remain mandatory and at least two stops must remain.
 
 ## Tile
 

@@ -52,14 +52,32 @@ Feature: Optimize trip directions at waypoints
             | bc    | primary | yes    |
 
         When I plan a trip I should get
-            | waypoints | source | destination   | roundtrip   | status  | message                                                       |
-            | 1,2,3     | first  | <destination> | <roundtrip> | NoTrips | No compatible visit for input stop indices 1 (zero-based).    |
-            | 1,2,4,3   | first  | <destination> | <roundtrip> | NoTrips | No compatible visit for input stop indices 1, 2 (zero-based). |
+            | waypoints | source | destination   | roundtrip   | status  | blocked_stop_indices | message                                                       |
+            | 1,2,3     | first  | <destination> | <roundtrip> | NoTrips | [1]                  | No compatible visit for input stop indices 1 (zero-based).    |
+            | 1,2,4,3   | first  | <destination> | <roundtrip> | NoTrips | [1,2]                | No compatible visit for input stop indices 1, 2 (zero-based). |
+
+        Given the query options
+            | continue_straight | true |
+            | skip_unreachable  | true |
+
+        When I plan a trip I should get
+            | waypoints | source | destination   | roundtrip   | status | blocked_stop_indices | waypoint_indices | legs   |
+            | 1,2,4,3   | first  | <destination> | <roundtrip> | Ok     | [1,2]                | [0,null,null,1]  | <legs> |
+            | 1,3       | first  | <destination> | <roundtrip> | Ok     |                      | [0,1]            | <legs> |
+
+        Given the query options
+            | continue_straight | true |
+            | skip_unreachable  | true |
+            | skip_waypoints    | true |
+
+        When I plan a trip I should get
+            | waypoints | source | destination   | roundtrip   | status | blocked_stop_indices | waypoint_indices |
+            | 1,2,3     | first  | <destination> | <roundtrip> | Ok     | [1]                  |                  |
 
         Examples:
-            | destination | roundtrip |
-            | last        | false     |
-            | any         | true      |
+            | destination | roundtrip | legs |
+            | last        | false     | 1    |
+            | any         | true      | 2    |
 
     Scenario: Returning to the depot requires reversing at a pickup on a two-way road
         Given the extract extra arguments "--small-component-size 1"
@@ -130,6 +148,16 @@ Feature: Optimize trip directions at waypoints
             | 3,1,5     | first  | any         | false     | NoTrips | No compatible visit for input stop indices 1 (zero-based). |
             | 1,3,4     | any    | last        | false     | NoTrips | No compatible visit for input stop indices 1 (zero-based). |
 
+        Given the query options
+            | continue_straight | true |
+            | skip_unreachable  | true |
+
+        When I plan a trip I should get
+            | waypoints | source | destination | roundtrip | status  | blocked_stop_indices | waypoint_indices |
+            | 3,2,1     | first  | last        | false     | NoTrips |                      |                  |
+            | 3,1,5     | first  | any         | false     | Ok      | [1]                  | [0,null,1]       |
+            | 1,3,4     | any    | last        | false     | Ok      | [1]                  | [0,null,1]       |
+
     Scenario: NoTrips uses the fixed endpoints to identify disconnected round-trip stops
         Given the extract extra arguments "--small-component-size 1"
         Given the query options
@@ -154,6 +182,29 @@ Feature: Optimize trip directions at waypoints
             | 1,3,2,4   | any    | last        | NoTrips | No compatible visit for input stop indices 0, 2 (zero-based). |
             | 1,3,4,2   | first  | last        | NoTrips | No compatible visit for input stop indices 1, 2 (zero-based). |
             | 1,3,2,4   | first  | last        | NoTrips | No trip visiting all destinations possible.                 |
+
+        Given the query options
+            | continue_straight | true |
+            | skip_unreachable  | true |
+
+        When I plan a trip I should get
+            | waypoints | source | destination | status  | blocked_stop_indices | waypoint_indices |
+            | 1,3,2,4   | any    | any         | NoTrips |                      |                  |
+            | 1,3,2,4   | first  | last        | NoTrips |                      |                  |
+            | 1,3,2,4   | first  | any         | Ok      | [1,3]                | [0,null,1,null]  |
+            | 1,3,2,4   | any    | last        | Ok      | [0,2]                | [null,1,null,0]  |
+            | 1,3,4,2   | first  | last        | Ok      | [1,2]                | [0,null,null,1]  |
+            | 1,3,4     | first  | any         | NoTrips | [0]                  |                  |
+            | 3,4,1     | any    | last        | NoTrips | [2]                  |                  |
+            | 1,3       | any    | any         | NoTrips | [0,1]                |                  |
+
+        Given the query options
+            | continue_straight | false |
+            | skip_unreachable  | true  |
+
+        When I plan a trip I should get
+            | waypoints | status         |
+            | 1,2       | InvalidOptions |
 
     Scenario: A directed return path depends on the request's excluded classes
         Given the query options

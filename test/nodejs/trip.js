@@ -62,6 +62,52 @@ test('trip: rejects invalid continuation options', (assert) => {
     },
   };
   assert.throws(() => osrm.trip(options, () => {}), /continuation getter failed/);
+  assert.throws(
+    () => osrm.trip({ coordinates, skip_unreachable: 'true' }, () => {}),
+    /skip_unreachable.*must be a boolean/,
+  );
+  assert.throws(() => osrm.trip({
+    coordinates,
+    get skip_unreachable() {
+      throw new Error('skip getter failed');
+    },
+  }, () => {}), /skip getter failed/);
+  assert.end();
+});
+
+test('trip: expose blocked stops and preserve input slots on partial trips', async (assert) => {
+  const osrm = new OSRM(data_path);
+  const [start, end] = two_test_coordinates;
+  const options = {
+    coordinates: [start, [7.4, 43.754], end],
+    // Keep the middle stop on a disconnected stretch of La Provençale.
+    radiuses: [null, 35, null],
+    source: 'first',
+    destination: 'last',
+    continue_straight: true,
+  };
+  const run = (format, skip_unreachable) => new Promise(resolve => {
+    osrm.trip({ ...options, format, skip_unreachable }, (error, trip) => resolve({ error, trip }));
+  });
+  for (const format of ['json', 'flatbuffers']) {
+    const failure = await run(format, false);
+    assert.deepEqual(failure.error.blocked_stop_indices, [1]);
+    const { error, trip } = await run(format, true);
+    assert.ifError(error);
+    if (format === 'json') {
+      assert.deepEqual(trip.blocked_stop_indices, [1]);
+      assert.equal(trip.waypoints[1], null);
+      assert.equal(trip.waypoints[2].waypoint_index, 1);
+      assert.equal(trip.trips[0].legs.length, 2);
+    } else {
+      const fb = FBResult.getRootAsFBResult(new flatbuffers.ByteBuffer(trip));
+      assert.deepEqual(Array.from(fb.blockedStopIndicesArray()), [1]);
+      assert.equal(fb.waypointsLength(), 3);
+      assert.equal(fb.waypoints(1).location(), null);
+      assert.equal(fb.waypoints(2).waypointIndex(), 1);
+      assert.equal(fb.routes(0).legsLength(), 2);
+    }
+  }
   assert.end();
 });
 

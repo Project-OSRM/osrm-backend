@@ -10,14 +10,18 @@
 
 #include "util/integer_range.hpp"
 
+#include <span>
+
 namespace osrm::engine::api
 {
 
 class TripAPI final : public RouteAPI
 {
   public:
-    TripAPI(const datafacade::BaseDataFacade &facade_, const TripParameters &parameters_)
-        : RouteAPI(facade_, parameters_), parameters(parameters_)
+    TripAPI(const datafacade::BaseDataFacade &facade_,
+            const TripParameters &parameters_,
+            std::span<const NodeID> blocked_stops_ = {})
+        : RouteAPI(facade_, parameters_), parameters(parameters_), blocked_stops(blocked_stops_)
     {
     }
     void MakeResponse(const std::vector<std::vector<NodeID>> &sub_trips,
@@ -50,6 +54,10 @@ class TripAPI final : public RouteAPI
             data_version_string = fb_result.CreateString(data_timestamp);
         }
 
+        flatbuffers::Offset<flatbuffers::Vector<NodeID>> indices;
+        if (!blocked_stops.empty())
+            indices = fb_result.CreateVector(blocked_stops.data(), blocked_stops.size());
+
         auto response = MakeFBResponse(sub_routes,
                                        fb_result,
                                        [this, &fb_result, &sub_trips, &candidates]()
@@ -59,6 +67,8 @@ class TripAPI final : public RouteAPI
         {
             response->add_data_version(data_version_string);
         }
+        if (!indices.IsNull())
+            response->add_blocked_stop_indices(indices);
         fb_result.Finish(response->Finish());
     }
     void MakeResponse(const std::vector<std::vector<NodeID>> &sub_trips,
@@ -82,6 +92,10 @@ class TripAPI final : public RouteAPI
             response.values.emplace("waypoints", MakeWaypoints(sub_trips, candidates));
         }
         response.values.emplace("trips", std::move(routes));
+        if (!blocked_stops.empty())
+            response.values.emplace(
+                "blocked_stop_indices",
+                util::json::Array{{blocked_stops.begin(), blocked_stops.end()}});
         response.values.emplace("code", "Ok");
         auto data_timestamp = facade.GetTimestamp();
         if (!data_timestamp.empty())
@@ -126,7 +140,11 @@ class TripAPI final : public RouteAPI
         for (auto input_index : util::irange<std::size_t>(0UL, parameters.coordinates.size()))
         {
             auto trip_index = input_idx_to_trip_idx[input_index];
-            BOOST_ASSERT(!trip_index.NotUsed());
+            if (trip_index.NotUsed())
+            {
+                waypoints.emplace_back(fbresult::WaypointBuilder(fb_result).Finish());
+                continue;
+            }
 
             auto waypoint = BaseAPI::MakeWaypoint(&fb_result, candidates[input_index]);
             waypoint->add_waypoint_index(trip_index.point_index);
@@ -148,7 +166,11 @@ class TripAPI final : public RouteAPI
         for (auto input_index : util::irange<std::size_t>(0UL, parameters.coordinates.size()))
         {
             auto trip_index = input_idx_to_trip_idx[input_index];
-            BOOST_ASSERT(!trip_index.NotUsed());
+            if (trip_index.NotUsed())
+            {
+                waypoints.values.emplace_back(util::json::Null{});
+                continue;
+            }
 
             auto waypoint = BaseAPI::MakeWaypoint(candidates[input_index]);
             waypoint.values.emplace("trips_index", trip_index.sub_trip_index);
@@ -174,6 +196,7 @@ class TripAPI final : public RouteAPI
     }
 
     const TripParameters &parameters;
+    std::span<const NodeID> blocked_stops;
 };
 
 } // namespace osrm::engine::api

@@ -33,6 +33,7 @@ void init_TripParameters(nb::module_ &m)
                 source (string 'any' | 'first'): Returned route starts at 'any' or 'first' coordinate. (default '')\n\
                 destination (string 'any' | 'last'): Returned route ends at 'any' or 'last' coordinate. (default '')\n\
                 roundtrip (bool): Returned route is a roundtrip (route returns to first location). (default True)\n\
+                skip_unreachable (bool): With continue_straight, skip provably blocked stops except fixed endpoints. (default False)\n\
                 RouteParameters (osrm.RouteParameters): Keyword arguments from parent class.\n\n"
              "Returns:\n\
                 __init__ (osrm.TripParameters): A TripParameters object, for usage in Trip.\n\
@@ -41,6 +42,7 @@ void init_TripParameters(nb::module_ &m)
                 source (string): Returned route starts at 'any' or 'first' coordinate.\n\
                 destination (string): Returned route ends at 'any' or 'last' coordinate.\n\
                 roundtrip (bool): Returned route is a roundtrip (route returns to first location).\n\
+                skip_unreachable (bool): Whether to retry without provably blocked stops.\n\
                 RouteParameters (osrm.RouteParameters): Attributes from parent class.")
         .def(
             "__init__",
@@ -62,13 +64,15 @@ void init_TripParameters(nb::module_ &m)
                const std::vector<std::optional<osrm::engine::Approach>> &approaches,
                bool generate_hints,
                std::vector<std::string> exclude,
-               const BaseParameters::SnappingType snapping)
+               const BaseParameters::SnappingType snapping,
+               bool skip_unreachable)
             {
                 new (t) TripParameters();
 
                 t->source = source;
                 t->destination = destination;
                 t->roundtrip = roundtrip;
+                t->skip_unreachable = skip_unreachable;
 
                 osrm_nb_util::assign_routeparameters(t,
                                                      steps,
@@ -106,10 +110,12 @@ void init_TripParameters(nb::module_ &m)
             "approaches"_a = std::vector<std::optional<osrm::engine::Approach>>(),
             "generate_hints"_a = true,
             "exclude"_a = std::vector<std::string>(),
-            "snapping"_a = std::string())
+            "snapping"_a = std::string(),
+            "skip_unreachable"_a = false)
         .def_rw("source", &TripParameters::source)
         .def_rw("destination", &TripParameters::destination)
         .def_rw("roundtrip", &TripParameters::roundtrip)
+        .def_rw("skip_unreachable", &TripParameters::skip_unreachable)
         .def("IsValid", &TripParameters::IsValid);
 
     nb::class_<TripParameters::SourceType>(m, "TripSourceType")

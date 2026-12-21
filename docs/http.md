@@ -565,6 +565,7 @@ In addition to the [general options](#general-options) the following options are
 |------------|------------------------------------------------|---------------------------------------------------------------------------|
 |roundtrip   |`true` (default), `false`                       |Returned route is a roundtrip (route returns to first location)            |
 |continue_straight |`true`, `false` (default) |With `true`, choose the stop order and travel direction at each stop together, requiring the same direction on arrival and departure. |
+|skip_unreachable |`true`, `false` (default) |With `continue_straight=true`, retry without stops that OSRM can prove are blocked. Fixed endpoints remain mandatory. |
 |source      |`any` (default), `first`                        |Returned route starts at `any` or `first` coordinate                       |
 |destination |`any` (default), `last`                         |Returned route ends at `any` or `last` coordinate                          |
 |steps       |`true`, `false` (default)                       |Returned route instructions for each trip                                  |
@@ -617,6 +618,11 @@ The number of road states may be up to twice the configured trip size limit. Rou
   - `trips_index`: Index to `trips` of the sub-trip the point was matched to.
   - `waypoint_index`: Index of the point in the trip.
 - `trips`: An array of `Route` objects that assemble the trace.
+- `blocked_stop_indices`: Zero-based indices in the original coordinate list. On `NoTrips`, these identify stops that OSRM can prove are blocked. On `Ok`, they identify every stop skipped. The field is absent if there are no such indices.
+
+By default, every stop is required. With `continue_straight=true&skip_unreachable=true`, OSRM can return a partial trip. For example, if the second of four stops is blocked, the response includes `"blocked_stop_indices": [1]` and `waypoints[1]` is `null` (an empty waypoint in FlatBuffers). The other waypoints keep their input positions and their `waypoint_index` values describe the shorter trip. The indices are returned even with `skip_waypoints=true`.
+
+OSRM never skips a fixed `source=first` or `destination=last`. At least two stops must remain. If the remaining stops cannot be routed, the response is still `NoTrips`. A solver failure alone never causes a stop to be skipped. Coordinates that cannot be snapped still return `NoSegment`. Setting `skip_unreachable=true` without `continue_straight=true` returns `InvalidOptions`.
 
 In case of error the following `code`s are supported in addition to the general ones:
 

@@ -855,6 +855,12 @@ BOOST_AUTO_TEST_CASE(valid_trip_urls)
     BOOST_CHECK(param_r->IsValid());
     auto param_nr = parseParameters<TripParameters>("1,2;3,4?roundtrip=false");
     BOOST_CHECK(param_nr->IsValid());
+    BOOST_CHECK(!param_nr->skip_unreachable);
+    auto partial =
+        parseParameters<TripParameters>("1,2;3,4?continue_straight=true&skip_unreachable=true");
+    BOOST_REQUIRE(partial);
+    BOOST_CHECK(partial->skip_unreachable);
+    BOOST_CHECK_EQUAL(testInvalidOptions<TripParameters>("1,2;3,4?skip_unreachable=maybe"), 25UL);
 
     auto param_fail_1 =
         testInvalidOptions<TripParameters>("1,2;3,4?source=blubb&destination=random");

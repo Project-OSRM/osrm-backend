@@ -24,6 +24,7 @@
 #include <optional>
 
 #include <algorithm>
+#include <cstdint>
 #include <iterator>
 #include <stdexcept>
 #include <string>
@@ -84,7 +85,9 @@ inline bool IsUnsignedInteger(const Napi::Value &value)
     return doubleValue >= 0.0 && std::floor(doubleValue) == doubleValue;
 }
 
-inline void ParseResult(const osrm::Status &result_status, osrm::json::Object &result)
+inline void ParseResult(const osrm::Status &result_status,
+                        osrm::json::Object &result,
+                        std::vector<std::uint32_t> &blocked_stops)
 {
     const auto code_iter = result.values.find("code");
     const auto end_iter = result.values.end();
@@ -93,6 +96,11 @@ inline void ParseResult(const osrm::Status &result_status, osrm::json::Object &r
 
     if (result_status == osrm::Status::Error)
     {
+        const auto indices = result.values.find("blocked_stop_indices");
+        if (indices != end_iter)
+            for (const auto &index : std::get<osrm::json::Array>(indices->second).values)
+                blocked_stops.push_back(
+                    static_cast<std::uint32_t>(std::get<osrm::json::Number>(index).value));
         throw std::logic_error(std::get<osrm::json::String>(code_iter->second).value.c_str());
     }
 
@@ -106,13 +114,16 @@ inline void ParseResult(const osrm::Status &result_status, osrm::json::Object &r
 
 inline void ParseResult(const osrm::Status & /*result_status*/, const std::string & /*unused*/) {}
 inline void ParseResult(const osrm::Status &result_status,
-                        const flatbuffers::FlatBufferBuilder &fbs_builder)
+                        const flatbuffers::FlatBufferBuilder &fbs_builder,
+                        std::vector<std::uint32_t> &blocked_stops)
 {
     auto fbs_result = osrm::engine::api::fbresult::GetFBResult(fbs_builder.GetBufferPointer());
 
     if (result_status == osrm::Status::Error)
     {
         BOOST_ASSERT(fbs_result->code());
+        if (const auto indices = fbs_result->blocked_stop_indices())
+            blocked_stops.assign(indices->begin(), indices->end());
         throw std::logic_error(fbs_result->code()->message()->c_str());
     }
 }
@@ -1521,6 +1532,19 @@ inline trip_parameters_ptr argumentsToTripParameter(const Napi::CallbackInfo &ar
 
     if (!parseContinueStraight(obj, *params))
         return trip_parameters_ptr();
+
+    if (obj.Has("skip_unreachable"))
+    {
+        const auto skip = obj.Get("skip_unreachable");
+        if (skip.IsEmpty())
+            return trip_parameters_ptr();
+        if (!skip.IsBoolean())
+        {
+            ThrowError(args.Env(), "'skip_unreachable' param must be a boolean");
+            return trip_parameters_ptr();
+        }
+        params->skip_unreachable = skip.As<Napi::Boolean>().Value();
+    }
 
     bool parsedSuccessfully = parseCommonParameters(obj, params);
     if (!parsedSuccessfully)
