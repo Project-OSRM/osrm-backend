@@ -136,10 +136,18 @@ inline std::vector<NodeID> FindRoute(const std::size_t &number_of_locations,
     return route;
 }
 
-template <typename Cost>
-inline std::vector<NodeID> TwoOptTrip(std::vector<NodeID> route,
-                                      const util::DistTableWrapper<Cost> &dist_table,
-                                      const Cost invalid = INVALID_EDGE_DURATION)
+enum class TwoOptStrategy
+{
+    FirstImprovement,
+    BestImprovement
+};
+
+template <typename Cost = EdgeDuration, typename DistanceTable>
+inline std::vector<NodeID>
+TwoOptTrip(std::vector<NodeID> route,
+           const DistanceTable &dist_table,
+           const Cost invalid = INVALID_EDGE_DURATION,
+           const TwoOptStrategy strategy = TwoOptStrategy::FirstImprovement)
 {
     if (route.size() < 4)
         return route;
@@ -151,15 +159,12 @@ inline std::vector<NodeID> TwoOptTrip(std::vector<NodeID> route,
         else
             return cost;
     };
-    bool improved = true;
-    while (improved)
+    const auto route_size = route.size();
+    std::vector<Cost> forward(route_size);
+    std::vector<std::int64_t> prefix_delta(route_size + 1, 0);
+    std::vector<std::size_t> prefix_invalid_reverse(route_size + 1, 0);
+    while (true)
     {
-        improved = false;
-        const auto route_size = route.size();
-        std::vector<Cost> forward(route_size);
-        std::vector<std::int64_t> prefix_delta(route_size + 1, 0);
-        std::vector<std::size_t> prefix_invalid_reverse(route_size + 1, 0);
-
         // Precompute edge costs and prefix sums for directed 2-opt delta in O(1) per candidate.
         for (std::size_t edge = 0; edge < route_size; ++edge)
         {
@@ -187,7 +192,10 @@ inline std::vector<NodeID> TwoOptTrip(std::vector<NodeID> route,
             }
         }
 
-        for (std::size_t i = 0; i + 2 < route_size && !improved; ++i)
+        std::int64_t best_delta = 0;
+        std::size_t first = 0;
+        std::size_t last = 0;
+        for (std::size_t i = 0; i + 2 < route_size; ++i)
         {
             const auto a = route[i];
             const auto b = route[(i + 1) % route_size];
@@ -220,18 +228,24 @@ inline std::vector<NodeID> TwoOptTrip(std::vector<NodeID> route,
                 const auto interior_delta = prefix_delta[k] - prefix_delta[i + 1];
                 const auto boundary_delta = widen(ac) + widen(bd) - widen(ab) - widen(cd);
 
-                if (boundary_delta + interior_delta < 0)
+                const auto delta = boundary_delta + interior_delta;
+                if (delta < best_delta)
                 {
-                    std::reverse(std::begin(route) + static_cast<std::ptrdiff_t>(i + 1),
-                                 std::begin(route) + static_cast<std::ptrdiff_t>(k + 1));
-                    improved = true;
-                    break;
+                    best_delta = delta;
+                    first = i + 1;
+                    last = k + 1;
+                    if (strategy == TwoOptStrategy::FirstImprovement)
+                        break;
                 }
             }
+            if (best_delta < 0 && strategy == TwoOptStrategy::FirstImprovement)
+                break;
         }
+        if (best_delta == 0)
+            return route;
+        std::reverse(route.begin() + static_cast<std::ptrdiff_t>(first),
+                     route.begin() + static_cast<std::ptrdiff_t>(last));
     }
-
-    return route;
 }
 
 template <typename Cost>

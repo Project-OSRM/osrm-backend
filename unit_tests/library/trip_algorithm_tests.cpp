@@ -9,6 +9,7 @@
 #include "util/dist_table_wrapper.hpp"
 #include "util/typedefs.hpp"
 
+#include <cstdlib>
 #include <vector>
 
 using osrm::engine::trip::BruteForceTrip;
@@ -151,6 +152,60 @@ BOOST_AUTO_TEST_CASE(two_opt_does_not_worsen_asymmetric_route)
 
     BOOST_CHECK(route_cost(dist, optimized) != INVALID_EDGE_DURATION);
     BOOST_CHECK(route_cost(dist, optimized) <= route_cost(dist, route));
+}
+
+BOOST_AUTO_TEST_CASE(two_opt_first_and_best_improvement_on_an_asymmetric_tour)
+{
+    using osrm::engine::trip::TwoOptStrategy;
+    using osrm::engine::trip::TwoOptTrip;
+
+    // Swapping 1 and 2 saves 3, but prevents swapping 2 and 3 to save 9.
+    std::vector<EdgeDuration> table;
+    for (const int cost : {0, 4, 5, 9, 9, 0, 4, 1, 1, 3, 0, 4, 4, 9, 1, 0})
+        table.push_back(EdgeDuration{cost});
+    const DistTableWrapper<EdgeDuration> dist(table, 4);
+    const std::vector<NodeID> route{0, 1, 2, 3};
+    const auto first = TwoOptTrip(route, dist);
+    const auto best =
+        TwoOptTrip(route, dist, INVALID_EDGE_DURATION, TwoOptStrategy::BestImprovement);
+    BOOST_CHECK(route_cost(dist, first) == EdgeDuration{13});
+    BOOST_CHECK(route_cost(dist, best) == EdgeDuration{7});
+}
+
+BOOST_AUTO_TEST_CASE(noon_bean_reverses_decoded_stops_with_their_selected_directions)
+{
+    // Odd states have cheap departures but no arrivals. The projected order visits
+    // stops 4, 3, 2 in that order, whereas the usable even states lie on a line.
+    const std::vector<NodeID> offsets{0, 2, 4, 6, 8, 10, 12, 14, 16};
+    const std::vector<int> projected{0, 1, 4, 3, 2, 5, 6, 7};
+    const auto states = offsets.back();
+    std::vector<EdgeDuration> durations(states * states, INVALID_EDGE_DURATION);
+    for (NodeID from = 0; from < projected.size(); ++from)
+    {
+        for (NodeID to = 0; to < projected.size(); ++to)
+        {
+            const auto distance = std::abs(static_cast<int>(from) - static_cast<int>(to));
+            durations[2 * from * states + 2 * to] = EdgeDuration{10 * distance};
+            durations[(2 * from + 1) * states + 2 * to] =
+                EdgeDuration{std::abs(projected[from] - projected[to])};
+        }
+    }
+
+    const std::vector<NodeID> cycle{0, 2, 4, 6, 8, 10, 12, 14};
+    const auto roundtrip = noonBeanTrip(durations, offsets, 0, 7, true);
+    BOOST_CHECK_EQUAL_COLLECTIONS(roundtrip.begin(), roundtrip.end(), cycle.begin(), cycle.end());
+
+    // The open path can depart from the cheaper odd state at the fixed start.
+    const std::vector<NodeID> path{1, 2, 4, 6, 8, 10, 12, 14};
+    const auto open_trip = noonBeanTrip(durations, offsets, 0, 7, false);
+    BOOST_CHECK_EQUAL_COLLECTIONS(open_trip.begin(), open_trip.end(), path.begin(), path.end());
+
+    // Both boundary edges still improve, but an interior reverse leg is missing.
+    durations[4 * states + 6] = INVALID_EDGE_DURATION;
+    const std::vector<NodeID> unchanged{1, 2, 8, 6, 4, 10, 12, 14};
+    const auto blocked = noonBeanTrip(durations, offsets, 0, 7, false);
+    BOOST_CHECK_EQUAL_COLLECTIONS(
+        blocked.begin(), blocked.end(), unchanged.begin(), unchanged.end());
 }
 
 BOOST_AUTO_TEST_CASE(noon_bean_uses_one_direction_per_stop)

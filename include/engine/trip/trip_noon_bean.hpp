@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <iterator>
 #include <limits>
 #include <ranges>
 #include <span>
@@ -203,9 +202,9 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
 
         if (!roundtrip)
         {
+            // Anchor 2-opt at the virtual break so either free endpoint can move.
             const auto split = std::ranges::find(choices, break_node);
-            std::rotate(choices.begin(), std::next(split), choices.end());
-            choices.pop_back();
+            std::rotate(choices.begin(), split, choices.end());
         }
         else
         {
@@ -216,6 +215,16 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
                 choices, [&](auto node) { return graph.groupOf(node) == first_group; });
             std::rotate(choices.begin(), first, choices.end());
         }
+
+        // Reverse whole stops without reversing the zero-cost cycles inside their groups.
+        if (nodes > DP_MAX_FEASIBLE)
+            choices = TwoOptTrip(
+                std::move(choices),
+                [&](NodeID from, NodeID to) { return graph.duration(from, to); },
+                INVALID_EDGE_DURATION,
+                TwoOptStrategy::BestImprovement);
+        if (!roundtrip)
+            choices.erase(choices.begin());
         return choices;
     };
 
