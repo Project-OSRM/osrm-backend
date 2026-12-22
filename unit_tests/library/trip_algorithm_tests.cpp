@@ -4,6 +4,7 @@
 #include "engine/trip/trip_directional_graph.hpp"
 #include "engine/trip/trip_dynamic_programming.hpp"
 #include "engine/trip/trip_farthest_insertion.hpp"
+#include "engine/trip/trip_local_search.hpp"
 #include "engine/trip/trip_noon_bean.hpp"
 #include "util/directed_trip_components.hpp"
 #include "util/dist_table_wrapper.hpp"
@@ -202,10 +203,88 @@ BOOST_AUTO_TEST_CASE(noon_bean_reverses_decoded_stops_with_their_selected_direct
 
     // Both boundary edges still improve, but an interior reverse leg is missing.
     durations[4 * states + 6] = INVALID_EDGE_DURATION;
-    const std::vector<NodeID> unchanged{1, 2, 8, 6, 4, 10, 12, 14};
+    const std::vector<NodeID> detour{1, 2, 6, 4, 8, 10, 12, 14};
     const auto blocked = noonBeanTrip(durations, offsets, 0, 7, false);
-    BOOST_CHECK_EQUAL_COLLECTIONS(
-        blocked.begin(), blocked.end(), unchanged.begin(), unchanged.end());
+    BOOST_CHECK_EQUAL_COLLECTIONS(blocked.begin(), blocked.end(), detour.begin(), detour.end());
+}
+
+BOOST_AUTO_TEST_CASE(direction_flip_unlocks_a_second_two_opt_move_on_a_round_trip)
+{
+    using osrm::engine::trip::detail::DirectionalTripGraph;
+    using osrm::engine::trip::detail::optimizeTripOrderAndDirections;
+
+    const std::vector<NodeID> offsets{0, 1, 2, 4, 5, 6, 7};
+    std::vector<EdgeDuration> durations(7 * 7, INVALID_EDGE_DURATION);
+    const auto edge = [&](NodeID from, NodeID to, int cost)
+    { durations[from * 7 + to] = EdgeDuration{cost}; };
+    edge(0, 1, 9);
+    edge(1, 2, 9);
+    edge(2, 4, 25);
+    edge(4, 5, 9);
+    edge(5, 6, 1);
+    edge(6, 0, 1);
+    // Reversing [1, 2] makes it possible to flip state 2 to state 3.
+    edge(0, 2, 5);
+    edge(2, 1, 5);
+    edge(1, 4, 5);
+    edge(0, 3, 1);
+    edge(3, 1, 3);
+    // Only the new direction makes the second reversal [1, 4] cheaper.
+    edge(3, 4, 1);
+    edge(4, 1, 1);
+    edge(1, 5, 1);
+
+    const DirectionalTripGraph graph(durations, offsets, 0, 5, true);
+    std::vector<NodeID> tour{0, 1, 2, 4, 5, 6};
+    optimizeTripOrderAndDirections(graph, offsets, tour);
+    const std::vector<NodeID> expected{0, 3, 4, 1, 5, 6};
+    BOOST_CHECK_EQUAL_COLLECTIONS(tour.begin(), tour.end(), expected.begin(), expected.end());
+
+    // Now the same flip saves time immediately but blocks a better reversal.
+    edge(2, 4, 1);
+    durations[3 * 7 + 4] = INVALID_EDGE_DURATION;
+    tour = {0, 1, 2, 4, 5, 6};
+    optimizeTripOrderAndDirections(graph, offsets, tour);
+    const std::vector<NodeID> alternative{0, 2, 4, 1, 5, 6};
+    BOOST_CHECK_EQUAL_COLLECTIONS(tour.begin(), tour.end(), alternative.begin(), alternative.end());
+}
+
+BOOST_AUTO_TEST_CASE(reinserting_an_open_trip_can_flip_an_already_inserted_stop)
+{
+    using osrm::engine::trip::detail::DirectionalTripGraph;
+    using osrm::engine::trip::detail::improveDecodedTrip;
+
+    std::vector<NodeID> offsets{0, 1, 3, 5, 6, 7};
+    std::vector<EdgeDuration> durations(7 * 7, INVALID_EDGE_DURATION);
+    const auto edge = [&](NodeID from, NodeID to, int cost)
+    { durations[from * 7 + to] = EdgeDuration{cost}; };
+    edge(0, 1, 10);
+    edge(1, 3, 10);
+    edge(3, 5, 10);
+    edge(5, 6, 10);
+    edge(0, 6, 50);
+    edge(0, 5, 2);
+    // State 3 is required until inserting state 2 opens the cheaper 5 -> 4 -> 2.
+    edge(5, 3, 2);
+    edge(3, 6, 4);
+    edge(3, 2, 3);
+    edge(2, 6, 1);
+    edge(5, 4, 1);
+    edge(4, 2, 1);
+
+    const DirectionalTripGraph graph(durations, offsets, 0, 4, false);
+    offsets.push_back(8); // Virtual break at state 7.
+    const std::vector<NodeID> initial{7, 0, 1, 3, 5, 6};
+    auto tour = initial;
+    improveDecodedTrip(graph, offsets, tour, false);
+    const std::vector<NodeID> expected{7, 0, 5, 4, 2, 6};
+    BOOST_CHECK_EQUAL_COLLECTIONS(tour.begin(), tour.end(), expected.begin(), expected.end());
+
+    // A failed partial insertion must leave the feasible incumbent intact.
+    durations[5 * 7 + 3] = INVALID_EDGE_DURATION;
+    tour = initial;
+    improveDecodedTrip(graph, offsets, tour, false);
+    BOOST_CHECK_EQUAL_COLLECTIONS(tour.begin(), tour.end(), initial.begin(), initial.end());
 }
 
 BOOST_AUTO_TEST_CASE(noon_bean_uses_one_direction_per_stop)

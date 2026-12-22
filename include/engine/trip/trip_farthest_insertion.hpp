@@ -142,15 +142,14 @@ enum class TwoOptStrategy
     BestImprovement
 };
 
-template <typename Cost = EdgeDuration, typename DistanceTable>
-inline std::vector<NodeID>
-TwoOptTrip(std::vector<NodeID> route,
-           const DistanceTable &dist_table,
-           const Cost invalid = INVALID_EDGE_DURATION,
-           const TwoOptStrategy strategy = TwoOptStrategy::FirstImprovement)
+template <typename Cost, typename DistanceTable>
+inline bool twoOptStep(std::vector<NodeID> &route,
+                       const DistanceTable &dist_table,
+                       const Cost invalid,
+                       const TwoOptStrategy strategy)
 {
     if (route.size() < 4)
-        return route;
+        return false;
 
     const auto widen = [](Cost cost) -> std::int64_t
     {
@@ -163,89 +162,98 @@ TwoOptTrip(std::vector<NodeID> route,
     std::vector<Cost> forward(route_size);
     std::vector<std::int64_t> prefix_delta(route_size + 1, 0);
     std::vector<std::size_t> prefix_invalid_reverse(route_size + 1, 0);
-    while (true)
+    // Precompute edge costs and prefix sums for directed 2-opt delta in O(1) per candidate.
+    for (std::size_t edge = 0; edge < route_size; ++edge)
     {
-        // Precompute edge costs and prefix sums for directed 2-opt delta in O(1) per candidate.
-        for (std::size_t edge = 0; edge < route_size; ++edge)
+        const auto from = route[edge];
+        const auto to = route[(edge + 1) % route_size];
+        const auto edge_forward = dist_table(from, to);
+        if (edge_forward == invalid)
         {
-            const auto from = route[edge];
-            const auto to = route[(edge + 1) % route_size];
-            const auto edge_forward = dist_table(from, to);
-            if (edge_forward == invalid)
-            {
-                return route;
-            }
-
-            const auto edge_reverse = dist_table(to, from);
-
-            forward[edge] = edge_forward;
-            prefix_delta[edge + 1] = prefix_delta[edge];
-            prefix_invalid_reverse[edge + 1] = prefix_invalid_reverse[edge];
-
-            if (edge_reverse == invalid)
-            {
-                ++prefix_invalid_reverse[edge + 1];
-            }
-            else
-            {
-                prefix_delta[edge + 1] += widen(edge_reverse) - widen(edge_forward);
-            }
+            return false;
         }
 
-        std::int64_t best_delta = 0;
-        std::size_t first = 0;
-        std::size_t last = 0;
-        for (std::size_t i = 0; i + 2 < route_size; ++i)
+        const auto edge_reverse = dist_table(to, from);
+
+        forward[edge] = edge_forward;
+        prefix_delta[edge + 1] = prefix_delta[edge];
+        prefix_invalid_reverse[edge + 1] = prefix_invalid_reverse[edge];
+
+        if (edge_reverse == invalid)
         {
-            const auto a = route[i];
-            const auto b = route[(i + 1) % route_size];
-
-            for (std::size_t k = i + 2; k < route_size; ++k)
-            {
-                if (i == 0 && k + 1 == route_size)
-                    continue;
-
-                const auto c = route[k];
-                const auto d = route[(k + 1) % route_size];
-                const auto ab = forward[i];
-                const auto cd = forward[k];
-                const auto ac = dist_table(a, c);
-                const auto bd = dist_table(b, d);
-
-                if (ac == invalid || bd == invalid)
-                {
-                    continue;
-                }
-
-                // Reversing the segment [i+1, k] turns each interior edge (u->v) into (v->u).
-                const auto invalid_reverse_edges =
-                    prefix_invalid_reverse[k] - prefix_invalid_reverse[i + 1];
-                if (invalid_reverse_edges > 0)
-                {
-                    continue;
-                }
-
-                const auto interior_delta = prefix_delta[k] - prefix_delta[i + 1];
-                const auto boundary_delta = widen(ac) + widen(bd) - widen(ab) - widen(cd);
-
-                const auto delta = boundary_delta + interior_delta;
-                if (delta < best_delta)
-                {
-                    best_delta = delta;
-                    first = i + 1;
-                    last = k + 1;
-                    if (strategy == TwoOptStrategy::FirstImprovement)
-                        break;
-                }
-            }
-            if (best_delta < 0 && strategy == TwoOptStrategy::FirstImprovement)
-                break;
+            ++prefix_invalid_reverse[edge + 1];
         }
-        if (best_delta == 0)
-            return route;
-        std::reverse(route.begin() + static_cast<std::ptrdiff_t>(first),
-                     route.begin() + static_cast<std::ptrdiff_t>(last));
+        else
+        {
+            prefix_delta[edge + 1] += widen(edge_reverse) - widen(edge_forward);
+        }
     }
+
+    std::int64_t best_delta = 0;
+    std::size_t first = 0;
+    std::size_t last = 0;
+    for (std::size_t i = 0; i + 2 < route_size; ++i)
+    {
+        const auto a = route[i];
+        const auto b = route[(i + 1) % route_size];
+
+        for (std::size_t k = i + 2; k < route_size; ++k)
+        {
+            if (i == 0 && k + 1 == route_size)
+                continue;
+
+            const auto c = route[k];
+            const auto d = route[(k + 1) % route_size];
+            const auto ab = forward[i];
+            const auto cd = forward[k];
+            const auto ac = dist_table(a, c);
+            const auto bd = dist_table(b, d);
+
+            if (ac == invalid || bd == invalid)
+            {
+                continue;
+            }
+
+            // Reversing the segment [i+1, k] turns each interior edge (u->v) into (v->u).
+            const auto invalid_reverse_edges =
+                prefix_invalid_reverse[k] - prefix_invalid_reverse[i + 1];
+            if (invalid_reverse_edges > 0)
+            {
+                continue;
+            }
+
+            const auto interior_delta = prefix_delta[k] - prefix_delta[i + 1];
+            const auto boundary_delta = widen(ac) + widen(bd) - widen(ab) - widen(cd);
+
+            const auto delta = boundary_delta + interior_delta;
+            if (delta < best_delta)
+            {
+                best_delta = delta;
+                first = i + 1;
+                last = k + 1;
+                if (strategy == TwoOptStrategy::FirstImprovement)
+                    break;
+            }
+        }
+        if (best_delta < 0 && strategy == TwoOptStrategy::FirstImprovement)
+            break;
+    }
+    if (best_delta == 0)
+        return false;
+    std::reverse(route.begin() + static_cast<std::ptrdiff_t>(first),
+                 route.begin() + static_cast<std::ptrdiff_t>(last));
+    return true;
+}
+
+template <typename Cost = EdgeDuration, typename DistanceTable>
+inline std::vector<NodeID>
+TwoOptTrip(std::vector<NodeID> route,
+           const DistanceTable &dist_table,
+           const Cost invalid = INVALID_EDGE_DURATION,
+           const TwoOptStrategy strategy = TwoOptStrategy::FirstImprovement)
+{
+    while (twoOptStep(route, dist_table, invalid, strategy)) {}
+    return route;
 }
 
 template <typename Cost>

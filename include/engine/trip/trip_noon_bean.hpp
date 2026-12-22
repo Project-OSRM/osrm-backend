@@ -4,13 +4,12 @@
 #include "engine/trip/trip_directional_graph.hpp"
 #include "engine/trip/trip_dynamic_programming.hpp"
 #include "engine/trip/trip_farthest_insertion.hpp"
+#include "engine/trip/trip_local_search.hpp"
 #include "engine/trip/trip_seed.hpp"
 #include "util/dist_table_wrapper.hpp"
 #include "util/typedefs.hpp"
 
 #include <algorithm>
-#include <cstdint>
-#include <limits>
 #include <ranges>
 #include <span>
 #include <utility>
@@ -23,86 +22,24 @@ inline constexpr std::size_t DP_MAX_FEASIBLE = 15;
 
 namespace detail
 {
-using TripCost = std::int64_t;
-inline constexpr auto INVALID_TRIP_COST = std::numeric_limits<TripCost>::max();
-
-// Choose an entry state in each group for a fixed cyclic order. This gives
-// 2-opt a feasible seed on the sparse transformed graph whenever the order
-// found by farthest insertion admits consistent directions.
-inline std::vector<NodeID> chooseTripStates(const std::vector<NodeID> &order,
-                                            const std::vector<NodeID> &offsets,
-                                            const std::vector<NodeID> &predecessors,
-                                            const util::DistTableWrapper<TripCost> &transformed)
+inline std::vector<NodeID> encodeTripStates(std::span<const NodeID> states,
+                                            std::span<const NodeID> predecessors)
 {
     std::vector<NodeID> tour;
-    auto best_cost = INVALID_TRIP_COST;
-    for (auto start = offsets[order.front()]; start < offsets[order.front() + 1]; ++start)
+    tour.reserve(predecessors.size());
+    for (const auto state : std::views::reverse(states))
     {
-        std::vector<TripCost> costs(offsets.back(), INVALID_TRIP_COST);
-        std::vector<NodeID> previous(offsets.back(), SPECIAL_NODEID);
-        costs[start] = 0;
-        for (std::size_t index = 1; index < order.size(); ++index)
+        auto node = state;
+        do
         {
-            const auto group = order[index];
-            const auto preceding_group = order[index - 1];
-            for (auto to = offsets[group]; to < offsets[group + 1]; ++to)
-            {
-                for (auto from = offsets[preceding_group]; from < offsets[preceding_group + 1];
-                     ++from)
-                {
-                    const auto edge = transformed(predecessors[from], to);
-                    if (costs[from] == INVALID_TRIP_COST || edge == INVALID_TRIP_COST)
-                        continue;
-                    if (costs[from] + edge < costs[to])
-                    {
-                        costs[to] = costs[from] + edge;
-                        previous[to] = from;
-                    }
-                }
-            }
-        }
-
-        const auto last_group = order.back();
-        for (auto last = offsets[last_group]; last < offsets[last_group + 1]; ++last)
-        {
-            const auto closing = transformed(predecessors[last], start);
-            if (costs[last] == INVALID_TRIP_COST || closing == INVALID_TRIP_COST ||
-                costs[last] + closing >= best_cost)
-                continue;
-
-            best_cost = costs[last] + closing;
-            tour.resize(offsets.back());
-            auto pos = tour.rbegin();
-            auto state = last;
-            for (auto group : std::ranges::reverse_view(order))
-            {
-                auto node = predecessors[state];
-                for (auto count = offsets[group + 1] - offsets[group]; count > 0; --count)
-                {
-                    *pos++ = node;
-                    node = predecessors[node];
-                }
-                state = previous[state];
-            }
-        }
+            node = predecessors[node];
+            tour.push_back(node);
+        } while (node != state);
     }
+    std::ranges::reverse(tour);
     return tour;
 }
 
-inline TripCost roundTripDuration(const DirectionalTripGraph &graph, std::span<const NodeID> tour)
-{
-    TripCost cost = 0;
-    auto from = tour.back();
-    for (const auto to : tour)
-    {
-        const auto duration = graph.duration(from, to);
-        if (duration == INVALID_EDGE_DURATION)
-            return INVALID_TRIP_COST;
-        cost += from_alias<TripCost>(duration);
-        from = to;
-    }
-    return cost;
-}
 } // namespace detail
 
 // Each range [offsets[i], offsets[i+1]) contains the directed states for stop i.
@@ -216,13 +153,8 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
             std::rotate(choices.begin(), first, choices.end());
         }
 
-        // Reverse whole stops without reversing the zero-cost cycles inside their groups.
         if (nodes > DP_MAX_FEASIBLE)
-            choices = TwoOptTrip(
-                std::move(choices),
-                [&](NodeID from, NodeID to) { return graph.duration(from, to); },
-                INVALID_EDGE_DURATION,
-                TwoOptStrategy::BestImprovement);
+            detail::improveDecodedTrip(graph, offsets, choices, roundtrip);
         if (!roundtrip)
             choices.erase(choices.begin());
         return choices;
@@ -245,7 +177,8 @@ inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
         [&](auto first, auto second)
         { return offsets[first + 1] - offsets[first] < offsets[second + 1] - offsets[second]; });
     std::rotate(order.begin(), smallest_group, order.end());
-    auto seed = detail::chooseTripStates(order, offsets, predecessors, transformed);
+    auto seed =
+        detail::encodeTripStates(detail::chooseTripStates(graph, offsets, order), predecessors);
     if (!seed.empty())
     {
         auto choices = decode(TwoOptTrip(std::move(seed), transformed, INVALID_TRIP_COST));
