@@ -48,7 +48,7 @@ void init_RouteParameters(nb::module_ &m)
              ")\n\
                 overview (string 'simplified' | 'full' | 'false' | 'by_legs'): Add overview geometry either full, simplified, not at all, or split by leg in legs[].geometry. (default '')\n\
                 continue_straight (bool): Forces the route to keep going straight at waypoints, constraining u-turns. (default {})\n\
-                waypoints (list of int): Treats input coordinates indicated by given indices as waypoints in returned Route object. (default [])\n\
+                waypoints (list of int): Input coordinate indices that start or end route legs; the response still lists all snapped coordinates, and setting skip_waypoints = True omits that list. (default [])\n\
                 BaseParameters (osrm.osrm_ext.BaseParameters): Keyword arguments from parent class.\n\n"
              "Returns:\n\
                 __init__ (osrm.RouteParameters): A RouteParameters object, for usage in Route.\n\
@@ -61,7 +61,7 @@ void init_RouteParameters(nb::module_ &m)
                 geometries (string): Returned route geometry format - influences overview and per step.\n\
                 overview (string): Add overview geometry either full, simplified, not at all, or split by leg in legs[].geometry.\n\
                 continue_straight (bool): Forces the route to keep going straight at waypoints, constraining u-turns.\n\
-                waypoints (list of int): Treats input coordinates indicated by given indices as waypoints in returned Route object.\n\
+                waypoints (list of int): Input coordinate indices that start or end route legs; the response still lists all snapped coordinates, and setting skip_waypoints = True omits that list.\n\
                 BaseParameters (osrm.osrm_ext.BaseParameters): Attributes from parent class.")
         .def(
             "__init__",
