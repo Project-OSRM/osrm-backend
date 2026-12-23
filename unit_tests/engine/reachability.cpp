@@ -168,6 +168,84 @@ class SparseReachabilityFacade final
     TurnPenalty GetDurationPenaltyForEdgeID(NodeID) const { return TurnPenalty{0}; }
 };
 
+// States 2 and 3 share an inactive cell between the snap and a nearby candidate.
+// Its shortcut must be usable even though reaching either boundary takes too long.
+class OverlayReachabilityFacade final
+{
+  public:
+    struct Arc
+    {
+        NodeID from;
+        NodeID to;
+    };
+    static constexpr std::array<Arc, 5> Arcs = {{{0, 1}, {0, 2}, {2, 3}, {3, 1}, {0, 4}}};
+    std::array<TurnPenalty, 5> DurationPenalties = {{{0}, {6}, {0}, {6}, {6}}};
+    std::array<TurnPenalty, 5> WeightPenalties = {{{8}, {0}, {0}, {0}, {4}}};
+    std::array<SegmentDuration, 5> RoadDurations = {{{2}, {2}, {2}, {2}, {2}}};
+    mutable unsigned ShortcutLookups = 0;
+
+    unsigned GetNumberOfNodes() const { return RoadDurations.size(); }
+    bool ExcludeNode(NodeID) const { return false; }
+    GeometryID GetGeometryIndex(NodeID node) const { return {node == 4 ? 1u : node, node != 4}; }
+    auto GetUncompressedForwardDurations(PackedGeometryID geometry) const
+    { return std::array{RoadDurations[geometry]}; }
+    auto GetUncompressedReverseDurations(PackedGeometryID geometry) const
+    { return std::array{RoadDurations[geometry == 1 ? 4 : geometry]}; }
+    auto GetUncompressedForwardWeights(PackedGeometryID) const
+    { return std::array{SegmentWeight{1}}; }
+    auto GetUncompressedReverseWeights(PackedGeometryID) const
+    { return std::array{SegmentWeight{1}}; }
+    EdgeWeight GetNodeWeight(NodeID) const { return EdgeWeight{1}; }
+    EdgeDuration GetNodeDuration(NodeID node) const
+    { return alias_cast<EdgeDuration>(RoadDurations[node]); }
+    TurnPenalty GetWeightPenaltyForEdgeID(NodeID turn) const { return WeightPenalties[turn]; }
+    TurnPenalty GetDurationPenaltyForEdgeID(NodeID turn) const { return DurationPenalties[turn]; }
+    bool IsForwardEdge(EdgeID edge) const { return edge % 2 == 0; }
+    bool IsBackwardEdge(EdgeID edge) const { return !IsForwardEdge(edge); }
+    NodeID GetTarget(EdgeID edge) const
+    { return IsForwardEdge(edge) ? Arcs[edge / 2].to : Arcs[edge / 2].from; }
+    customizer::EdgeBasedGraphEdgeData GetEdgeData(EdgeID edge) const { return {edge / 2}; }
+    auto GetBorderEdgeRange(LevelID level, NodeID node) const
+    {
+        std::vector<EdgeID> result;
+        for (EdgeID turn = 0; turn < Arcs.size(); ++turn)
+        {
+            const auto [from, to] = Arcs[turn];
+            if (level > 0 && GetCell(level, from) == GetCell(level, to))
+                continue;
+            if (node == from)
+                result.push_back(2 * turn);
+            if (node == to)
+                result.push_back(2 * turn + 1);
+        }
+        return result;
+    }
+
+    const auto &GetMultiLevelPartition() const { return *this; }
+    LevelID GetNumberOfLevels() const { return 2; }
+    CellID GetCell(LevelID, NodeID node) const { return node == 2 || node == 3 ? 1 : 0; }
+    const auto &GetCellStorage() const { return *this; }
+    int GetCellMetric() const { return 0; }
+
+    struct ShortcutCell
+    {
+        auto GetSourceNodes() const { return std::array<NodeID, 1>{2}; }
+        auto GetDestinationNodes() const { return std::array<NodeID, 1>{3}; }
+        auto GetOutWeight(NodeID node) const
+        { return std::array{node == 2 ? EdgeWeight{1} : INVALID_EDGE_WEIGHT}; }
+        auto GetInWeight(NodeID node) const
+        { return std::array{node == 3 ? EdgeWeight{1} : INVALID_EDGE_WEIGHT}; }
+        auto GetOutDuration(NodeID) const { return std::array{EdgeDuration{2}}; }
+        auto GetInDuration(NodeID) const { return std::array{EdgeDuration{2}}; }
+    };
+    ShortcutCell GetCell(int, LevelID, CellID cell) const
+    {
+        BOOST_CHECK_EQUAL(cell, 1);
+        ++ShortcutLookups;
+        return {};
+    }
+};
+
 PhantomNode makeEndpoint(const bool source, const bool forward = true, const bool reverse = false)
 {
     struct Seed
@@ -235,7 +313,7 @@ BOOST_AUTO_TEST_CASE(over_duration_lower_weight_labels_suppress_in_cutoff_compet
     SearchEngineData<Algorithm> heaps;
     const ReachabilityFacade facade;
 
-    const auto result = reachabilitySearch(heaps, facade, {makeSource()}, EdgeDuration{5});
+    const auto result = flatReachabilitySearch(heaps, facade, {makeSource()}, EdgeDuration{5});
     const auto &reachable_nodes = result.nodes;
 
     BOOST_REQUIRE(result.isComplete());
@@ -261,7 +339,7 @@ BOOST_AUTO_TEST_CASE(charges_the_source_node_duration_and_turn_penalty)
     SearchEngineData<Algorithm> heaps;
     const ReachabilityFacade facade;
 
-    const auto result = reachabilitySearch(heaps, facade, {makeSource()}, EdgeDuration{4});
+    const auto result = flatReachabilitySearch(heaps, facade, {makeSource()}, EdgeDuration{4});
     const auto &reachable_nodes = result.nodes;
 
     BOOST_REQUIRE(result.isComplete());
@@ -286,7 +364,7 @@ BOOST_AUTO_TEST_CASE(uses_every_source_candidate)
     additional_source.forward_duration_offset = {0};
 
     const auto result =
-        reachabilitySearch(heaps, facade, {makeSource(), additional_source}, EdgeDuration{1});
+        flatReachabilitySearch(heaps, facade, {makeSource(), additional_source}, EdgeDuration{1});
     const auto &reachable_nodes = result.nodes;
 
     BOOST_REQUIRE(result.isComplete());
@@ -303,7 +381,7 @@ BOOST_AUTO_TEST_CASE(allows_a_real_path_to_reenter_its_source_node)
     SearchEngineData<Algorithm> heaps;
     const ReachabilityFacade facade{true};
 
-    const auto result = reachabilitySearch(heaps, facade, {makeSource()}, EdgeDuration{3});
+    const auto result = flatReachabilitySearch(heaps, facade, {makeSource()}, EdgeDuration{3});
     const auto &reachable_nodes = result.nodes;
 
     BOOST_REQUIRE(result.isComplete());
@@ -321,7 +399,7 @@ BOOST_AUTO_TEST_CASE(inbound_search_uses_target_seeds_and_reverse_edges)
     const ReachabilityFacade facade{false, true};
 
     const auto result =
-        reachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {makeTarget()}, EdgeDuration{2});
+        flatReachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {makeTarget()}, EdgeDuration{2});
 
     BOOST_REQUIRE(result.isComplete());
     const auto node_one = std::find_if(
@@ -336,7 +414,7 @@ BOOST_AUTO_TEST_CASE(reports_duration_arithmetic_overflow)
     SearchEngineData<Algorithm> heaps;
     const ReachabilityFacade facade{false, false, true};
 
-    const auto result = reachabilitySearch(heaps, facade, {makeSource()}, EdgeDuration{100});
+    const auto result = flatReachabilitySearch(heaps, facade, {makeSource()}, EdgeDuration{100});
 
     BOOST_CHECK(result.status == ReachabilitySearchStatus::ArithmeticOverflow);
 }
@@ -348,7 +426,7 @@ BOOST_AUTO_TEST_CASE(ignores_dominated_weight_overflow)
     facade.NodeWeights = {{{1}, {1'200'000'000}, {1'200'000'000}, {1}}};
 
     const auto result =
-        reachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
+        flatReachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
 
     BOOST_REQUIRE(result.isComplete());
     BOOST_REQUIRE_EQUAL(result.nodes.size(), 3);
@@ -366,7 +444,7 @@ BOOST_AUTO_TEST_CASE(ignores_dominated_duration_overflow)
     facade.NodeDurations = {{{1}, {1'200'000'000}, {1'200'000'000}, {1}}};
 
     const auto result =
-        reachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
+        flatReachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
 
     BOOST_REQUIRE(result.isComplete());
     BOOST_REQUIRE_EQUAL(result.nodes.size(), 2);
@@ -390,7 +468,7 @@ BOOST_AUTO_TEST_CASE(negative_turn_penalties_keep_final_metric_sums_representabl
     facade.WeightPenalties[2] = TurnPenalty{-75};
     facade.DurationPenalties[2] = TurnPenalty{-75};
 
-    const auto result = reachabilitySearch(
+    const auto result = flatReachabilitySearch(
         heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{maximum_metric - 1});
 
     BOOST_REQUIRE(result.isComplete());
@@ -409,7 +487,7 @@ BOOST_AUTO_TEST_CASE(reports_unrepresentable_weight_labels)
     facade.NodeWeights[1] = EdgeWeight{100};
 
     const auto result =
-        reachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
+        flatReachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
 
     BOOST_CHECK(result.status == ReachabilitySearchStatus::ArithmeticOverflow);
 }
@@ -425,7 +503,7 @@ BOOST_AUTO_TEST_CASE(reports_unrepresentable_improving_duration_labels)
     facade.NodeDurations = {{{1}, {1'200'000'000}, {1'200'000'000}, {1}}};
 
     const auto result =
-        reachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
+        flatReachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
 
     BOOST_CHECK(result.status == ReachabilitySearchStatus::ArithmeticOverflow);
 }
@@ -437,13 +515,13 @@ BOOST_AUTO_TEST_CASE(bounds_discoveries_on_a_large_loaded_map_and_resets_between
     const auto source = makeZeroOffsetSource();
 
     const auto limited =
-        reachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{20}, 1);
+        flatReachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{20}, 1);
     BOOST_CHECK(limited.status == ReachabilitySearchStatus::SearchNodeLimitReached);
     BOOST_REQUIRE(heaps.reachability_heap != nullptr);
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 1);
 
     const auto result =
-        reachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{20}, 2);
+        flatReachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{20}, 2);
     BOOST_REQUIRE(result.isComplete());
     BOOST_REQUIRE_EQUAL(result.nodes.size(), 2);
     BOOST_CHECK(result.competitors.empty());
@@ -456,7 +534,7 @@ BOOST_AUTO_TEST_CASE(bounds_discoveries_on_a_large_loaded_map_and_resets_between
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 2);
 
     const auto zero =
-        reachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{20}, 0);
+        flatReachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{20}, 0);
     BOOST_CHECK(zero.status == ReachabilitySearchStatus::SearchNodeLimitReached);
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 0);
 }
@@ -467,13 +545,13 @@ BOOST_AUTO_TEST_CASE(inbound_counts_settled_nodes_towards_the_search_budget)
     SparseReachabilityFacade facade;
     facade.Reverse = true;
 
-    const auto limited =
-        reachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {makeTarget()}, EdgeDuration{20}, 1);
+    const auto limited = flatReachabilitySearch<REVERSE_DIRECTION>(
+        heaps, facade, {makeTarget()}, EdgeDuration{20}, 1);
     BOOST_CHECK(limited.status == ReachabilitySearchStatus::SearchNodeLimitReached);
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 1);
 
-    const auto complete =
-        reachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {makeTarget()}, EdgeDuration{20}, 2);
+    const auto complete = flatReachabilitySearch<REVERSE_DIRECTION>(
+        heaps, facade, {makeTarget()}, EdgeDuration{20}, 2);
     BOOST_REQUIRE(complete.isComplete());
     BOOST_CHECK_EQUAL(complete.nodes.size(), 2);
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 2);
@@ -484,8 +562,8 @@ BOOST_AUTO_TEST_CASE(counts_initial_source_fanout_before_heap_insertion)
     SearchEngineData<Algorithm> heaps;
     const ReachabilityFacade facade;
 
-    const auto result =
-        reachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {makeSource()}, EdgeDuration{100}, 2);
+    const auto result = flatReachabilitySearch<FORWARD_DIRECTION>(
+        heaps, facade, {makeSource()}, EdgeDuration{100}, 2);
 
     BOOST_CHECK(result.status == ReachabilitySearchStatus::SearchNodeLimitReached);
     BOOST_CHECK(result.nodes.empty());
@@ -500,13 +578,13 @@ BOOST_AUTO_TEST_CASE(counts_over_duration_competitors)
     const auto source = makeZeroOffsetSource();
 
     const auto limited =
-        reachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{0}, 1);
+        flatReachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{0}, 1);
     BOOST_CHECK(limited.status == ReachabilitySearchStatus::SearchNodeLimitReached);
     BOOST_CHECK(limited.nodes.empty());
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 1);
 
     const auto complete =
-        reachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{0}, 2);
+        flatReachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source}, EdgeDuration{0}, 2);
     BOOST_REQUIRE(complete.isComplete());
     BOOST_CHECK(complete.nodes.empty());
     BOOST_CHECK_EQUAL(complete.competitors.size(), 2);
@@ -519,8 +597,8 @@ BOOST_AUTO_TEST_CASE(does_not_count_duplicate_sources_or_label_improvements_twic
     facade.WeightPenalties[1] = TurnPenalty{10};
     const auto source = makeZeroOffsetSource();
 
-    const auto result =
-        reachabilitySearch<FORWARD_DIRECTION>(heaps, facade, {source, source}, EdgeDuration{3}, 3);
+    const auto result = flatReachabilitySearch<FORWARD_DIRECTION>(
+        heaps, facade, {source, source}, EdgeDuration{3}, 3);
 
     BOOST_REQUIRE(result.isComplete());
     BOOST_REQUIRE_EQUAL(result.nodes.size(), 3);
@@ -538,7 +616,7 @@ BOOST_AUTO_TEST_CASE(counts_phantom_reentry_but_not_the_virtual_source)
     SparseReachabilityFacade isolated;
     isolated.HasEdges = false;
 
-    const auto empty = reachabilitySearch<FORWARD_DIRECTION>(
+    const auto empty = flatReachabilitySearch<FORWARD_DIRECTION>(
         heaps, isolated, {makeZeroOffsetSource()}, EdgeDuration{10}, 0);
     BOOST_REQUIRE(empty.isComplete());
     BOOST_CHECK(empty.nodes.empty());
@@ -546,19 +624,19 @@ BOOST_AUTO_TEST_CASE(counts_phantom_reentry_but_not_the_virtual_source)
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 0);
 
     const ReachabilityFacade without_loop;
-    const auto base = reachabilitySearch<FORWARD_DIRECTION>(
+    const auto base = flatReachabilitySearch<FORWARD_DIRECTION>(
         heaps, without_loop, {makeSource()}, EdgeDuration{100}, 4);
     BOOST_REQUIRE(base.isComplete());
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 4);
 
     const ReachabilityFacade loop{true};
-    const auto limited =
-        reachabilitySearch<FORWARD_DIRECTION>(heaps, loop, {makeSource()}, EdgeDuration{100}, 4);
+    const auto limited = flatReachabilitySearch<FORWARD_DIRECTION>(
+        heaps, loop, {makeSource()}, EdgeDuration{100}, 4);
     BOOST_CHECK(limited.status == ReachabilitySearchStatus::SearchNodeLimitReached);
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 4);
 
-    const auto complete =
-        reachabilitySearch<FORWARD_DIRECTION>(heaps, loop, {makeSource()}, EdgeDuration{100}, 5);
+    const auto complete = flatReachabilitySearch<FORWARD_DIRECTION>(
+        heaps, loop, {makeSource()}, EdgeDuration{100}, 5);
     BOOST_REQUIRE(complete.isComplete());
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 5);
     BOOST_CHECK_EQUAL(std::count_if(complete.nodes.begin(),
@@ -567,7 +645,7 @@ BOOST_AUTO_TEST_CASE(counts_phantom_reentry_but_not_the_virtual_source)
                       1);
 }
 
-BOOST_AUTO_TEST_CASE(retains_the_selected_duration_for_equal_weight_alternatives)
+BOOST_AUTO_TEST_CASE(prefers_shorter_duration_at_equal_weight)
 {
     SearchEngineData<Algorithm> heaps;
     ArithmeticReachabilityFacade facade;
@@ -575,16 +653,15 @@ BOOST_AUTO_TEST_CASE(retains_the_selected_duration_for_equal_weight_alternatives
     facade.DurationPenalties[1] = TurnPenalty{9};
 
     const auto result =
-        reachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
+        flatReachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
 
     BOOST_REQUIRE(result.isComplete());
-    BOOST_REQUIRE_EQUAL(result.nodes.size(), 2);
-    BOOST_REQUIRE_EQUAL(result.competitors.size(), 1);
-    // A later path also has weight 3, but duration 3 instead of 10. Like the existing MLD
-    // searches, reachability does not replace an equal-weight label to minimize duration.
-    BOOST_CHECK_EQUAL(result.competitors.front().node, 3);
-    BOOST_CHECK_EQUAL(result.competitors.front().weight, EdgeWeight{3});
-    BOOST_CHECK_EQUAL(result.competitors.front().duration, EdgeDuration{10});
+    BOOST_REQUIRE_EQUAL(result.nodes.size(), 3);
+    BOOST_CHECK(result.competitors.empty());
+    const auto &winner = result.nodes.back();
+    BOOST_CHECK_EQUAL(winner.node, 3);
+    BOOST_CHECK_EQUAL(winner.weight, EdgeWeight{3});
+    BOOST_CHECK_EQUAL(winner.duration, EdgeDuration{3});
 }
 
 BOOST_AUTO_TEST_CASE(supports_zero_weight_transitions)
@@ -596,7 +673,7 @@ BOOST_AUTO_TEST_CASE(supports_zero_weight_transitions)
     facade.WeightPenalties[1] = TurnPenalty{2};
 
     const auto result =
-        reachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
+        flatReachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{3});
 
     BOOST_REQUIRE(result.isComplete());
     BOOST_REQUIRE_EQUAL(result.nodes.size(), 3);
@@ -613,7 +690,7 @@ BOOST_AUTO_TEST_CASE(uses_reverse_segment_source_offsets)
     const ReachabilityFacade facade;
 
     const auto result =
-        reachabilitySearch(heaps, facade, {reverseEndpoint(makeSource())}, EdgeDuration{4});
+        flatReachabilitySearch(heaps, facade, {reverseEndpoint(makeSource())}, EdgeDuration{4});
 
     BOOST_REQUIRE(result.isComplete());
     const auto target = std::find_if(
@@ -635,7 +712,7 @@ BOOST_AUTO_TEST_CASE(uses_reverse_segment_target_offsets)
     target.reverse_duration_offset = EdgeDuration{6};
 
     const auto result =
-        reachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {target}, EdgeDuration{30});
+        flatReachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {target}, EdgeDuration{30});
 
     BOOST_REQUIRE(result.isComplete());
     BOOST_REQUIRE_EQUAL(result.nodes.size(), 2);
@@ -653,7 +730,7 @@ BOOST_AUTO_TEST_CASE(uses_both_legal_phantom_directions)
     source.reverse_weight = EdgeWeight{0};
     source.reverse_duration = EdgeDuration{0};
 
-    const auto result = reachabilitySearch(heaps, facade, {source}, EdgeDuration{10});
+    const auto result = flatReachabilitySearch(heaps, facade, {source}, EdgeDuration{10});
 
     BOOST_REQUIRE(result.isComplete());
     BOOST_REQUIRE_EQUAL(result.nodes.size(), 2);
@@ -673,7 +750,7 @@ BOOST_AUTO_TEST_CASE(adds_phantom_approach_costs_in_both_search_directions)
     source.approach_weight = EdgeWeight{3};
     source.approach_duration = EdgeDuration{7};
 
-    const auto outbound = reachabilitySearch(heaps, facade, {source}, EdgeDuration{30});
+    const auto outbound = flatReachabilitySearch(heaps, facade, {source}, EdgeDuration{30});
     BOOST_REQUIRE(outbound.isComplete());
     BOOST_REQUIRE_EQUAL(outbound.nodes.size(), 2);
     BOOST_CHECK_EQUAL(outbound.nodes.front().weight, EdgeWeight{4});
@@ -687,7 +764,7 @@ BOOST_AUTO_TEST_CASE(adds_phantom_approach_costs_in_both_search_directions)
     target.approach_duration = EdgeDuration{7};
 
     const auto inbound =
-        reachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {target}, EdgeDuration{40});
+        flatReachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {target}, EdgeDuration{40});
     BOOST_REQUIRE(inbound.isComplete());
     BOOST_REQUIRE_EQUAL(inbound.nodes.size(), 2);
     BOOST_CHECK_EQUAL(inbound.nodes.front().weight, EdgeWeight{6});
@@ -701,14 +778,14 @@ BOOST_AUTO_TEST_CASE(does_not_traverse_excluded_sources_or_intermediate_nodes)
     facade.ExcludedNode = 0;
 
     const auto excluded_source =
-        reachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{20});
+        flatReachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{20});
     BOOST_REQUIRE(excluded_source.isComplete());
     BOOST_CHECK(excluded_source.nodes.empty());
     BOOST_CHECK(excluded_source.competitors.empty());
 
     facade.ExcludedNode = 1;
     const auto excluded_intermediate =
-        reachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{20});
+        flatReachabilitySearch(heaps, facade, {makeZeroOffsetSource()}, EdgeDuration{20});
     BOOST_REQUIRE(excluded_intermediate.isComplete());
     BOOST_CHECK(excluded_intermediate.nodes.empty());
     BOOST_CHECK(excluded_intermediate.competitors.empty());
@@ -724,18 +801,155 @@ BOOST_AUTO_TEST_CASE(returns_no_labels_without_legal_endpoint_candidates)
                                   PhantomNodeCandidates{makeTarget()},
                                   PhantomNodeCandidates{PhantomNode{}}})
     {
-        const auto result = reachabilitySearch(heaps, facade, endpoints, EdgeDuration{20}, 0);
+        const auto result = flatReachabilitySearch(heaps, facade, endpoints, EdgeDuration{20}, 0);
         BOOST_REQUIRE(result.isComplete());
         BOOST_CHECK(result.nodes.empty());
         BOOST_CHECK(result.competitors.empty());
     }
 
-    const auto inbound =
-        reachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {makeSource()}, EdgeDuration{20}, 0);
+    const auto inbound = flatReachabilitySearch<REVERSE_DIRECTION>(
+        heaps, facade, {makeSource()}, EdgeDuration{20}, 0);
     BOOST_REQUIRE(inbound.isComplete());
     BOOST_CHECK(inbound.nodes.empty());
     BOOST_CHECK(inbound.competitors.empty());
     BOOST_CHECK_EQUAL(heaps.reachability_heap->Occupancy(), 0);
+}
+
+BOOST_AUTO_TEST_CASE(weighted_pass_can_leave_the_time_neighborhood_in_both_directions)
+{
+    const auto check = []<bool Direction>(PhantomNode endpoint, NodeID target)
+    {
+        SearchEngineData<Algorithm> heaps;
+        const OverlayReachabilityFacade facade;
+        const ReachabilityIndex index(facade);
+        const auto flat =
+            flatReachabilitySearch<Direction>(heaps, facade, {endpoint}, EdgeDuration{3}, 5);
+        const auto result =
+            reachabilitySearch<Direction>(heaps, index, {endpoint}, EdgeDuration{3}, 5);
+        BOOST_REQUIRE(flat.isComplete());
+        BOOST_REQUIRE(result.isComplete());
+        BOOST_CHECK(!result.used_flat_search);
+        BOOST_CHECK_EQUAL(result.duration_settled, 1);
+        BOOST_CHECK_GT(facade.ShortcutLookups, 0);
+        BOOST_CHECK(result.nodes.empty());
+        const auto check_label = [&](NodeID node, EdgeWeight weight, EdgeDuration duration)
+        {
+            const auto predicate = [=](const auto &label) { return label.node == node; };
+            const auto reference = std::ranges::find_if(flat.competitors, predicate);
+            const auto actual = std::ranges::find_if(result.competitors, predicate);
+            BOOST_REQUIRE(reference != flat.competitors.end());
+            BOOST_REQUIRE(actual != result.competitors.end());
+            BOOST_CHECK(*actual == *reference);
+            BOOST_CHECK_EQUAL(actual->weight, weight);
+            BOOST_CHECK_EQUAL(actual->duration, duration);
+        };
+        check_label(target, EdgeWeight{3}, EdgeDuration{18});
+        if constexpr (Direction)
+            check_label(4, EdgeWeight{5}, EdgeDuration{8});
+    };
+    check.template operator()<FORWARD_DIRECTION>(makeZeroOffsetSource(), 1);
+    auto target = makeTarget();
+    target.forward_segment_id.id = 1;
+    check.template operator()<REVERSE_DIRECTION>(target, 0);
+}
+
+BOOST_AUTO_TEST_CASE(inbound_candidates_include_roads_with_only_the_far_end_in_time)
+{
+    SearchEngineData<Algorithm> heaps;
+    const OverlayReachabilityFacade facade;
+    const ReachabilityIndex index(facade);
+    auto target = makeTarget();
+    target.forward_segment_id.id = 1;
+    const auto result =
+        reachabilitySearch<REVERSE_DIRECTION>(heaps, index, {target}, EdgeDuration{0}, 5);
+    BOOST_REQUIRE(result.isComplete());
+    BOOST_CHECK_EQUAL(result.duration_settled, 1);
+    BOOST_CHECK(result.nodes.empty());
+    BOOST_REQUIRE_EQUAL(result.competitors.size(), 1);
+    BOOST_CHECK_EQUAL(result.competitors.front().node, 0);
+    BOOST_CHECK_EQUAL(result.competitors.front().duration, EdgeDuration{18});
+}
+
+BOOST_AUTO_TEST_CASE(negative_reanchored_inbound_transition_uses_the_flat_fallback)
+{
+    SearchEngineData<Algorithm> heaps;
+    OverlayReachabilityFacade facade;
+    facade.DurationPenalties[3] = TurnPenalty{-2};
+    facade.RoadDurations[1] = SegmentDuration{1};
+    const ReachabilityIndex index(facade);
+    BOOST_CHECK(index.canPrune<FORWARD_DIRECTION>());
+    BOOST_CHECK(!index.canPrune<REVERSE_DIRECTION>());
+    auto target = makeTarget();
+    target.forward_segment_id.id = 1;
+    const auto reference =
+        flatReachabilitySearch<REVERSE_DIRECTION>(heaps, facade, {target}, EdgeDuration{3}, 5);
+    const auto result =
+        reachabilitySearch<REVERSE_DIRECTION>(heaps, index, {target}, EdgeDuration{3}, 5);
+    BOOST_REQUIRE(result.isComplete());
+    BOOST_CHECK(result.used_flat_search);
+    BOOST_CHECK(result.nodes == reference.nodes);
+    BOOST_CHECK(result.competitors == reference.competitors);
+    const auto limited =
+        reachabilitySearch<REVERSE_DIRECTION>(heaps, index, {target}, EdgeDuration{3}, 1);
+    BOOST_CHECK(limited.status == ReachabilitySearchStatus::SearchNodeLimitReached);
+}
+
+BOOST_AUTO_TEST_CASE(two_pass_uses_elapsed_duration_to_break_equal_weight_ties)
+{
+    SearchEngineData<Algorithm> heaps;
+    OverlayReachabilityFacade facade;
+    // The direct edge discovers the target first, with weight 3 and duration 10.
+    // The detour also weighs 3, but is inside the cutoff at duration 6.
+    facade.WeightPenalties[0] = TurnPenalty{2};
+    facade.DurationPenalties[0] = TurnPenalty{8};
+    facade.DurationPenalties[1] = TurnPenalty{0};
+    facade.DurationPenalties[3] = TurnPenalty{0};
+    const ReachabilityIndex index(facade);
+    const auto result =
+        reachabilitySearch(heaps, index, {makeZeroOffsetSource()}, EdgeDuration{6}, 5);
+    BOOST_REQUIRE(result.isComplete());
+    const auto target = std::ranges::find(result.nodes, NodeID{1}, &ReachabilityNode::node);
+    BOOST_REQUIRE(target != result.nodes.end());
+    BOOST_CHECK_EQUAL(target->weight, EdgeWeight{3});
+    BOOST_CHECK_EQUAL(target->duration, EdgeDuration{6});
+}
+
+BOOST_AUTO_TEST_CASE(closed_road_can_be_an_outbound_candidate_but_cannot_be_traversed)
+{
+    SearchEngineData<Algorithm> heaps;
+    OverlayReachabilityFacade facade;
+    facade.RoadDurations[1] = INVALID_SEGMENT_DURATION;
+    const ReachabilityIndex index(facade);
+    BOOST_CHECK(index.isClosed(1));
+    BOOST_CHECK(index.isValidMetric());
+    const auto result =
+        reachabilitySearch(heaps, index, {makeZeroOffsetSource()}, EdgeDuration{3}, 5);
+    BOOST_REQUIRE(result.isComplete());
+    BOOST_CHECK_EQUAL(result.duration_settled, 1);
+    BOOST_CHECK(std::ranges::find(result.competitors, NodeID{1}, &ReachabilityNode::node) !=
+                result.competitors.end());
+
+    facade.RoadDurations[2] = INVALID_SEGMENT_DURATION;
+    const ReachabilityIndex invalid_index(facade);
+    const auto invalid =
+        reachabilitySearch(heaps, invalid_index, {makeZeroOffsetSource()}, EdgeDuration{3}, 5);
+    BOOST_CHECK(invalid.status == ReachabilitySearchStatus::UnsupportedMetric);
+}
+
+BOOST_AUTO_TEST_CASE(two_pass_budget_counts_distinct_states_across_both_passes)
+{
+    SearchEngineData<Algorithm> heaps;
+    const OverlayReachabilityFacade facade;
+    const ReachabilityIndex index(facade);
+    const auto run = [&](std::size_t budget)
+    { return reachabilitySearch(heaps, index, {makeZeroOffsetSource()}, EdgeDuration{3}, budget); };
+    const auto no_duration_capacity = run(0);
+    BOOST_CHECK(no_duration_capacity.status == ReachabilitySearchStatus::SearchNodeLimitReached);
+    BOOST_CHECK_EQUAL(no_duration_capacity.weighted_settled, 0);
+    const auto no_weight_capacity = run(3);
+    BOOST_CHECK(no_weight_capacity.status == ReachabilitySearchStatus::SearchNodeLimitReached);
+    BOOST_CHECK_EQUAL(no_weight_capacity.duration_settled, 1);
+    BOOST_CHECK(run(4).isComplete());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

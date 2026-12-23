@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace osrm::engine
@@ -135,7 +136,7 @@ struct ManyToManyMultiLayerDijkstraHeapData : MultiLayerDijkstraHeapData
 
 struct ReachabilityHeapData
 {
-    EdgeDuration duration;
+    bool from_clique = false;
 };
 
 struct MLDUnpackingCacheKey
@@ -194,7 +195,7 @@ template <> struct SearchEngineData<routing_algorithms::mld::Algorithm>
         QueryHeap<NodeID, NodeID, EdgeWeight, ManyToManyMultiLayerDijkstraHeapData, IndexStorage>;
     using ReachabilityQueryHeap = util::QueryHeap<NodeID,
                                                   NodeID,
-                                                  EdgeWeight,
+                                                  std::pair<EdgeWeight, EdgeDuration>,
                                                   ReachabilityHeapData,
                                                   util::UnorderedMapStorage<NodeID, int>>;
     using MapMatchingQueryHeap = util::
