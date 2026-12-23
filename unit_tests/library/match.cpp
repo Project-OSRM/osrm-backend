@@ -1,5 +1,7 @@
 #include <boost/test/unit_test.hpp>
+#include <cstddef>
 #include <variant>
+#include <vector>
 
 #include "coordinates.hpp"
 #include "fixture.hpp"
@@ -79,6 +81,32 @@ void test_match(bool use_json_only_api)
 }
 BOOST_AUTO_TEST_CASE(test_match_new_api) { test_match(false); }
 BOOST_AUTO_TEST_CASE(test_match_old_api) { test_match(true); }
+
+BOOST_AUTO_TEST_CASE(test_match_tidy_requires_original_endpoints)
+{
+    const auto engine = getOSRM(OSRM_TEST_DATA_DIR "/ch/monaco.osrm");
+    osrm::MatchParameters params;
+    params.coordinates.assign(3, get_dummy_location());
+    params.tidy = true;
+
+    using Waypoints = std::vector<std::size_t>;
+    for (const auto &waypoints : {Waypoints{1}, Waypoints{1, 2}, Waypoints{0, 1}})
+    {
+        params.waypoints = waypoints;
+
+        osrm::json::Object result;
+        const auto status = engine.Match(params, result);
+        BOOST_REQUIRE(status == osrm::Status::Error);
+        BOOST_CHECK_EQUAL(std::get<osrm::json::String>(result.values.at("code")).value,
+                          "InvalidValue");
+        BOOST_CHECK_EQUAL(std::get<osrm::json::String>(result.values.at("message")).value,
+                          "First and last coordinates must be specified as waypoints.");
+    }
+
+    params.waypoints = {2, 0, 2};
+    osrm::json::Object result;
+    BOOST_CHECK(engine.Match(params, result) == osrm::Status::Ok);
+}
 
 void test_match_skip_waypoints(bool use_json_only_api)
 {
