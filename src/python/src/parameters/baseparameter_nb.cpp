@@ -42,7 +42,7 @@ void init_BaseParameters(nb::module_ &m)
                 exclude (list of strings): Additive list of classes to avoid, order does not matter.\n\
                 format (string): Specifies response type - currently only 'json' is supported.\n\
                 generate_hints (bool): Adds a hint to the response which can be used in subsequent requests.\n\
-                skip_waypoints (list): Removes waypoints from the response.\n\
+                skip_waypoints (bool): Removes waypoints from the response.\n\
                 snapping (string): 'default' snapping avoids is_startpoint edges, 'any' will snap to any edge in the graph.")
         .def_rw("coordinates", &BaseParameters::coordinates)
         .def_prop_rw(

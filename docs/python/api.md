@@ -82,7 +82,7 @@ Inherits all [BaseParameters](#baseparameters).
 - **`geometries`** `str` - Geometry format: `"polyline"`, `"polyline6"`, `"geojson"`. Default: `"polyline"`.
 - **`overview`** `str` - Overview geometry: `"simplified"`, `"full"`, `"false"`, `"by_legs"` (geometry in `legs[].geometry` for Route, Trip, and Match). Default: `"simplified"`.
 - **`continue_straight`** `bool | None` - Force route to continue straight at waypoints.
-- **`waypoints`** `list[int]` - Indices of coordinates to treat as waypoints. Must include first and last.
+- **`waypoints`** `list[int]` - Input coordinate indices that start or end route legs. Must include first and last. The response still lists all snapped coordinates (for example, with three coordinates, `waypoints=[0, 2]` gives one leg and three entries in `waypoints`); set `params.skip_waypoints = True` to omit that list.
 
 ## Table
 
