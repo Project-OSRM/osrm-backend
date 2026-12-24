@@ -4,6 +4,7 @@
 #include <boost/assert.hpp>
 #include <ranges>
 
+#include <algorithm>
 #include <vector>
 
 namespace osrm::engine::routing_algorithms
@@ -46,12 +47,32 @@ inline bool addLoopWeight(const DataFacade<ch::Algorithm> &facade,
     return false;
 }
 
+// Keeps the best path into each seed that the seed's own label hides. A cell whose source and
+// target are seeded on the same node that needs a forced step uses it, as the two seeds there
+// do not make a path (see ForcedStepPath).
+void keepHiddenLabel(std::vector<NodeBucket> &hidden_labels, const NodeBucket &label)
+{
+    const auto hidden =
+        std::find_if(hidden_labels.begin(),
+                     hidden_labels.end(),
+                     [&](const auto &other) { return other.middle_node == label.middle_node; });
+    if (hidden == hidden_labels.end())
+    {
+        hidden_labels.push_back(label);
+    }
+    else if (std::tie(label.weight, label.duration) < std::tie(hidden->weight, hidden->duration))
+    {
+        *hidden = label;
+    }
+}
+
 template <bool DIRECTION>
 void relaxOutgoingEdges(
     const DataFacade<Algorithm> &facade,
     const typename SearchEngineData<Algorithm>::ManyToManyQueryHeap::HeapNode &heapNode,
     SearchEngineData<Algorithm>::ManyToManyQueryHeap &query_heap,
-    const PhantomNodeCandidates &)
+    const PhantomNodeCandidates &,
+    std::vector<NodeBucket> &hidden_labels)
 {
     if (stallAtNode<DIRECTION>(facade, heapNode, query_heap))
     {
@@ -92,6 +113,18 @@ void relaxOutgoingEdges(
                 toHeapNode->weight = to_weight;
                 query_heap.DecreaseKey(*toHeapNode);
             }
+            // A path into a seed, which keeps its label
+            else if (toHeapNode->data.parent == to)
+            {
+                keepHiddenLabel(hidden_labels,
+                                {to,
+                                 heapNode.node,
+                                 0u,
+                                 to_weight,
+                                 to_duration,
+                                 to_distance,
+                                 heapNode.data.approach});
+            }
         }
     }
 }
@@ -107,7 +140,9 @@ void forwardRoutingStep(const DataFacade<Algorithm> &facade,
                         std::vector<NodeID> &middle_nodes_table,
                         const PhantomNodeCandidates &candidates,
                         const std::vector<PhantomNodeCandidates> &candidates_list,
-                        const std::vector<std::size_t> &target_indices)
+                        const std::vector<std::size_t> &target_indices,
+                        const std::vector<NodeBucket> &hidden_target_labels,
+                        std::vector<NodeBucket> &hidden_labels)
 {
     // Take a copy of the extracted node because otherwise could be modified later if toHeapNode is
     // the same
@@ -159,6 +194,27 @@ void forwardRoutingStep(const DataFacade<Algorithm> &facade,
                 current_distance = std::min(current_distance, new_distance);
                 middle_nodes_table[row_index * number_of_targets + column_index] = heapNode.node;
             }
+
+            // The target's path that its seed hides at the node
+            const auto hidden = std::equal_range(hidden_target_labels.begin(),
+                                                 hidden_target_labels.end(),
+                                                 heapNode.node,
+                                                 NodeBucket::ColumnCompare(column_index));
+            for (const auto &label : std::ranges::subrange(hidden.first, hidden.second))
+            {
+                const auto hidden_weight = heapNode.weight + label.weight;
+                const auto hidden_duration = heapNode.data.duration + label.duration;
+                if (hidden_weight - heapNode.data.approach - label.approach >= EdgeWeight{0} &&
+                    std::tie(hidden_weight, hidden_duration) <
+                        std::tie(current_weight, current_duration))
+                {
+                    current_weight = hidden_weight;
+                    current_duration = hidden_duration;
+                    current_distance = heapNode.data.distance + label.distance;
+                    middle_nodes_table[row_index * number_of_targets + column_index] =
+                        heapNode.node;
+                }
+            }
         }
         else if (std::tie(new_weight, new_duration) < std::tie(current_weight, current_duration))
         {
@@ -169,14 +225,15 @@ void forwardRoutingStep(const DataFacade<Algorithm> &facade,
         }
     }
 
-    relaxOutgoingEdges<FORWARD_DIRECTION>(facade, heapNode, query_heap, candidates);
+    relaxOutgoingEdges<FORWARD_DIRECTION>(facade, heapNode, query_heap, candidates, hidden_labels);
 }
 
 void backwardRoutingStep(const DataFacade<Algorithm> &facade,
                          const unsigned column_index,
                          SearchEngineData<Algorithm>::ManyToManyQueryHeap &query_heap,
                          std::vector<NodeBucket> &search_space_with_buckets,
-                         const PhantomNodeCandidates &candidates)
+                         const PhantomNodeCandidates &candidates,
+                         std::vector<NodeBucket> &hidden_labels)
 {
     // Take a copy (no ref &) of the extracted node because otherwise could be modified later if
     // toHeapNode is the same
@@ -191,7 +248,76 @@ void backwardRoutingStep(const DataFacade<Algorithm> &facade,
                                            heapNode.data.distance,
                                            heapNode.data.approach);
 
-    relaxOutgoingEdges<REVERSE_DIRECTION>(facade, heapNode, query_heap, candidates);
+    relaxOutgoingEdges<REVERSE_DIRECTION>(facade, heapNode, query_heap, candidates, hidden_labels);
+}
+
+// Adds the paths into the source's seeds that keepHiddenLabel kept to the cells that need a
+// forced step at those seeds
+void addHiddenSourcePaths(const SearchEngineData<Algorithm>::ManyToManyQueryHeap &query_heap,
+                          const std::size_t row_index,
+                          const std::size_t number_of_targets,
+                          const std::vector<NodeBucket> &search_space_with_buckets,
+                          const std::vector<NodeBucket> &hidden_labels,
+                          const PhantomNodeCandidates &candidates,
+                          const std::vector<PhantomNodeCandidates> &candidates_list,
+                          const std::vector<std::size_t> &target_indices,
+                          std::vector<EdgeWeight> &weights_table,
+                          std::vector<EdgeDuration> &durations_table,
+                          std::vector<EdgeDistance> &distances_table,
+                          std::vector<NodeID> &middle_nodes_table)
+{
+    for (const auto &label : hidden_labels)
+    {
+        const auto seed_node = query_heap.GetHeapNodeIfWasInserted(label.middle_node);
+        BOOST_ASSERT(seed_node != nullptr);
+        const auto &seed = *seed_node;
+        if (seed.data.parent != seed.node)
+        {
+            continue;
+        }
+
+        const auto buckets = std::equal_range(search_space_with_buckets.begin(),
+                                              search_space_with_buckets.end(),
+                                              label.middle_node,
+                                              NodeBucket::Compare());
+        for (const auto &bucket : std::ranges::subrange(buckets.first, buckets.second))
+        {
+            if (bucket.parent_node != bucket.middle_node)
+            {
+                continue;
+            }
+
+            // A cell that needs a forced step, as in forwardRoutingStep: the two seeds do not
+            // make a path
+            const auto graph_weight =
+                seed.weight + bucket.weight - seed.data.approach - bucket.approach;
+            const bool force_step =
+                graph_weight < EdgeWeight{0} ||
+                (graph_weight == EdgeWeight{0} &&
+                 isSourceDownstream(label.middle_node,
+                                    candidates,
+                                    candidates_list[target_indices[bucket.column_index]]));
+            if (!force_step)
+            {
+                continue;
+            }
+
+            const auto cell = row_index * number_of_targets + bucket.column_index;
+            const auto weight = label.weight + bucket.weight;
+            const auto duration = label.duration + bucket.duration;
+            if (weight - label.approach - bucket.approach >= EdgeWeight{0} &&
+                std::tie(weight, duration) < std::tie(weights_table[cell], durations_table[cell]))
+            {
+                weights_table[cell] = weight;
+                durations_table[cell] = duration;
+                if (!distances_table.empty())
+                {
+                    distances_table[cell] = label.distance + bucket.distance;
+                }
+                middle_nodes_table[cell] = label.middle_node;
+            }
+        }
+    }
 }
 
 } // namespace ch
@@ -216,6 +342,8 @@ manyToManySearch(SearchEngineData<ch::Algorithm> &engine_working_data,
     std::vector<NodeID> middle_nodes_table(number_of_entries, SPECIAL_NODEID);
 
     std::vector<NodeBucket> search_space_with_buckets;
+    std::vector<NodeBucket> hidden_target_labels;
+    std::vector<NodeBucket> hidden_labels;
 
     // Populate buckets with paths from all accessible nodes to destinations via backward searches
     for (std::uint32_t column_index = 0; column_index < target_indices.size(); ++column_index)
@@ -229,15 +357,26 @@ manyToManySearch(SearchEngineData<ch::Algorithm> &engine_working_data,
         insertTargetInHeap(query_heap, target_candidates);
 
         // Explore search space
+        hidden_labels.clear();
         while (!query_heap.Empty())
         {
-            backwardRoutingStep(
-                facade, column_index, query_heap, search_space_with_buckets, target_candidates);
+            backwardRoutingStep(facade,
+                                column_index,
+                                query_heap,
+                                search_space_with_buckets,
+                                target_candidates,
+                                hidden_labels);
+        }
+        for (auto &label : hidden_labels)
+        {
+            label.column_index = column_index;
+            hidden_target_labels.push_back(label);
         }
     }
 
     // Order lookup buckets
     std::sort(search_space_with_buckets.begin(), search_space_with_buckets.end());
+    std::sort(hidden_target_labels.begin(), hidden_target_labels.end());
 
     // Find shortest paths from sources to all accessible nodes
     for (std::uint32_t row_index = 0; row_index < source_indices.size(); ++row_index)
@@ -252,6 +391,7 @@ manyToManySearch(SearchEngineData<ch::Algorithm> &engine_working_data,
         insertSourceInHeap(query_heap, source_candidates);
 
         // Explore search space
+        hidden_labels.clear();
         while (!query_heap.Empty())
         {
             forwardRoutingStep(facade,
@@ -265,8 +405,22 @@ manyToManySearch(SearchEngineData<ch::Algorithm> &engine_working_data,
                                middle_nodes_table,
                                source_candidates,
                                candidates_list,
-                               target_indices);
+                               target_indices,
+                               hidden_target_labels,
+                               hidden_labels);
         }
+        ch::addHiddenSourcePaths(query_heap,
+                                 row_index,
+                                 number_of_targets,
+                                 search_space_with_buckets,
+                                 hidden_labels,
+                                 source_candidates,
+                                 candidates_list,
+                                 target_indices,
+                                 weights_table,
+                                 durations_table,
+                                 distances_table,
+                                 middle_nodes_table);
     }
 
     return std::make_pair(std::move(durations_table), std::move(distances_table));
