@@ -47,6 +47,7 @@ struct FingerPrint
     int GetMajorVersion() const;
     int GetMinorVersion() const;
     int GetPatchVersion() const;
+    int GetClassDataBits() const;
 
     OperatingSystem GetOperatingSystem() const;
     const char *GetOperatingSystemString() const;
@@ -60,6 +61,7 @@ struct FingerPrint
     std::uint8_t major_version;
     std::uint8_t minor_version;
     std::uint8_t patch_version;
+    std::uint8_t class_data_bits; // OSRM_CLASS_DATA_BITS of the producing build
     // --- ABI descriptor: describes the platform that produced the data (#4404) ---
     OperatingSystem os;
     Endianness endianness;
@@ -67,7 +69,7 @@ struct FingerPrint
     std::uint8_t checksum; // CRC8 of the previous bytes to ensure the fingerprint is not damaged
 };
 
-static_assert(sizeof(FingerPrint) == 11, "FingerPrint has unexpected size");
+static_assert(sizeof(FingerPrint) == 12, "FingerPrint has unexpected size");
 static_assert(std::is_trivially_default_constructible<FingerPrint>::value,
               "FingerPrint needs to be trivially default constructible.");
 static_assert(std::is_trivially_copyable<FingerPrint>::value,
