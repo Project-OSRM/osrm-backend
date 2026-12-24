@@ -58,9 +58,9 @@ Feature: Car - Handle physical limitation
             | primary |                   |          |       | 3         | x     |
             | primary | 3                 | 1        |       |           |       |
             | primary | 3                 |          | 1     |           |       |
-            | primary | 3                 |          |       | 1         | x     |
+            | primary | 3                 |          |       | 1         |       |
             | primary |                   | 3        | 1     |           |       |
-            | primary |                   | 3        |       | 1         | x     |
+            | primary |                   | 3        |       | 1         |       |
             | primary |                   |          | 3     | 1         | x     |
             | primary | 1                 | 3        |       |           |       |
             | primary | 3                 | 3        |       |           | x     |
@@ -69,15 +69,16 @@ Feature: Car - Handle physical limitation
 
     Scenario: Car - Limited by width, directional multi-tag
         Then routability should be
-            | highway | maxwidth:physical | maxwidth | maxwidth:forward | maxwidth:backward | width | width:forward | width:backward | forw | backw |
-            | primary | 3                 |          | 1                |                   |       |               |                |      | x     |
-            | primary | 3                 |          |                  | 1                 |       |               |                | x    |       |
-            | primary |                   | 3        | 1                |                   |       |               |                |      | x     |
-            | primary |                   | 3        |                  | 1                 |       |               |                | x    |       |
-            | primary | 3                 |          |                  |                   |       | 1             |                |      | x     |
-            | primary | 3                 |          |                  |                   |       |               | 1              | x    |       |
-            | primary |                   | 1        |                  |                   | 3     |               |                |      |       |
-            | primary | 3                 |          |                  |                   | 3     |               |                | x    | x     |
+            | highway | maxwidth:physical | maxwidth | maxwidth:forward | maxwidth:backward | width | width:forward | width:backward | est_width | forw | backw |
+            | primary | 3                 |          | 1                |                   |       |               |                |           |      | x     |
+            | primary | 3                 |          |                  | 1                 |       |               |                |           | x    |       |
+            | primary |                   | 3        | 1                |                   |       |               |                |           |      | x     |
+            | primary |                   | 3        |                  | 1                 |       |               |                |           | x    |       |
+            | primary | 3                 |          |                  |                   |       | 1             |                |           |      | x     |
+            | primary | 3                 |          |                  |                   |       |               | 1              |           | x    |       |
+            | primary |                   | 1        |                  |                   | 3     |               |                |           |      |       |
+            | primary | 3                 |          |                  |                   | 3     |               |                |           | x    | x     |
+            | primary |                   | 3        |                  |                   |       | 3             |                | 1         | x    |       |
 
     Scenario: Car - Limited by height
         Then routability should be
