@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdint>
+#include <limits>
 #include <numeric>
 #include <vector>
 
@@ -21,7 +22,7 @@ struct ContractedEdgeContainer
 {
   private:
     using MergedFlags = std::uint8_t;
-    static constexpr auto ALL_FLAGS = 0xFF;
+    static constexpr auto ALL_FLAGS = std::numeric_limits<MergedFlags>::max();
 
     static bool mergeCompare(const QueryEdge &lhs, const QueryEdge &rhs)
     {
