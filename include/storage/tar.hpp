@@ -282,6 +282,18 @@ class FileReader
 
         if (!expected_fingerprint.IsDataCompatible(loaded_fingerprint))
         {
+            if (loaded_fingerprint.GetClassDataBits() != expected_fingerprint.GetClassDataBits())
+            {
+                throw util::RuntimeError(
+                    std::string(path.string()) +
+                        " was prepared with OSRM_EXCLUDE_CLASSES_MASK_BITS=" +
+                        std::to_string(loaded_fingerprint.GetClassDataBits()) +
+                        " but this build uses " +
+                        std::to_string(expected_fingerprint.GetClassDataBits()) +
+                        "; re-run osrm-extract with a matching build",
+                    ErrorCode::IncompatibleFileVersion,
+                    SOURCE_REF);
+            }
             if (!expected_fingerprint.IsABICompatible(loaded_fingerprint))
             {
                 throw util::RuntimeError(
