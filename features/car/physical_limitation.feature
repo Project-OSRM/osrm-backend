@@ -43,7 +43,7 @@ Feature: Car - Handle physical limitation
             | highway | width | narrow | bothw |
             | primary | 2.2   |        |       |
             | primary | 2.3   |        | x     |
-            | primary |       | yes    |       |
+            | primary |       | yes    | x     |
 
     Scenario: Car - Limited by width
         Then routability should be

@@ -581,25 +581,31 @@ function WayHandlers.handle_width(profile,way,result,data)
 
   for _, width in ipairs(forwards or {}) do
     if width == 'narrow' then
-      width = 2.2
+      if 2.2 < profile.vehicle_width then
+        result.forward_mode = mode.inaccessible
+        break
+      end
     else
       width = Measure.get_max_width(width)
-    end
-    if width and width <= profile.vehicle_width then
-      result.forward_mode = mode.inaccessible
-      break
+      if width and width <= profile.vehicle_width then
+        result.forward_mode = mode.inaccessible
+        break
+      end
     end
   end
 
   for _, width in ipairs(backwards or {}) do
     if width == 'narrow' then
-      width = 2.2
+      if 2.2 < profile.vehicle_width then
+        result.backward_mode = mode.inaccessible
+        break
+      end
     else
       width = Measure.get_max_width(width)
-    end
-    if width and width <= profile.vehicle_width then
-      result.backward_mode = mode.inaccessible
-      break
+      if width and width <= profile.vehicle_width then
+        result.backward_mode = mode.inaccessible
+        break
+      end
     end
   end
 end
