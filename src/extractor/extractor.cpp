@@ -632,21 +632,18 @@ Extractor::ParsedOSMData Extractor::ParseOSMData(ScriptingEnvironment &scripting
         util::Log() << "... " << scripting_environment.m_relations_stash.get_relations_num()
                     << " relations in " << TIMER_SEC(parse_relations) << " seconds";
     }
-    if (area_manager.is_enabled())
+    if (area_manager.is_enabled() || scripting_environment.HasRouteRelations())
     {
-        // Next we read the relations again and pass them to LUA's process_relation
-        // function, so they can be registered for meshing.  Unfortunately we cannot
-        // combine this run with the run above because we need its results, for example:
-        // The user may want to mesh only those areas that are part of a hiking route.
-        util::Log() << "Register pedestrian areas ...";
-        TIMER_START(areas_first_pass);
+        // process_relation registers areas and services before processing ways.
+        // It can query the parent relations from the preceding pass.
+        util::Log() << "Register profile relations ...";
+        TIMER_START(register_relations);
 
         osmium::io::Reader reader(input_file, pool, osmium::osm_entity_bits::relation, read_meta);
         tbb::parallel_pipeline(num_threads, reader_source(reader) & process_relation_filter);
 
-        TIMER_STOP(areas_first_pass);
-        util::Log() << "... " << area_manager.number_of_relations << " pedestrian areas in "
-                    << TIMER_SEC(areas_first_pass) << " seconds";
+        TIMER_STOP(register_relations);
+        util::Log() << "... in " << TIMER_SEC(register_relations) << " seconds";
         // At this point we know the relations and the way ids of their members.
     }
     {
@@ -817,12 +814,15 @@ Extractor::ParsedOSMData Extractor::ParseOSMData(ScriptingEnvironment &scripting
                               SOURCE_REF);
     }
 
+    // A profile may use the train class only on relation-generated edges.
+    SetClassNames(scripting_environment.GetClassNames(), classes_map, profile_properties);
+    const auto train = classes_map.find("train");
     extraction_containers.PrepareData(scripting_environment,
                                       config.GetPath(".osrm.names").string(),
                                       reuse_location_index ? &location_cache : nullptr,
-                                      prepared_edges);
+                                      prepared_edges,
+                                      train == classes_map.end() ? ClassData{0} : train->second);
 
-    SetClassNames(scripting_environment.GetClassNames(), classes_map, profile_properties);
     auto excludable_classes = scripting_environment.GetExcludableClasses();
     SetExcludableClasses(classes_map, excludable_classes, profile_properties);
     files::writeProfileProperties(config.GetPath(".osrm.properties").string(), profile_properties);
