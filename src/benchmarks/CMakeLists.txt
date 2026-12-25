@@ -145,3 +145,16 @@ target_link_libraries(area-geodesic-bench
 	${TBB_LIBRARIES}
 	${MAYBE_SHAPEFILE}
 	LibArchive::LibArchive)
+
+add_executable(isochrone-reachability-bench
+  EXCLUDE_FROM_ALL
+  isochrone_reachability.cpp
+  $<TARGET_OBJECTS:UTIL>)
+
+target_link_libraries(isochrone-reachability-bench
+  osrm
+  ${BOOST_BASE_LIBRARIES}
+  ${CMAKE_THREAD_LIBS_INIT}
+  ${TBB_LIBRARIES}
+  ${MAYBE_SHAPEFILE}
+  LibArchive::LibArchive)
