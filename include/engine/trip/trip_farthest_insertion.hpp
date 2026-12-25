@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
-#include <limits>
+#include <type_traits>
 #include <vector>
 
 namespace osrm::engine::trip
@@ -19,15 +19,17 @@ namespace osrm::engine::trip
 // given a route and a new location, find the best place of insertion and
 // check the distance of roundtrip when the new location is additionally visited
 using NodeIDIter = std::vector<NodeID>::iterator;
-inline std::pair<EdgeDuration, NodeIDIter>
+template <typename Cost>
+inline std::pair<Cost, NodeIDIter>
 GetShortestRoundTrip(const NodeID new_loc,
-                     const util::DistTableWrapper<EdgeDuration> &dist_table,
+                     const util::DistTableWrapper<Cost> &dist_table,
                      const std::size_t number_of_locations,
-                     std::vector<NodeID> &route)
+                     std::vector<NodeID> &route,
+                     const Cost invalid)
 {
     (void)number_of_locations; // unused
 
-    auto min_trip_distance = INVALID_EDGE_DURATION;
+    auto min_trip_distance = invalid;
     NodeIDIter next_insert_point_candidate;
 
     // for all nodes in the current trip find the best insertion resulting in the shortest path
@@ -48,7 +50,7 @@ GetShortestRoundTrip(const NodeID new_loc,
         // choose this edge in final minimal path. So instead of computing all the permutations
         // after this large edge, discard this edge right here and don't consider the path after
         // this edge.
-        if (dist_from == INVALID_EDGE_DURATION || dist_to == INVALID_EDGE_DURATION)
+        if (dist_from == invalid || dist_to == invalid)
             continue;
 
         const auto trip_dist = dist_from + dist_to - dist_table(*from_node, *to_node);
@@ -68,16 +70,18 @@ GetShortestRoundTrip(const NodeID new_loc,
             next_insert_point_candidate = to_node;
         }
     }
-    BOOST_ASSERT_MSG(min_trip_distance != INVALID_EDGE_DURATION, "trip has invalid edge weight");
+    BOOST_ASSERT_MSG(min_trip_distance != invalid, "trip has invalid edge weight");
 
     return std::make_pair(min_trip_distance, next_insert_point_candidate);
 }
 
 // given two initial start nodes, find a roundtrip route using the farthest insertion algorithm
+template <typename Cost>
 inline std::vector<NodeID> FindRoute(const std::size_t &number_of_locations,
-                                     const util::DistTableWrapper<EdgeDuration> &dist_table,
+                                     const util::DistTableWrapper<Cost> &dist_table,
                                      const NodeID &start1,
-                                     const NodeID &start2)
+                                     const NodeID &start2,
+                                     const Cost invalid)
 {
     BOOST_ASSERT_MSG(number_of_locations * number_of_locations == dist_table.size(),
                      "number_of_locations and dist_table size do not match");
@@ -96,7 +100,7 @@ inline std::vector<NodeID> FindRoute(const std::size_t &number_of_locations,
     // two nodes are already in the initial start trip, so we need to add all other nodes
     for (std::size_t added_nodes = 2; added_nodes < number_of_locations; ++added_nodes)
     {
-        auto farthest_distance = EdgeDuration{std::numeric_limits<EdgeDuration::value_type>::min()};
+        Cost farthest_distance{0};
         auto next_node = -1;
         NodeIDIter next_insert_point;
 
@@ -107,14 +111,14 @@ inline std::vector<NodeID> FindRoute(const std::size_t &number_of_locations,
             if (!visited[id])
             {
                 const auto insert_candidate =
-                    GetShortestRoundTrip(id, dist_table, number_of_locations, route);
+                    GetShortestRoundTrip(id, dist_table, number_of_locations, route, invalid);
 
-                BOOST_ASSERT_MSG(insert_candidate.first != INVALID_EDGE_DURATION,
+                BOOST_ASSERT_MSG(insert_candidate.first != invalid,
                                  "shortest round trip is invalid");
 
                 // add the location to the current trip such that it results in the shortest total
                 // tour
-                if (insert_candidate.first > farthest_distance)
+                if (next_node < 0 || insert_candidate.first > farthest_distance)
                 {
                     farthest_distance = insert_candidate.first;
                     next_node = id;
@@ -132,104 +136,130 @@ inline std::vector<NodeID> FindRoute(const std::size_t &number_of_locations,
     return route;
 }
 
-inline std::vector<NodeID> TwoOptTrip(std::vector<NodeID> route,
-                                      const util::DistTableWrapper<EdgeDuration> &dist_table)
+enum class TwoOptStrategy
+{
+    FirstImprovement,
+    BestImprovement
+};
+
+template <typename Cost, typename DistanceTable>
+inline bool twoOptStep(std::vector<NodeID> &route,
+                       const DistanceTable &dist_table,
+                       const Cost invalid,
+                       const TwoOptStrategy strategy)
 {
     if (route.size() < 4)
-        return route;
+        return false;
 
-    bool improved = true;
-    while (improved)
+    const auto widen = [](Cost cost) -> std::int64_t
     {
-        improved = false;
-        const auto route_size = route.size();
-        std::vector<EdgeDuration> forward(route_size);
-        std::vector<std::int64_t> prefix_delta(route_size + 1, 0);
-        std::vector<std::size_t> prefix_invalid_reverse(route_size + 1, 0);
-
-        // Precompute edge costs and prefix sums for directed 2-opt delta in O(1) per candidate.
-        for (std::size_t edge = 0; edge < route_size; ++edge)
+        if constexpr (std::is_same_v<Cost, EdgeDuration>)
+            return from_alias<std::int64_t>(cost);
+        else
+            return cost;
+    };
+    const auto route_size = route.size();
+    std::vector<Cost> forward(route_size);
+    std::vector<std::int64_t> prefix_delta(route_size + 1, 0);
+    std::vector<std::size_t> prefix_invalid_reverse(route_size + 1, 0);
+    // Precompute edge costs and prefix sums for directed 2-opt delta in O(1) per candidate.
+    for (std::size_t edge = 0; edge < route_size; ++edge)
+    {
+        const auto from = route[edge];
+        const auto to = route[(edge + 1) % route_size];
+        const auto edge_forward = dist_table(from, to);
+        if (edge_forward == invalid)
         {
-            const auto from = route[edge];
-            const auto to = route[(edge + 1) % route_size];
-            const auto edge_forward = dist_table(from, to);
-            if (edge_forward == INVALID_EDGE_DURATION)
-            {
-                return route;
-            }
-
-            const auto edge_reverse = dist_table(to, from);
-
-            forward[edge] = edge_forward;
-            prefix_delta[edge + 1] = prefix_delta[edge];
-            prefix_invalid_reverse[edge + 1] = prefix_invalid_reverse[edge];
-
-            if (edge_reverse == INVALID_EDGE_DURATION)
-            {
-                ++prefix_invalid_reverse[edge + 1];
-            }
-            else
-            {
-                prefix_delta[edge + 1] +=
-                    static_cast<std::int64_t>(static_cast<EdgeDuration::value_type>(edge_reverse)) -
-                    static_cast<std::int64_t>(static_cast<EdgeDuration::value_type>(edge_forward));
-            }
+            return false;
         }
 
-        for (std::size_t i = 0; i + 2 < route_size && !improved; ++i)
+        const auto edge_reverse = dist_table(to, from);
+
+        forward[edge] = edge_forward;
+        prefix_delta[edge + 1] = prefix_delta[edge];
+        prefix_invalid_reverse[edge + 1] = prefix_invalid_reverse[edge];
+
+        if (edge_reverse == invalid)
         {
-            const auto a = route[i];
-            const auto b = route[(i + 1) % route_size];
-
-            for (std::size_t k = i + 2; k < route_size; ++k)
-            {
-                if (i == 0 && k + 1 == route_size)
-                    continue;
-
-                const auto c = route[k];
-                const auto d = route[(k + 1) % route_size];
-                const auto ab = forward[i];
-                const auto cd = forward[k];
-                const auto ac = dist_table(a, c);
-                const auto bd = dist_table(b, d);
-
-                if (ac == INVALID_EDGE_DURATION || bd == INVALID_EDGE_DURATION)
-                {
-                    continue;
-                }
-
-                // Reversing the segment [i+1, k] turns each interior edge (u->v) into (v->u).
-                const auto invalid_reverse_edges =
-                    prefix_invalid_reverse[k] - prefix_invalid_reverse[i + 1];
-                if (invalid_reverse_edges > 0)
-                {
-                    continue;
-                }
-
-                const auto interior_delta = prefix_delta[k] - prefix_delta[i + 1];
-                const auto boundary_delta =
-                    static_cast<std::int64_t>(static_cast<EdgeDuration::value_type>(ac)) +
-                    static_cast<std::int64_t>(static_cast<EdgeDuration::value_type>(bd)) -
-                    static_cast<std::int64_t>(static_cast<EdgeDuration::value_type>(ab)) -
-                    static_cast<std::int64_t>(static_cast<EdgeDuration::value_type>(cd));
-
-                if (boundary_delta + interior_delta < 0)
-                {
-                    std::reverse(std::begin(route) + static_cast<std::ptrdiff_t>(i + 1),
-                                 std::begin(route) + static_cast<std::ptrdiff_t>(k + 1));
-                    improved = true;
-                    break;
-                }
-            }
+            ++prefix_invalid_reverse[edge + 1];
+        }
+        else
+        {
+            prefix_delta[edge + 1] += widen(edge_reverse) - widen(edge_forward);
         }
     }
 
+    std::int64_t best_delta = 0;
+    std::size_t first = 0;
+    std::size_t last = 0;
+    for (std::size_t i = 0; i + 2 < route_size; ++i)
+    {
+        const auto a = route[i];
+        const auto b = route[(i + 1) % route_size];
+
+        for (std::size_t k = i + 2; k < route_size; ++k)
+        {
+            if (i == 0 && k + 1 == route_size)
+                continue;
+
+            const auto c = route[k];
+            const auto d = route[(k + 1) % route_size];
+            const auto ab = forward[i];
+            const auto cd = forward[k];
+            const auto ac = dist_table(a, c);
+            const auto bd = dist_table(b, d);
+
+            if (ac == invalid || bd == invalid)
+            {
+                continue;
+            }
+
+            // Reversing the segment [i+1, k] turns each interior edge (u->v) into (v->u).
+            const auto invalid_reverse_edges =
+                prefix_invalid_reverse[k] - prefix_invalid_reverse[i + 1];
+            if (invalid_reverse_edges > 0)
+            {
+                continue;
+            }
+
+            const auto interior_delta = prefix_delta[k] - prefix_delta[i + 1];
+            const auto boundary_delta = widen(ac) + widen(bd) - widen(ab) - widen(cd);
+
+            const auto delta = boundary_delta + interior_delta;
+            if (delta < best_delta)
+            {
+                best_delta = delta;
+                first = i + 1;
+                last = k + 1;
+                if (strategy == TwoOptStrategy::FirstImprovement)
+                    break;
+            }
+        }
+        if (best_delta < 0 && strategy == TwoOptStrategy::FirstImprovement)
+            break;
+    }
+    if (best_delta == 0)
+        return false;
+    std::reverse(route.begin() + static_cast<std::ptrdiff_t>(first),
+                 route.begin() + static_cast<std::ptrdiff_t>(last));
+    return true;
+}
+
+template <typename Cost = EdgeDuration, typename DistanceTable>
+inline std::vector<NodeID>
+TwoOptTrip(std::vector<NodeID> route,
+           const DistanceTable &dist_table,
+           const Cost invalid = INVALID_EDGE_DURATION,
+           const TwoOptStrategy strategy = TwoOptStrategy::FirstImprovement)
+{
+    while (twoOptStep(route, dist_table, invalid, strategy)) {}
     return route;
 }
 
-inline std::vector<NodeID>
-FarthestInsertionTrip(const std::size_t number_of_locations,
-                      const util::DistTableWrapper<EdgeDuration> &dist_table)
+template <typename Cost>
+inline std::vector<NodeID> FarthestInsertionTrip(const std::size_t number_of_locations,
+                                                 const util::DistTableWrapper<Cost> &dist_table,
+                                                 const Cost invalid = INVALID_EDGE_DURATION)
 {
     //////////////////////////////////////////////////////////////////////////////////////////////////
     // START FARTHEST INSERTION HERE
@@ -263,7 +293,7 @@ FarthestInsertionTrip(const std::size_t number_of_locations,
 
     BOOST_ASSERT_MSG(static_cast<std::size_t>(max_from) < number_of_locations, "start node");
     BOOST_ASSERT_MSG(static_cast<std::size_t>(max_to) < number_of_locations, "start node");
-    return FindRoute(number_of_locations, dist_table, max_from, max_to);
+    return FindRoute(number_of_locations, dist_table, max_from, max_to, invalid);
 }
 
 } // namespace osrm::engine::trip

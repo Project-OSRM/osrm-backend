@@ -24,6 +24,93 @@ test('trip: trip in Monaco', (assert) => {
   });
 });
 
+test('trip: continue straight constrains the middle stop of a fixed-end trip', async (assert) => {
+  const osrm = new OSRM(data_path);
+  const [via, endpoint] = two_test_coordinates;
+  const options = {
+    coordinates: [endpoint, via, endpoint],
+    source: 'first',
+    destination: 'last',
+    roundtrip: false,
+  };
+  const getDuration = (continue_straight) => new Promise((resolve, reject) => {
+    osrm.trip({ ...options, continue_straight }, (error, result) => {
+      if (error) reject(error);
+      else resolve(result.trips[0].duration);
+    });
+  });
+  try {
+    const [allow, straight] = await Promise.all([getDuration(false), getDuration(true)]);
+    assert.ok(straight > allow, 'the trip takes a detour to continue through the middle stop');
+  } catch (error) {
+    assert.ifError(error);
+  }
+  assert.end();
+});
+
+test('trip: rejects invalid continuation options', (assert) => {
+  const osrm = new OSRM(data_path);
+  const coordinates = two_test_coordinates;
+  assert.throws(
+    () => osrm.trip({ coordinates, continue_straight: 'true' }, () => {}),
+    /continue_straight.*must be boolean or null/,
+  );
+  const options = {
+    coordinates,
+    get continue_straight() {
+      throw new Error('continuation getter failed');
+    },
+  };
+  assert.throws(() => osrm.trip(options, () => {}), /continuation getter failed/);
+  assert.throws(
+    () => osrm.trip({ coordinates, skip_unreachable: 'true' }, () => {}),
+    /skip_unreachable.*must be a boolean/,
+  );
+  assert.throws(() => osrm.trip({
+    coordinates,
+    get skip_unreachable() {
+      throw new Error('skip getter failed');
+    },
+  }, () => {}), /skip getter failed/);
+  assert.end();
+});
+
+test('trip: expose blocked stops and preserve input slots on partial trips', async (assert) => {
+  const osrm = new OSRM(data_path);
+  const [start, end] = two_test_coordinates;
+  const options = {
+    coordinates: [start, [7.4, 43.754], end],
+    // Keep the middle stop on a disconnected stretch of La Provençale.
+    radiuses: [null, 35, null],
+    source: 'first',
+    destination: 'last',
+    continue_straight: true,
+  };
+  const run = (format, skip_unreachable) => new Promise(resolve => {
+    osrm.trip({ ...options, format, skip_unreachable }, (error, trip) => resolve({ error, trip }));
+  });
+  for (const format of ['json', 'flatbuffers']) {
+    const failure = await run(format, false);
+    assert.deepEqual(failure.error.blocked_stop_indices, [1]);
+    const { error, trip } = await run(format, true);
+    assert.ifError(error);
+    if (format === 'json') {
+      assert.deepEqual(trip.blocked_stop_indices, [1]);
+      assert.equal(trip.waypoints[1], null);
+      assert.equal(trip.waypoints[2].waypoint_index, 1);
+      assert.equal(trip.trips[0].legs.length, 2);
+    } else {
+      const fb = FBResult.getRootAsFBResult(new flatbuffers.ByteBuffer(trip));
+      assert.deepEqual(Array.from(fb.blockedStopIndicesArray()), [1]);
+      assert.equal(fb.waypointsLength(), 3);
+      assert.equal(fb.waypoints(1).location(), null);
+      assert.equal(fb.waypoints(2).waypointIndex(), 1);
+      assert.equal(fb.routes(0).legsLength(), 2);
+    }
+  }
+  assert.end();
+});
+
 test('trip: trip in Monaco as a buffer', (assert) => {
   assert.plan(3);
   const osrm = new OSRM(data_path);
