@@ -3,6 +3,7 @@
 #include "extractor/extraction_way.hpp"
 #include "extractor/files.hpp"
 #include "extractor/heap_pages.hpp"
+#include "extractor/parallel_edge_selection.hpp"
 #include "extractor/restriction.hpp"
 #include "extractor/serialization.hpp"
 #include "extractor/string_table.hpp"
@@ -843,31 +844,8 @@ void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environm
         NodeID source = all_edges_list[i].result.source;
         NodeID target = all_edges_list[i].result.target;
 
-        auto min_forward = std::make_pair(MAXIMAL_EDGE_WEIGHT, MAXIMAL_EDGE_DURATION);
-        auto min_backward = std::make_pair(MAXIMAL_EDGE_WEIGHT, MAXIMAL_EDGE_DURATION);
-        std::size_t min_forward_idx = std::numeric_limits<std::size_t>::max();
-        std::size_t min_backward_idx = std::numeric_limits<std::size_t>::max();
-
-        // find minimal edge in both directions
-        while (i < all_edges_list.size() && all_edges_list[i].result.source == source &&
-               all_edges_list[i].result.target == target)
-        {
-            const auto &result = all_edges_list[i].result;
-            const auto value = std::make_pair(result.weight, result.duration);
-            if (result.flags.forward && value < min_forward)
-            {
-                min_forward_idx = i;
-                min_forward = value;
-            }
-            if (result.flags.backward && value < min_backward)
-            {
-                min_backward_idx = i;
-                min_backward = value;
-            }
-
-            // this also increments the outer loop counter!
-            i++;
-        }
+        const auto [min_forward_idx, min_backward_idx] =
+            SelectParallelEdges(all_edges_list, all_edges_annotation_data_list, i, source, target);
 
         BOOST_ASSERT(min_forward_idx == std::numeric_limits<std::size_t>::max() ||
                      min_forward_idx < i);
