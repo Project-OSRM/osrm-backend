@@ -45,6 +45,14 @@ endif()
 option(OSRM_BUILD_TESTING "Build OSRM test targets" ${OSRM_BUILD_AUXILIARY_TARGETS_DEFAULT})
 option(OSRM_BUILD_BENCHMARKS "Build OSRM benchmark targets" ${OSRM_BUILD_AUXILIARY_TARGETS_DEFAULT})
 
+set(OSRM_CLASS_DATA_BITS "8" CACHE STRING
+    "Bit width of class/exclude bitmasks; supports bits - 1 classes (8, 16, 32, or 64)")
+set_property(CACHE OSRM_CLASS_DATA_BITS PROPERTY STRINGS 8 16 32 64)
+if(NOT OSRM_CLASS_DATA_BITS MATCHES "^(8|16|32|64)$")
+  message(FATAL_ERROR "OSRM_CLASS_DATA_BITS must be 8, 16, 32, or 64 (got '${OSRM_CLASS_DATA_BITS}')")
+endif()
+message(STATUS "OSRM class data width: ${OSRM_CLASS_DATA_BITS} bits")
+
 # Dependencies are provided by vcpkg in manifest mode (see vcpkg.json).
 # The vcpkg toolchain file is wired up via CMakePresets.json or by passing
 # -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake.
@@ -522,6 +530,7 @@ find_package(ZLIB REQUIRED)
 add_dependency_includes(${ZLIB_INCLUDE_DIRS})
 set(ZLIB_LIBRARY ${ZLIB_LIBRARIES})
 
+add_dependency_defines(-DOSRM_CLASS_DATA_BITS=${OSRM_CLASS_DATA_BITS})
 add_definitions(${OSRM_DEFINES})
 include_directories(SYSTEM ${DEPENDENCIES_INCLUDE_DIRS})
 

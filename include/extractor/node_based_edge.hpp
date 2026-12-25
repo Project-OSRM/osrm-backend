@@ -67,7 +67,7 @@ struct NodeBasedEdgeAnnotation
 {
     StringViewID string_view_id;           // 32 4
     LaneDescriptionID lane_description_id; // 16 2
-    ClassData classes;                     // 8  1
+    ClassData classes;                     // sizeof(ClassData) * 8 bits
     TravelMode travel_mode : 4;            // 4
     bool is_left_hand_driving : 1;         // 1
 

@@ -2,6 +2,7 @@
 #define OSRM_CONTRACTOR_CONTRACTED_EDGE_CONTAINER_HPP
 
 #include "contractor/query_edge.hpp"
+#include "extractor/class_data.hpp"
 
 #include "util/integer_range.hpp"
 #include "util/permutation.hpp"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdint>
+#include <limits>
 #include <numeric>
 #include <vector>
 
@@ -20,8 +22,8 @@ namespace osrm::contractor
 struct ContractedEdgeContainer
 {
   private:
-    using MergedFlags = std::uint8_t;
-    static constexpr auto ALL_FLAGS = 0xFF;
+    using MergedFlags = extractor::ClassData;
+    static constexpr auto ALL_FLAGS = std::numeric_limits<MergedFlags>::max();
 
     static bool mergeCompare(const QueryEdge &lhs, const QueryEdge &rhs)
     {

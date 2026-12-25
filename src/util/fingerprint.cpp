@@ -57,11 +57,13 @@ FingerPrint FingerPrint::GetValid()
     // or on-disk data layout changes, to force incompatibility with datasets
     // produced by older code.
     //   'M' -> v1, 'N' -> semver scheme, 'O' -> packed_osm_ids layout,
-    //   'P' -> added ABI descriptor (os / endianness / pointer size).
-    fingerprint.magic_number = {{'O', 'S', 'R', 'P'}};
+    //   'P' -> added ABI descriptor (os / endianness / pointer size),
+    //   'Q' -> added class data bit width.
+    fingerprint.magic_number = {{'O', 'S', 'R', 'Q'}};
     fingerprint.major_version = OSRM_VERSION_MAJOR;
     fingerprint.minor_version = OSRM_VERSION_MINOR;
     fingerprint.patch_version = OSRM_VERSION_PATCH;
+    fingerprint.class_data_bits = OSRM_CLASS_DATA_BITS;
     fingerprint.os = DetectOperatingSystem();
     fingerprint.endianness = DetectEndianness();
     fingerprint.pointer_bytes = static_cast<std::uint8_t>(sizeof(void *));
@@ -73,6 +75,7 @@ FingerPrint FingerPrint::GetValid()
 int FingerPrint::GetMajorVersion() const { return major_version; }
 int FingerPrint::GetMinorVersion() const { return minor_version; }
 int FingerPrint::GetPatchVersion() const { return patch_version; }
+int FingerPrint::GetClassDataBits() const { return class_data_bits; }
 
 FingerPrint::OperatingSystem FingerPrint::GetOperatingSystem() const { return os; }
 int FingerPrint::GetPointerBytes() const { return pointer_bytes; }
@@ -168,6 +171,7 @@ bool FingerPrint::IsABICompatible(const FingerPrint &other) const
 bool FingerPrint::IsDataCompatible(const FingerPrint &other) const
 {
     return IsValid() && other.major_version == major_version &&
-           other.minor_version == minor_version && IsABICompatible(other);
+           other.minor_version == minor_version && IsABICompatible(other) &&
+           other.class_data_bits == class_data_bits;
 }
 } // namespace osrm::util

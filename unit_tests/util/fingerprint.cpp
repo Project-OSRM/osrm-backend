@@ -22,14 +22,15 @@ constexpr std::size_t FP_SIZE = sizeof(util::FingerPrint);
 
 // Byte offsets within the standard-layout FingerPrint:
 //   [0..3] magic  [4] major  [5] minor  [6] patch
-//   [7] os  [8] endianness  [9] pointer_bytes  [10] checksum
+//   [7] class_data_bits  [8] os  [9] endianness  [10] pointer_bytes  [11] checksum
 // `checksum` is guaranteed last by a static_assert in fingerprint.cpp, and the
 // struct is packed (all 1-byte fields), so these offsets are stable.
-static_assert(FP_SIZE == 11, "Test assumes 11-byte fingerprint layout");
-constexpr std::size_t OS_OFFSET = 7;
-constexpr std::size_t ENDIAN_OFFSET = 8;
-constexpr std::size_t POINTER_OFFSET = 9;
-constexpr std::size_t CHECKSUM_OFFSET = 10;
+static_assert(FP_SIZE == 12, "Test assumes 12-byte fingerprint layout");
+constexpr std::size_t CLASS_BITS_OFFSET = 7;
+constexpr std::size_t OS_OFFSET = 8;
+constexpr std::size_t ENDIAN_OFFSET = 9;
+constexpr std::size_t POINTER_OFFSET = 10;
+constexpr std::size_t CHECKSUM_OFFSET = 11;
 
 using Bytes = std::array<std::uint8_t, FP_SIZE>;
 
@@ -68,6 +69,14 @@ util::FingerPrint makeWithABI(std::uint8_t os, std::uint8_t endianness, std::uin
     return fromBytes(bytes);
 }
 
+util::FingerPrint makeWithClassDataBits(std::uint8_t class_data_bits)
+{
+    auto bytes = toBytes(util::FingerPrint::GetValid());
+    bytes[CLASS_BITS_OFFSET] = class_data_bits;
+    bytes[CHECKSUM_OFFSET] = crc8(bytes);
+    return fromBytes(bytes);
+}
+
 std::uint8_t rawByte(const util::FingerPrint &fp, std::size_t offset)
 { return toBytes(fp)[offset]; }
 } // namespace
@@ -86,6 +95,7 @@ BOOST_AUTO_TEST_CASE(valid_fingerprint_describes_current_platform)
     BOOST_CHECK_EQUAL(fp.GetMajorVersion(), OSRM_VERSION_MAJOR);
     BOOST_CHECK_EQUAL(fp.GetMinorVersion(), OSRM_VERSION_MINOR);
     BOOST_CHECK_EQUAL(fp.GetPatchVersion(), OSRM_VERSION_PATCH);
+    BOOST_CHECK_EQUAL(fp.GetClassDataBits(), OSRM_CLASS_DATA_BITS);
 
     // GetValid() must record a concrete ABI, never the Unknown sentinel.
     BOOST_CHECK(fp.GetOperatingSystem() != util::FingerPrint::OperatingSystem::Unknown);
@@ -245,6 +255,44 @@ BOOST_AUTO_TEST_CASE(tar_reader_rejects_foreign_abi)
         BOOST_CHECK(got.find("was prepared on") != std::string::npos);
         BOOST_CHECK(got.find("not portable across platforms") != std::string::npos);
     }
+}
+
+BOOST_AUTO_TEST_CASE(class_data_width_mismatch_is_rejected_by_readers)
+{
+    constexpr std::uint8_t OTHER = OSRM_CLASS_DATA_BITS == 8 ? 16 : 8;
+    const auto other = makeWithClassDataBits(OTHER);
+    BOOST_CHECK(other.IsValid());
+    BOOST_CHECK(!util::FingerPrint::GetValid().IsDataCompatible(other));
+    BOOST_CHECK_EQUAL(other.GetClassDataBits(), OTHER);
+
+    const std::string io_file = "class_data_width_io.tmp";
+    {
+        storage::io::FileWriter out(io_file, storage::io::FileWriter::HasNoFingerprint);
+        out.WriteFrom(other);
+    }
+    BOOST_CHECK_EXCEPTION(
+        storage::io::FileReader(io_file, storage::io::FileReader::VerifyFingerprint),
+        util::RuntimeError,
+        [](const util::RuntimeError &e)
+        {
+            return e.GetCode() == ErrorCode::IncompatibleFileVersion &&
+                   std::string(e.what()).find("OSRM_CLASS_DATA_BITS=") != std::string::npos &&
+                   std::string(e.what()).find("re-run osrm-extract") != std::string::npos;
+        });
+
+    const std::string tar_file = "class_data_width_tar.tmp";
+    {
+        storage::tar::FileWriter out(tar_file, storage::tar::FileWriter::HasNoFingerprint);
+        out.WriteFrom("osrm_fingerprint.meta", other);
+    }
+    BOOST_CHECK_EXCEPTION(
+        storage::tar::FileReader(tar_file, storage::tar::FileReader::VerifyFingerprint),
+        util::RuntimeError,
+        [](const util::RuntimeError &e)
+        {
+            return e.GetCode() == ErrorCode::IncompatibleFileVersion &&
+                   std::string(e.what()).find("OSRM_CLASS_DATA_BITS=") != std::string::npos;
+        });
 }
 
 BOOST_AUTO_TEST_SUITE_END()
