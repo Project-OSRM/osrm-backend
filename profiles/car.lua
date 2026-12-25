@@ -160,7 +160,7 @@ function setup()
         'toll', 'motorway', 'ferry', 'restricted', 'tunnel'
     },
 
-    -- classes to support for exclude flags
+    -- list of class combinations to support for exclude flags
     -- Default build supports 6 non-empty combinations (OSRM_EXCLUDE_CLASSES_MASK_BITS=8).
     -- To support more, configure cmake -DOSRM_EXCLUDE_CLASSES_MASK_BITS=16 (8/16/32/64), rebuild, and reprocess data.
     excludable = Sequence {
@@ -168,6 +168,8 @@ function setup()
         Set {'motorway'},
         Set {'ferry'}
     },
+    -- generate all combinations with this
+    -- excludable = Utils.powerset(Sequence {'toll', 'motorway', 'ferry'}),
 
     avoid = Set {
       'area',
@@ -330,7 +332,7 @@ function setup()
       ["at:rural"] = 100,
       ["at:trunk"] = 100,
       ["ar:urban"] = 40,
-      ["ar:rural"] = 110,      
+      ["ar:rural"] = 110,
       ["be:motorway"] = 120,
       ["be-bru:rural"] = 70,
       ["be-bru:urban"] = 30,
