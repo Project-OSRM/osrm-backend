@@ -462,6 +462,7 @@ jobs:
             CCOMPILER: clang-20
             CXXCOMPILER: clang++-20
             ENABLE_COVERAGE: ON
+            ENABLE_EXPERIMENTAL_CH_DAG_RPHAST: ON
 
           - name: gcc-14-release
             continue-on-error: false
@@ -532,6 +533,7 @@ jobs:
       ENABLE_ASSERTIONS: ${{ matrix.ENABLE_ASSERTIONS }}
       ENABLE_CLANG_TIDY: ${{ matrix.ENABLE_CLANG_TIDY }}
       ENABLE_COVERAGE: ${{ matrix.ENABLE_COVERAGE }}
+      ENABLE_EXPERIMENTAL_CH_DAG_RPHAST: ${{ matrix.ENABLE_EXPERIMENTAL_CH_DAG_RPHAST }}
       ENABLE_SANITIZER: ${{ matrix.ENABLE_SANITIZER }}
       NODE_PACKAGE_TESTS_ONLY: ${{ matrix.NODE_PACKAGE_TESTS_ONLY }}
       TARGET_ARCH: ${{ matrix.TARGET_ARCH }}
@@ -660,6 +662,7 @@ jobs:
                    -DENABLE_CLANG_TIDY=${ENABLE_CLANG_TIDY:-OFF} \
                    -DBUILD_SHARED_LIBS=${BUILD_SHARED_LIBS:-OFF} \
                    -DENABLE_COVERAGE=${ENABLE_COVERAGE:-OFF} \
+                   -DENABLE_EXPERIMENTAL_CH_DAG_RPHAST=${ENABLE_EXPERIMENTAL_CH_DAG_RPHAST:-OFF} \
                    -DENABLE_NODE_BINDINGS=${ENABLE_NODE_BINDINGS:-OFF} \
                    -DENABLE_SANITIZER=${ENABLE_SANITIZER:-OFF} \
                    -DENABLE_CCACHE=ON \
