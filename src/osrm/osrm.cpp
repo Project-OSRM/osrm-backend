@@ -123,4 +123,7 @@ Status OSRM::Tile(const engine::api::TileParameters &params, std::string &str_re
 Status OSRM::Tile(const engine::api::TileParameters &params, engine::api::ResultT &result) const
 { return engine_->Tile(params, result); }
 
+Status OSRM::Isochrone(const IsochroneParameters &params, json::Object &result) const
+{ return engine_->Isochrone(params, result); }
+
 } // namespace osrm

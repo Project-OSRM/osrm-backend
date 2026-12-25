@@ -19,7 +19,9 @@ bool EngineConfig::IsValid() const
                               unlimited_or_more_than(max_locations_viaroute, 2) &&
                               unlimited_or_more_than(max_results_nearest, 0) &&
                               unlimited_or_more_than(max_locations_nearest, 0) &&
-                              unlimited_or_more_than(default_radius, 0) && max_alternatives >= 0;
+                              unlimited_or_more_than(default_radius, 0) && max_alternatives >= 0 &&
+                              max_isochrone_search_nodes > 0 && max_isochrone_grid_cells > 0 &&
+                              max_isochrone_output_coordinates > 0;
 
     return ((use_shared_memory && all_path_are_empty) || (use_mmap && storage_config.IsValid()) ||
             storage_config.IsValid()) &&

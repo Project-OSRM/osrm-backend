@@ -43,6 +43,7 @@ namespace engine
 {
 namespace api
 {
+struct IsochroneParameters;
 struct RouteParameters;
 struct TableParameters;
 struct NearestParameters;
