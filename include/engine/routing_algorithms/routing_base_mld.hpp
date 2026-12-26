@@ -12,9 +12,13 @@
 #include <boost/assert.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <tuple>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace osrm::engine::routing_algorithms::mld
@@ -112,8 +116,13 @@ inline LevelID getNodeQueryLevel(const MultiLevelPartition &partition,
                     lowestDifferentLevel(partition, node, endpoint_candidates.target_phantoms));
 }
 
-template <typename PhantomCandidateT>
-inline bool checkParentCellRestriction(CellID, const PhantomCandidateT &)
+template <typename MultiLevelPartition>
+inline bool checkParentCellRestriction(const MultiLevelPartition &, LevelID, NodeID)
+{ return true; }
+
+template <typename MultiLevelPartition, typename PhantomCandidateT>
+inline bool
+checkParentCellRestriction(const MultiLevelPartition &, LevelID, NodeID, const PhantomCandidateT &)
 { return true; }
 
 // Restricted search (Args is LevelID, CellID):
@@ -123,8 +132,10 @@ template <typename MultiLevelPartition>
 inline LevelID getNodeQueryLevel(const MultiLevelPartition &, NodeID, LevelID level, CellID)
 { return level; }
 
-inline bool checkParentCellRestriction(CellID cell, LevelID, CellID parent)
-{ return cell == parent; }
+template <typename MultiLevelPartition>
+inline bool checkParentCellRestriction(
+    const MultiLevelPartition &partition, LevelID level, NodeID node, LevelID, CellID parent)
+{ return partition.GetCell(level + 1, node) == parent; }
 
 // Unrestricted search with a single phantom node (Args is const PhantomNode &):
 //   * use partition.GetQueryLevel to find the node query level
@@ -281,30 +292,294 @@ retrievePackedPathFromHeap(const SearchEngineData<Algorithm>::QueryHeap &forward
     return packed_path;
 }
 
-template <typename Heap>
+struct TableSearchResult
+{
+    NodeID Middle = SPECIAL_NODEID;
+    EdgeWeight Weight = INVALID_EDGE_WEIGHT;
+    EdgeDuration Duration = MAXIMAL_EDGE_DURATION;
+    EdgeDistance Distance = MAXIMAL_EDGE_DISTANCE;
+};
+
+template <bool TRACK_DISTANCE = true, typename Heap>
 void insertOrUpdate(Heap &heap,
                     const NodeID node,
                     const EdgeWeight weight,
                     const typename Heap::DataType &data)
 {
+    static constexpr auto IS_MANY_TO_MANY =
+        std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>;
+
     const auto heapNode = heap.GetHeapNodeIfWasInserted(node);
     if (!heapNode)
     {
         heap.Insert(node, weight, data);
     }
-    else if (!heapNode->WasRemoved() && weight < heapNode->weight)
+    else if (!heapNode->WasRemoved())
     {
-        heapNode->data = data;
-        heapNode->weight = weight;
-        heap.DecreaseKey(*heapNode);
+        if constexpr (IS_MANY_TO_MANY)
+        {
+            const bool is_better = [&]()
+            {
+                if constexpr (TRACK_DISTANCE)
+                {
+                    return std::tie(weight, data.duration, data.distance, data.parent) <
+                           std::tie(heapNode->weight,
+                                    heapNode->data.duration,
+                                    heapNode->data.distance,
+                                    heapNode->data.parent);
+                }
+                else
+                {
+                    return std::tie(weight, data.duration, data.parent) <
+                           std::tie(
+                               heapNode->weight, heapNode->data.duration, heapNode->data.parent);
+                }
+            }();
+
+            if (is_better)
+            {
+                const bool weight_decreased = weight < heapNode->weight;
+                heapNode->data = data;
+                heapNode->weight = weight;
+                if (weight_decreased)
+                {
+                    heap.DecreaseKey(*heapNode);
+                }
+            }
+        }
+        else if (weight < heapNode->weight)
+        {
+            heapNode->data = data;
+            heapNode->weight = weight;
+            heap.DecreaseKey(*heapNode);
+        }
     }
 }
 
-template <bool DIRECTION, typename Algorithm, typename Heap, typename... Args>
-void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
-                        Heap &forward_heap,
-                        const typename Heap::HeapNode &heapNode,
-                        const Args &...args)
+namespace detail
+{
+
+inline bool isRepresentableTableWeight(const std::int64_t weight)
+{
+    return weight >= static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::min()) &&
+           weight < from_alias<std::int64_t>(INVALID_EDGE_WEIGHT);
+}
+
+inline bool isRepresentableTableDuration(const std::int64_t duration)
+{
+    return duration >= static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::min()) &&
+           duration < from_alias<std::int64_t>(MAXIMAL_EDGE_DURATION);
+}
+
+template <bool DIRECTION,
+          bool TRACK_DISTANCE = true,
+          typename Algorithm,
+          typename Heap,
+          typename... Args>
+inline void relaxBorderEdgesImpl(const DataFacade<Algorithm> &facade,
+                                 Heap &query_heap,
+                                 const NodeID node,
+                                 const EdgeWeight weight,
+                                 [[maybe_unused]] const typename Heap::DataType &data,
+                                 const LevelID level,
+                                 [[maybe_unused]] bool *truncated,
+                                 const Args &...args)
+{
+    static constexpr auto IS_MAP_MATCHING =
+        std::is_same_v<SearchEngineData<mld::Algorithm>::MapMatchingQueryHeap, Heap>;
+    static constexpr auto IS_MANY_TO_MANY =
+        std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>;
+
+    const auto &partition = facade.GetMultiLevelPartition();
+
+    for (const auto edge : facade.GetBorderEdgeRange(level, node))
+    {
+        const auto &edge_data = facade.GetEdgeData(edge);
+
+        if ((DIRECTION == FORWARD_DIRECTION) ? facade.IsForwardEdge(edge)
+                                             : facade.IsBackwardEdge(edge))
+        {
+            const NodeID to = facade.GetTarget(edge);
+
+            if (!facade.ExcludeNode(to) &&
+                checkParentCellRestriction(partition, level, to, args...))
+            {
+                const auto node_id = DIRECTION == FORWARD_DIRECTION ? node : to;
+                const auto node_weight = facade.GetNodeWeight(node_id);
+                const auto turn_penalty = facade.GetWeightPenaltyForEdgeID(edge_data.turn_id);
+
+                if constexpr (IS_MANY_TO_MANY)
+                {
+                    const auto to_weight_64 = from_alias<std::int64_t>(weight) +
+                                              from_alias<std::int64_t>(node_weight) +
+                                              from_alias<std::int64_t>(turn_penalty);
+                    if (!isRepresentableTableWeight(to_weight_64)) [[unlikely]]
+                    {
+                        if (truncated != nullptr)
+                        {
+                            *truncated = true;
+                        }
+                        continue;
+                    }
+
+                    const auto node_duration = facade.GetNodeDuration(node_id);
+                    const auto turn_duration =
+                        facade.GetDurationPenaltyForEdgeID(edge_data.turn_id);
+                    const auto to_duration_64 = from_alias<std::int64_t>(data.duration) +
+                                                from_alias<std::int64_t>(node_duration) +
+                                                from_alias<std::int64_t>(turn_duration);
+                    if (!isRepresentableTableDuration(to_duration_64)) [[unlikely]]
+                    {
+                        if (truncated != nullptr)
+                        {
+                            *truncated = true;
+                        }
+                        continue;
+                    }
+
+                    const EdgeWeight to_weight{static_cast<std::int32_t>(to_weight_64)};
+                    const EdgeDuration to_duration{static_cast<std::int32_t>(to_duration_64)};
+
+                    if constexpr (TRACK_DISTANCE)
+                    {
+                        const auto node_distance = facade.GetNodeDistance(node_id);
+                        const EdgeDistance to_distance = data.distance + node_distance;
+                        insertOrUpdate<TRACK_DISTANCE>(
+                            query_heap,
+                            to,
+                            to_weight,
+                            {node, false, to_duration, to_distance, data.approach});
+                    }
+                    else
+                    {
+                        insertOrUpdate<TRACK_DISTANCE>(
+                            query_heap,
+                            to,
+                            to_weight,
+                            {node, false, to_duration, EdgeDistance{0.0f}, data.approach});
+                    }
+                }
+                else
+                {
+                    // TODO: BOOST_ASSERT(edge_data.weight == node_weight + turn_penalty);
+
+                    const EdgeWeight to_weight =
+                        weight + node_weight + alias_cast<EdgeWeight>(turn_penalty);
+
+                    if constexpr (IS_MAP_MATCHING)
+                    {
+                        const auto node_distance = facade.GetNodeDistance(node_id);
+
+                        const EdgeDistance to_distance = data.distance + node_distance;
+                        insertOrUpdate(query_heap, to, to_weight, {node, false, to_distance});
+                    }
+                    else
+                    {
+                        insertOrUpdate(query_heap, to, to_weight, {node, false});
+                    }
+                }
+            }
+        }
+    }
+}
+
+template <bool DIRECTION,
+          bool TRACK_DISTANCE = true,
+          typename Algorithm,
+          typename Heap,
+          typename... Args>
+inline void relaxBorderEdges(const DataFacade<Algorithm> &facade,
+                             Heap &query_heap,
+                             const NodeID node,
+                             const EdgeWeight weight,
+                             const typename Heap::DataType &data,
+                             const LevelID level,
+                             const Args &...args)
+{
+    relaxBorderEdgesImpl<DIRECTION, TRACK_DISTANCE>(
+        facade, query_heap, node, weight, data, level, nullptr, args...);
+}
+
+template <bool TRACK_DISTANCE = true>
+inline bool updateTableMeeting(TableSearchResult &best,
+                               const NodeID middle,
+                               const EdgeWeight fwd_weight,
+                               const EdgeDuration fwd_duration,
+                               [[maybe_unused]] const EdgeDistance fwd_distance,
+                               const EdgeWeight fwd_approach,
+                               const EdgeWeight rev_weight,
+                               const EdgeDuration rev_duration,
+                               [[maybe_unused]] const EdgeDistance rev_distance,
+                               const EdgeWeight rev_approach)
+{
+    BOOST_ASSERT(fwd_approach >= EdgeWeight{0});
+    BOOST_ASSERT(rev_approach >= EdgeWeight{0});
+
+    const auto path_weight_64 =
+        from_alias<std::int64_t>(fwd_weight) + from_alias<std::int64_t>(rev_weight);
+    if (!isRepresentableTableWeight(path_weight_64))
+    {
+        return false;
+    }
+
+    const auto approach_sum_64 =
+        from_alias<std::int64_t>(fwd_approach) + from_alias<std::int64_t>(rev_approach);
+    if (path_weight_64 < approach_sum_64)
+    {
+        return false;
+    }
+
+    const auto path_duration_64 =
+        from_alias<std::int64_t>(fwd_duration) + from_alias<std::int64_t>(rev_duration);
+    if (!isRepresentableTableDuration(path_duration_64))
+    {
+        return false;
+    }
+
+    const auto path_weight = EdgeWeight{static_cast<std::int32_t>(path_weight_64)};
+    if (path_weight > best.Weight)
+    {
+        return true;
+    }
+
+    const auto path_duration = EdgeDuration{static_cast<std::int32_t>(path_duration_64)};
+    if constexpr (TRACK_DISTANCE)
+    {
+        // std::max(+0.0f, x) returns its first argument (+0.0f) when x is negative or -0.0f,
+        // guarding against -1 ULP float32 residuals and negative zero.
+        const auto path_distance = std::max(EdgeDistance{0.0f}, fwd_distance + rev_distance);
+        if (std::tie(path_weight, path_duration, path_distance) <
+            std::tie(best.Weight, best.Duration, best.Distance))
+        {
+            best.Middle = middle;
+            best.Weight = path_weight;
+            best.Duration = path_duration;
+            best.Distance = path_distance;
+        }
+    }
+    else
+    {
+        if (std::tie(path_weight, path_duration) < std::tie(best.Weight, best.Duration))
+        {
+            best.Middle = middle;
+            best.Weight = path_weight;
+            best.Duration = path_duration;
+        }
+    }
+
+    return true;
+}
+
+template <bool DIRECTION,
+          bool TRACK_DISTANCE = true,
+          typename Algorithm,
+          typename Heap,
+          typename... Args>
+inline void relaxOutgoingEdgesImpl(const DataFacade<Algorithm> &facade,
+                                   Heap &forward_heap,
+                                   const typename Heap::HeapNode &heapNode,
+                                   [[maybe_unused]] bool *truncated,
+                                   const Args &...args)
 {
     const auto &partition = facade.GetMultiLevelPartition();
     const auto &cells = facade.GetCellStorage();
@@ -314,6 +589,16 @@ void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
 
     static constexpr auto IS_MAP_MATCHING =
         std::is_same_v<SearchEngineData<mld::Algorithm>::MapMatchingQueryHeap, Heap>;
+    static constexpr auto IS_MANY_TO_MANY =
+        std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>;
+
+    if constexpr (IS_MANY_TO_MANY)
+    {
+        if (level == INVALID_LEVEL_ID)
+        {
+            return;
+        }
+    }
 
     if (level >= 1 && !heapNode.data.from_clique_arc)
     {
@@ -323,9 +608,20 @@ void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
             const auto &cell =
                 cells.GetCell(metric, level, partition.GetCell(level, heapNode.node));
             auto destination = cell.GetDestinationNodes().begin();
-            auto distance = [&]() -> auto
+            [[maybe_unused]] auto duration = [&]() -> auto
             {
-                if constexpr (IS_MAP_MATCHING)
+                if constexpr (IS_MANY_TO_MANY)
+                {
+                    return cell.GetOutDuration(heapNode.node).begin();
+                }
+                else
+                {
+                    return 0;
+                }
+            }();
+            [[maybe_unused]] auto distance = [&]() -> auto
+            {
+                if constexpr (IS_MAP_MATCHING || (IS_MANY_TO_MANY && TRACK_DISTANCE))
                 {
                     return cell.GetOutDistance(heapNode.node).begin();
                 }
@@ -341,22 +637,76 @@ void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
 
                 if (shortcut_weight != INVALID_EDGE_WEIGHT && heapNode.node != to)
                 {
-                    const EdgeWeight to_weight = heapNode.weight + shortcut_weight;
-                    BOOST_ASSERT(to_weight >= heapNode.weight);
-
-                    if constexpr (IS_MAP_MATCHING)
+                    if constexpr (IS_MANY_TO_MANY)
                     {
-                        const EdgeDistance to_distance = heapNode.data.distance + *distance;
-                        insertOrUpdate(
-                            forward_heap, to, to_weight, {heapNode.node, true, to_distance});
+                        BOOST_ASSERT(shortcut_weight >= EdgeWeight{0});
+                        const auto to_weight_64 = from_alias<std::int64_t>(heapNode.weight) +
+                                                  from_alias<std::int64_t>(shortcut_weight);
+                        const auto shortcut_duration = *duration;
+                        const auto to_duration_64 =
+                            from_alias<std::int64_t>(heapNode.data.duration) +
+                            from_alias<std::int64_t>(shortcut_duration);
+
+                        if (isRepresentableTableWeight(to_weight_64) &&
+                            shortcut_duration != MAXIMAL_EDGE_DURATION &&
+                            isRepresentableTableDuration(to_duration_64)) [[likely]]
+                        {
+                            const EdgeWeight to_weight{static_cast<std::int32_t>(to_weight_64)};
+                            const EdgeDuration to_duration{
+                                static_cast<std::int32_t>(to_duration_64)};
+
+                            if constexpr (TRACK_DISTANCE)
+                            {
+                                const EdgeDistance to_distance = heapNode.data.distance + *distance;
+                                insertOrUpdate<TRACK_DISTANCE>(forward_heap,
+                                                               to,
+                                                               to_weight,
+                                                               {heapNode.node,
+                                                                true,
+                                                                to_duration,
+                                                                to_distance,
+                                                                heapNode.data.approach});
+                            }
+                            else
+                            {
+                                insertOrUpdate<TRACK_DISTANCE>(forward_heap,
+                                                               to,
+                                                               to_weight,
+                                                               {heapNode.node,
+                                                                true,
+                                                                to_duration,
+                                                                EdgeDistance{0.0f},
+                                                                heapNode.data.approach});
+                            }
+                        }
+                        else if (truncated != nullptr)
+                        {
+                            *truncated = true;
+                        }
                     }
                     else
                     {
-                        insertOrUpdate(forward_heap, to, to_weight, {heapNode.node, true});
+                        const EdgeWeight to_weight = heapNode.weight + shortcut_weight;
+                        BOOST_ASSERT(to_weight >= heapNode.weight);
+
+                        if constexpr (IS_MAP_MATCHING)
+                        {
+                            const EdgeDistance to_distance = heapNode.data.distance + *distance;
+                            insertOrUpdate(
+                                forward_heap, to, to_weight, {heapNode.node, true, to_distance});
+                        }
+                        else
+                        {
+                            insertOrUpdate(forward_heap, to, to_weight, {heapNode.node, true});
+                        }
                     }
                 }
                 ++destination;
-                if constexpr (IS_MAP_MATCHING)
+                if constexpr (IS_MANY_TO_MANY)
+                {
+                    ++duration;
+                }
+                if constexpr (IS_MAP_MATCHING || (IS_MANY_TO_MANY && TRACK_DISTANCE))
                 {
                     ++distance;
                 }
@@ -368,9 +718,20 @@ void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
             const auto &cell =
                 cells.GetCell(metric, level, partition.GetCell(level, heapNode.node));
             auto source = cell.GetSourceNodes().begin();
-            auto distance = [&]() -> auto
+            [[maybe_unused]] auto duration = [&]() -> auto
             {
-                if constexpr (IS_MAP_MATCHING)
+                if constexpr (IS_MANY_TO_MANY)
+                {
+                    return cell.GetInDuration(heapNode.node).begin();
+                }
+                else
+                {
+                    return 0;
+                }
+            }();
+            [[maybe_unused]] auto distance = [&]() -> auto
+            {
+                if constexpr (IS_MAP_MATCHING || (IS_MANY_TO_MANY && TRACK_DISTANCE))
                 {
                     return cell.GetInDistance(heapNode.node).begin();
                 }
@@ -386,21 +747,76 @@ void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
 
                 if (shortcut_weight != INVALID_EDGE_WEIGHT && heapNode.node != to)
                 {
-                    const EdgeWeight to_weight = heapNode.weight + shortcut_weight;
-                    BOOST_ASSERT(to_weight >= heapNode.weight);
-                    if constexpr (IS_MAP_MATCHING)
+                    if constexpr (IS_MANY_TO_MANY)
                     {
-                        const EdgeDistance to_distance = heapNode.data.distance + *distance;
-                        insertOrUpdate(
-                            forward_heap, to, to_weight, {heapNode.node, true, to_distance});
+                        BOOST_ASSERT(shortcut_weight >= EdgeWeight{0});
+                        const auto to_weight_64 = from_alias<std::int64_t>(heapNode.weight) +
+                                                  from_alias<std::int64_t>(shortcut_weight);
+                        const auto shortcut_duration = *duration;
+                        const auto to_duration_64 =
+                            from_alias<std::int64_t>(heapNode.data.duration) +
+                            from_alias<std::int64_t>(shortcut_duration);
+
+                        if (isRepresentableTableWeight(to_weight_64) &&
+                            shortcut_duration != MAXIMAL_EDGE_DURATION &&
+                            isRepresentableTableDuration(to_duration_64)) [[likely]]
+                        {
+                            const EdgeWeight to_weight{static_cast<std::int32_t>(to_weight_64)};
+                            const EdgeDuration to_duration{
+                                static_cast<std::int32_t>(to_duration_64)};
+
+                            if constexpr (TRACK_DISTANCE)
+                            {
+                                const EdgeDistance to_distance = heapNode.data.distance + *distance;
+                                insertOrUpdate<TRACK_DISTANCE>(forward_heap,
+                                                               to,
+                                                               to_weight,
+                                                               {heapNode.node,
+                                                                true,
+                                                                to_duration,
+                                                                to_distance,
+                                                                heapNode.data.approach});
+                            }
+                            else
+                            {
+                                insertOrUpdate<TRACK_DISTANCE>(forward_heap,
+                                                               to,
+                                                               to_weight,
+                                                               {heapNode.node,
+                                                                true,
+                                                                to_duration,
+                                                                EdgeDistance{0.0f},
+                                                                heapNode.data.approach});
+                            }
+                        }
+                        else if (truncated != nullptr)
+                        {
+                            *truncated = true;
+                        }
                     }
                     else
                     {
-                        insertOrUpdate(forward_heap, to, to_weight, {heapNode.node, true});
+                        const EdgeWeight to_weight = heapNode.weight + shortcut_weight;
+                        BOOST_ASSERT(to_weight >= heapNode.weight);
+
+                        if constexpr (IS_MAP_MATCHING)
+                        {
+                            const EdgeDistance to_distance = heapNode.data.distance + *distance;
+                            insertOrUpdate(
+                                forward_heap, to, to_weight, {heapNode.node, true, to_distance});
+                        }
+                        else
+                        {
+                            insertOrUpdate(forward_heap, to, to_weight, {heapNode.node, true});
+                        }
                     }
                 }
                 ++source;
-                if constexpr (IS_MAP_MATCHING)
+                if constexpr (IS_MANY_TO_MANY)
+                {
+                    ++duration;
+                }
+                if constexpr (IS_MAP_MATCHING || (IS_MANY_TO_MANY && TRACK_DISTANCE))
                 {
                     ++distance;
                 }
@@ -409,43 +825,83 @@ void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
     }
 
     // Boundary edges
-    for (const auto edge : facade.GetBorderEdgeRange(level, heapNode.node))
+    relaxBorderEdgesImpl<DIRECTION, TRACK_DISTANCE>(facade,
+                                                    forward_heap,
+                                                    heapNode.node,
+                                                    heapNode.weight,
+                                                    heapNode.data,
+                                                    level,
+                                                    truncated,
+                                                    args...);
+}
+
+template <bool DIRECTION,
+          bool TRACK_DISTANCE = true,
+          typename Algorithm,
+          typename Heap,
+          typename... Args>
+    requires std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>
+inline void tableRoutingStep(const DataFacade<Algorithm> &facade,
+                             Heap &forward_heap,
+                             Heap &reverse_heap,
+                             TableSearchResult &best,
+                             bool *truncated,
+                             const Args &...args)
+{
+    const auto heap_node = forward_heap.DeleteMinGetHeapNode();
+
+    BOOST_ASSERT(!facade.ExcludeNode(heap_node.node));
+
+    const auto reverse_heap_node = reverse_heap.GetHeapNodeIfWasInserted(heap_node.node);
+    if (reverse_heap_node)
     {
-        const auto &edge_data = facade.GetEdgeData(edge);
-
-        if ((DIRECTION == FORWARD_DIRECTION) ? facade.IsForwardEdge(edge)
-                                             : facade.IsBackwardEdge(edge))
+        if constexpr (DIRECTION == FORWARD_DIRECTION)
         {
-            const NodeID to = facade.GetTarget(edge);
-
-            if (!facade.ExcludeNode(to) &&
-                checkParentCellRestriction(partition.GetCell(level + 1, to), args...))
-            {
-                const auto node_weight =
-                    facade.GetNodeWeight(DIRECTION == FORWARD_DIRECTION ? heapNode.node : to);
-                const auto turn_penalty = facade.GetWeightPenaltyForEdgeID(edge_data.turn_id);
-
-                // TODO: BOOST_ASSERT(edge_data.weight == node_weight + turn_penalty);
-
-                const EdgeWeight to_weight =
-                    heapNode.weight + node_weight + alias_cast<EdgeWeight>(turn_penalty);
-
-                if constexpr (IS_MAP_MATCHING)
-                {
-                    const auto node_distance =
-                        facade.GetNodeDistance(DIRECTION == FORWARD_DIRECTION ? heapNode.node : to);
-
-                    const EdgeDistance to_distance = heapNode.data.distance + node_distance;
-                    insertOrUpdate(
-                        forward_heap, to, to_weight, {heapNode.node, false, to_distance});
-                }
-                else
-                {
-                    insertOrUpdate(forward_heap, to, to_weight, {heapNode.node, false});
-                }
-            }
+            updateTableMeeting<TRACK_DISTANCE>(best,
+                                               heap_node.node,
+                                               heap_node.weight,
+                                               heap_node.data.duration,
+                                               heap_node.data.distance,
+                                               heap_node.data.approach,
+                                               reverse_heap_node->weight,
+                                               reverse_heap_node->data.duration,
+                                               reverse_heap_node->data.distance,
+                                               reverse_heap_node->data.approach);
+        }
+        else
+        {
+            updateTableMeeting<TRACK_DISTANCE>(best,
+                                               heap_node.node,
+                                               reverse_heap_node->weight,
+                                               reverse_heap_node->data.duration,
+                                               reverse_heap_node->data.distance,
+                                               reverse_heap_node->data.approach,
+                                               heap_node.weight,
+                                               heap_node.data.duration,
+                                               heap_node.data.distance,
+                                               heap_node.data.approach);
         }
     }
+
+    // Relax outgoing edges from node
+    relaxOutgoingEdgesImpl<DIRECTION, TRACK_DISTANCE>(
+        facade, forward_heap, heap_node, truncated, args...);
+}
+
+} // namespace detail
+
+template <bool DIRECTION,
+          bool TRACK_DISTANCE = true,
+          typename Algorithm,
+          typename Heap,
+          typename... Args>
+void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
+                        Heap &forward_heap,
+                        const typename Heap::HeapNode &heapNode,
+                        const Args &...args)
+{
+    detail::relaxOutgoingEdgesImpl<DIRECTION, TRACK_DISTANCE>(
+        facade, forward_heap, heapNode, nullptr, args...);
 }
 
 template <bool DIRECTION, typename Algorithm, typename Heap, typename... Args>
@@ -485,6 +941,22 @@ void routingStep(const DataFacade<Algorithm> &facade,
     relaxOutgoingEdges<DIRECTION>(facade, forward_heap, heapNode, args...);
 }
 
+template <bool DIRECTION,
+          bool TRACK_DISTANCE = true,
+          typename Algorithm,
+          typename Heap,
+          typename... Args>
+    requires std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>
+void routingStep(const DataFacade<Algorithm> &facade,
+                 Heap &forward_heap,
+                 Heap &reverse_heap,
+                 TableSearchResult &best,
+                 const Args &...args)
+{
+    detail::tableRoutingStep<DIRECTION, TRACK_DISTANCE>(
+        facade, forward_heap, reverse_heap, best, nullptr, args...);
+}
+
 // With (s, middle, t) we trace back the paths middle -> s and middle -> t.
 // This gives us a packed path (node ids) from the base graph around s and t,
 // and overlay node ids otherwise. We then have to unpack the overlay clique
@@ -500,14 +972,33 @@ struct UnpackedPath
     UnpackedEdges edges;
 };
 
-template <typename Algorithm, typename Heap, typename... Args>
-std::optional<std::pair<NodeID, EdgeWeight>> runSearch(const DataFacade<Algorithm> &facade,
-                                                       Heap &forward_heap,
-                                                       Heap &reverse_heap,
-                                                       const std::vector<NodeID> &force_step_nodes,
-                                                       EdgeWeight weight_upper_bound,
-                                                       const Args &...args)
+template <bool TRACK_DISTANCE = true, typename Algorithm, typename Heap, typename... Args>
+std::conditional_t<std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>,
+                   std::optional<TableSearchResult>,
+                   std::optional<std::pair<NodeID, EdgeWeight>>>
+runSearch(const DataFacade<Algorithm> &facade,
+          Heap &forward_heap,
+          Heap &reverse_heap,
+          const std::vector<NodeID> &force_step_nodes,
+          EdgeWeight weight_upper_bound,
+          const Args &...args)
 {
+    static constexpr auto IS_MANY_TO_MANY =
+        std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>;
+
+    if constexpr (IS_MANY_TO_MANY)
+    {
+        // Table search expects forced source seeds to be pre-expanded at level 0 instead of
+        // passing force_step_nodes; rejecting nonempty lists prevents stale-frontier errors.
+        BOOST_ASSERT_MSG(force_step_nodes.empty(),
+                         "ManyToManyQueryHeap runSearch requires pre-expanded forced source seeds "
+                         "and empty force_step_nodes");
+        if (!force_step_nodes.empty())
+        {
+            return {};
+        }
+    }
+
     if (forward_heap.Empty() || reverse_heap.Empty())
     {
         return {};
@@ -516,37 +1007,143 @@ std::optional<std::pair<NodeID, EdgeWeight>> runSearch(const DataFacade<Algorith
     BOOST_ASSERT(!forward_heap.Empty() && forward_heap.MinKey() < INVALID_EDGE_WEIGHT);
     BOOST_ASSERT(!reverse_heap.Empty() && reverse_heap.MinKey() < INVALID_EDGE_WEIGHT);
 
-    // run two-Target Dijkstra routing step.
-    NodeID middle = SPECIAL_NODEID;
-    EdgeWeight weight = weight_upper_bound;
-    EdgeWeight forward_heap_min = forward_heap.MinKey();
-    EdgeWeight reverse_heap_min = reverse_heap.MinKey();
-    while (forward_heap.Size() + reverse_heap.Size() > 0 &&
-           forward_heap_min + reverse_heap_min < weight)
+    if constexpr (IS_MANY_TO_MANY)
     {
-        if (!forward_heap.Empty())
-        {
-            routingStep<FORWARD_DIRECTION>(
-                facade, forward_heap, reverse_heap, middle, weight, force_step_nodes, args...);
-            if (!forward_heap.Empty())
-                forward_heap_min = forward_heap.MinKey();
-        }
-        if (!reverse_heap.Empty())
-        {
-            routingStep<REVERSE_DIRECTION>(
-                facade, reverse_heap, forward_heap, middle, weight, force_step_nodes, args...);
-            if (!reverse_heap.Empty())
-                reverse_heap_min = reverse_heap.MinKey();
-        }
-    };
+        TableSearchResult best;
+        best.Weight = weight_upper_bound;
+        EdgeWeight forward_heap_min = forward_heap.MinKey();
+        EdgeWeight reverse_heap_min = reverse_heap.MinKey();
+        const auto initial_forward_min = from_alias<std::int64_t>(forward_heap_min);
+        const auto initial_reverse_min = from_alias<std::int64_t>(reverse_heap_min);
+        bool forward_truncated = false;
+        bool reverse_truncated = false;
 
-    // No path found for both target nodes?
-    if (weight >= weight_upper_bound || SPECIAL_NODEID == middle)
-    {
-        return {};
+        const auto exceeds_bound = [&](const std::int64_t bound)
+        {
+            // Strictly greater when best.Weight is finite: equal-weight lower bounds may still
+            // yield better (duration, distance) tie-breaks.
+            return best.Weight != INVALID_EDGE_WEIGHT
+                       ? bound > from_alias<std::int64_t>(best.Weight)
+                       : bound >= from_alias<std::int64_t>(INVALID_EDGE_WEIGHT);
+        };
+
+        while (true)
+        {
+            bool step_forward = false;
+            if (!forward_truncated && !reverse_truncated) [[likely]]
+            {
+                const auto lower_bound = from_alias<std::int64_t>(forward_heap_min) +
+                                         from_alias<std::int64_t>(reverse_heap_min);
+                if (exceeds_bound(lower_bound))
+                {
+                    break;
+                }
+                step_forward = forward_heap.Size() <= reverse_heap.Size();
+            }
+            else
+            {
+                if ((!forward_truncated && forward_heap.Empty()) ||
+                    (!reverse_truncated && reverse_heap.Empty()))
+                {
+                    break;
+                }
+
+                const bool forward_can_step =
+                    !forward_heap.Empty() &&
+                    !exceeds_bound(from_alias<std::int64_t>(forward_heap_min) +
+                                   (reverse_truncated
+                                        ? initial_reverse_min
+                                        : from_alias<std::int64_t>(reverse_heap_min)));
+                const bool reverse_can_step =
+                    !reverse_heap.Empty() &&
+                    !exceeds_bound((forward_truncated
+                                        ? initial_forward_min
+                                        : from_alias<std::int64_t>(forward_heap_min)) +
+                                   from_alias<std::int64_t>(reverse_heap_min));
+                if (!forward_can_step && !reverse_can_step)
+                {
+                    break;
+                }
+
+                step_forward = forward_can_step &&
+                               (!reverse_can_step || forward_heap.Size() <= reverse_heap.Size());
+            }
+
+            if (step_forward)
+            {
+                detail::tableRoutingStep<FORWARD_DIRECTION, TRACK_DISTANCE>(
+                    facade, forward_heap, reverse_heap, best, &forward_truncated, args...);
+                if (forward_heap.Empty())
+                {
+                    if (!forward_truncated)
+                    {
+                        break;
+                    }
+                }
+                else
+                {
+                    forward_heap_min = forward_heap.MinKey();
+                }
+            }
+            else
+            {
+                detail::tableRoutingStep<REVERSE_DIRECTION, TRACK_DISTANCE>(
+                    facade, reverse_heap, forward_heap, best, &reverse_truncated, args...);
+                if (reverse_heap.Empty())
+                {
+                    if (!reverse_truncated)
+                    {
+                        break;
+                    }
+                }
+                else
+                {
+                    reverse_heap_min = reverse_heap.MinKey();
+                }
+            }
+        }
+
+        if (best.Middle == SPECIAL_NODEID)
+        {
+            return {};
+        }
+
+        return best;
     }
+    else
+    {
+        // run two-Target Dijkstra routing step.
+        NodeID middle = SPECIAL_NODEID;
+        EdgeWeight weight = weight_upper_bound;
+        EdgeWeight forward_heap_min = forward_heap.MinKey();
+        EdgeWeight reverse_heap_min = reverse_heap.MinKey();
+        while (forward_heap.Size() + reverse_heap.Size() > 0 &&
+               forward_heap_min + reverse_heap_min < weight)
+        {
+            if (!forward_heap.Empty())
+            {
+                routingStep<FORWARD_DIRECTION>(
+                    facade, forward_heap, reverse_heap, middle, weight, force_step_nodes, args...);
+                if (!forward_heap.Empty())
+                    forward_heap_min = forward_heap.MinKey();
+            }
+            if (!reverse_heap.Empty())
+            {
+                routingStep<REVERSE_DIRECTION>(
+                    facade, reverse_heap, forward_heap, middle, weight, force_step_nodes, args...);
+                if (!reverse_heap.Empty())
+                    reverse_heap_min = reverse_heap.MinKey();
+            }
+        };
 
-    return {{middle, weight}};
+        // No path found for both target nodes?
+        if (weight >= weight_upper_bound || SPECIAL_NODEID == middle)
+        {
+            return {};
+        }
+
+        return {{middle, weight}};
+    }
 }
 
 template <typename Algorithm, typename... Args>
