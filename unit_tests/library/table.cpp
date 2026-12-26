@@ -2398,4 +2398,605 @@ BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_distance_flag_strict_parity)
     }
 }
 
+BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_seed_range_validation)
+{
+    namespace ra = osrm::engine::routing_algorithms;
+    using MLD = ra::mld::Algorithm;
+
+    osrm::engine::ImmutableProvider<MLD> provider(
+        osrm::storage::StorageConfig(OSRM_TEST_DATA_DIR "/mld/monaco.osrm"));
+    osrm::engine::api::BaseParameters params;
+    const auto facade = provider.Get(params);
+    BOOST_REQUIRE(facade);
+
+    osrm::engine::SearchEngineData<MLD> engine_data;
+
+    // Pick a non-excluded directed edge u -> v with positive weight and distance.
+    NodeID from_node = SPECIAL_NODEID;
+    NodeID to_node = SPECIAL_NODEID;
+    const auto num_nodes = facade->GetNumberOfNodes();
+    for (NodeID u = 0; u < num_nodes && from_node == SPECIAL_NODEID; ++u)
+    {
+        if (facade->ExcludeNode(u) || osrm::from_alias<float>(facade->GetNodeDistance(u)) <= 0.0f)
+        {
+            continue;
+        }
+        for (const auto edge : facade->GetBorderEdgeRange(0, u))
+        {
+            if (!facade->IsForwardEdge(edge))
+            {
+                continue;
+            }
+            const NodeID v = facade->GetTarget(edge);
+            if (v == u || facade->ExcludeNode(v))
+            {
+                continue;
+            }
+            const auto &data = facade->GetEdgeData(edge);
+            const auto tw =
+                facade->GetNodeWeight(u) +
+                osrm::alias_cast<EdgeWeight>(facade->GetWeightPenaltyForEdgeID(data.turn_id));
+            if (tw > EdgeWeight{0})
+            {
+                from_node = u;
+                to_node = v;
+                break;
+            }
+        }
+    }
+    BOOST_REQUIRE_NE(from_node, SPECIAL_NODEID);
+    BOOST_REQUIRE_NE(to_node, SPECIAL_NODEID);
+
+    const auto template_phantom =
+        get_single_phantom_candidates(*facade, get_locations_in_big_component()[0]).front();
+
+    const auto src_valid = makeForwardPhantom(template_phantom,
+                                              from_node,
+                                              EdgeWeight{0},
+                                              EdgeDuration{0},
+                                              EdgeDistance{0.0f},
+                                              0.0,
+                                              EdgeWeight{0},
+                                              EdgeDuration{0},
+                                              EdgeDistance{0.0f});
+    const auto tgt_valid = makeForwardPhantom(template_phantom,
+                                              to_node,
+                                              EdgeWeight{0},
+                                              EdgeDuration{0},
+                                              EdgeDistance{0.0f},
+                                              0.0,
+                                              EdgeWeight{0},
+                                              EdgeDuration{0},
+                                              EdgeDistance{0.0f});
+
+    const auto baseline =
+        ra::manyToManySearch(engine_data, *facade, {{src_valid}, {tgt_valid}}, {0}, {1}, true);
+    BOOST_REQUIRE_EQUAL(baseline.first.size(), 1u);
+    BOOST_REQUIRE_EQUAL(baseline.second.size(), 1u);
+    BOOST_REQUIRE_NE(baseline.first[0], MAXIMAL_EDGE_DURATION);
+    BOOST_REQUIRE_NE(baseline.second[0], MAXIMAL_EDGE_DISTANCE);
+
+    const auto max_valid_w = EdgeWeight{std::numeric_limits<std::int32_t>::max() - 1};
+    const auto max_valid_d = EdgeDuration{std::numeric_limits<std::int32_t>::max() - 1};
+
+    // 1) Exact sentinel target seed: offset + partial + approach == INVALID_EDGE_WEIGHT.
+    const auto tgt_sentinel_w = makeForwardPhantom(template_phantom,
+                                                   to_node,
+                                                   EdgeWeight{1},
+                                                   EdgeDuration{0},
+                                                   EdgeDistance{0.0f},
+                                                   0.0,
+                                                   max_valid_w,
+                                                   EdgeDuration{0},
+                                                   EdgeDistance{0.0f});
+
+    // 2) Exact sentinel source seeds (both via approach == INVALID_EDGE_WEIGHT and via
+    //    approach - partial == INVALID_EDGE_WEIGHT).
+    const auto src_sentinel_w_approach = makeForwardPhantom(template_phantom,
+                                                            from_node,
+                                                            EdgeWeight{0},
+                                                            EdgeDuration{0},
+                                                            EdgeDistance{0.0f},
+                                                            0.0,
+                                                            INVALID_EDGE_WEIGHT,
+                                                            EdgeDuration{0},
+                                                            EdgeDistance{0.0f});
+    const auto src_sentinel_w_sum = makeForwardPhantom(template_phantom,
+                                                       from_node,
+                                                       EdgeWeight{-1},
+                                                       EdgeDuration{0},
+                                                       EdgeDistance{0.0f},
+                                                       0.0,
+                                                       max_valid_w,
+                                                       EdgeDuration{0},
+                                                       EdgeDistance{0.0f});
+
+    // 3) Above-limit target weight (> INT32_MAX), exact-sentinel and above-limit duration
+    //    (>= MAXIMAL_EDGE_DURATION), and below-INT32_MIN source weight underflow.
+    auto tgt_overflow_w = makeForwardPhantom(template_phantom,
+                                             to_node,
+                                             EdgeWeight{10},
+                                             EdgeDuration{0},
+                                             EdgeDistance{0.0f},
+                                             0.0,
+                                             max_valid_w,
+                                             EdgeDuration{0},
+                                             EdgeDistance{0.0f});
+    tgt_overflow_w.forward_weight_offset = EdgeWeight{5};
+
+    const auto tgt_sentinel_d = makeForwardPhantom(template_phantom,
+                                                   to_node,
+                                                   EdgeWeight{0},
+                                                   EdgeDuration{1},
+                                                   EdgeDistance{0.0f},
+                                                   0.0,
+                                                   EdgeWeight{0},
+                                                   max_valid_d,
+                                                   EdgeDistance{0.0f});
+
+    auto tgt_overflow_d = makeForwardPhantom(template_phantom,
+                                             to_node,
+                                             EdgeWeight{0},
+                                             EdgeDuration{10},
+                                             EdgeDistance{0.0f},
+                                             0.0,
+                                             EdgeWeight{0},
+                                             max_valid_d,
+                                             EdgeDistance{0.0f});
+    tgt_overflow_d.forward_duration_offset = EdgeDuration{5};
+
+    auto src_underflow_w = makeForwardPhantom(template_phantom,
+                                              from_node,
+                                              EdgeWeight{1500000000},
+                                              EdgeDuration{0},
+                                              EdgeDistance{0.0f},
+                                              0.0,
+                                              EdgeWeight{0},
+                                              EdgeDuration{0},
+                                              EdgeDistance{0.0f});
+    src_underflow_w.forward_weight_offset = EdgeWeight{1500000000};
+
+    // Reverse-segment sentinel/overflow checks (exercising IsValidReverseSource/Target paths).
+    osrm::engine::PhantomNode rev_template = template_phantom;
+    if (!rev_template.IsValidReverseSource() || !rev_template.IsValidReverseTarget())
+    {
+        for (const auto &loc : get_locations_in_big_component())
+        {
+            const auto cand = get_single_phantom_candidates(*facade, loc).front();
+            if (cand.IsValidReverseSource() && cand.IsValidReverseTarget())
+            {
+                rev_template = cand;
+                break;
+            }
+        }
+    }
+    const bool has_rev_template =
+        rev_template.IsValidReverseSource() && rev_template.IsValidReverseTarget();
+    BOOST_REQUIRE(has_rev_template);
+    auto tgt_rev_sentinel_w = rev_template;
+    auto src_rev_sentinel_w = rev_template;
+    if (has_rev_template)
+    {
+        tgt_rev_sentinel_w.forward_segment_id = SegmentID{SPECIAL_SEGMENTID, false};
+        tgt_rev_sentinel_w.reverse_segment_id = SegmentID{to_node, true};
+        tgt_rev_sentinel_w.reverse_weight = EdgeWeight{1};
+        tgt_rev_sentinel_w.reverse_weight_offset = EdgeWeight{0};
+        tgt_rev_sentinel_w.reverse_duration = EdgeDuration{0};
+        tgt_rev_sentinel_w.reverse_duration_offset = EdgeDuration{0};
+        tgt_rev_sentinel_w.reverse_distance = EdgeDistance{0.0f};
+        tgt_rev_sentinel_w.reverse_distance_offset = EdgeDistance{0.0f};
+        tgt_rev_sentinel_w.approach_weight = max_valid_w;
+        tgt_rev_sentinel_w.approach_duration = EdgeDuration{0};
+        tgt_rev_sentinel_w.approach_distance = EdgeDistance{0.0f};
+
+        src_rev_sentinel_w = tgt_rev_sentinel_w;
+        src_rev_sentinel_w.reverse_segment_id = SegmentID{from_node, true};
+        src_rev_sentinel_w.reverse_weight = EdgeWeight{-1};
+        src_rev_sentinel_w.approach_weight = max_valid_w;
+    }
+
+    auto check_unreachable = [&](const osrm::engine::PhantomNodeCandidates &src_cands,
+                                 const osrm::engine::PhantomNodeCandidates &tgt_cands,
+                                 const bool calc_dist)
+    {
+        const std::vector<osrm::engine::PhantomNodeCandidates> cands = {src_cands, tgt_cands};
+        const auto res = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, calc_dist);
+        BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+        BOOST_CHECK_EQUAL(res.first[0], MAXIMAL_EDGE_DURATION);
+        if (calc_dist)
+        {
+            BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+            BOOST_CHECK_EQUAL(res.second[0], MAXIMAL_EDGE_DISTANCE);
+        }
+        else
+        {
+            BOOST_CHECK(res.second.empty());
+        }
+    };
+
+    for (const bool calc_dist : {true, false})
+    {
+        check_unreachable({src_valid}, {tgt_sentinel_w}, calc_dist);
+        check_unreachable({src_sentinel_w_approach}, {tgt_valid}, calc_dist);
+        check_unreachable({src_sentinel_w_sum}, {tgt_valid}, calc_dist);
+        check_unreachable({src_valid}, {tgt_overflow_w}, calc_dist);
+        check_unreachable({src_valid}, {tgt_sentinel_d}, calc_dist);
+        check_unreachable({src_valid}, {tgt_overflow_d}, calc_dist);
+        check_unreachable({src_underflow_w}, {tgt_valid}, calc_dist);
+        if (has_rev_template)
+        {
+            check_unreachable({src_valid}, {tgt_rev_sentinel_w}, calc_dist);
+            check_unreachable({src_rev_sentinel_w}, {tgt_valid}, calc_dist);
+        }
+
+        // 4) Mixed valid + invalid/sentinel seeds on either side: invalid seeds are dropped and
+        //    routing succeeds via the valid seed regardless of candidate order.
+        for (const auto &[src_cands, tgt_cands] :
+             std::vector<std::pair<osrm::engine::PhantomNodeCandidates,
+                                   osrm::engine::PhantomNodeCandidates>>{
+                 {{src_valid}, {tgt_sentinel_w, tgt_overflow_w, tgt_overflow_d, tgt_valid}},
+                 {{src_valid}, {tgt_valid, tgt_sentinel_w, tgt_sentinel_d}},
+                 {{src_sentinel_w_approach, src_sentinel_w_sum, src_underflow_w, src_valid},
+                  {tgt_valid}},
+                 {{src_valid, src_sentinel_w_approach, src_underflow_w}, {tgt_valid}},
+             })
+        {
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {src_cands, tgt_cands};
+            const auto res = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, calc_dist);
+            BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+            BOOST_CHECK_EQUAL(res.first[0], baseline.first[0]);
+            if (calc_dist)
+            {
+                BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+                BOOST_CHECK_EQUAL(res.second[0], baseline.second[0]);
+            }
+            else
+            {
+                BOOST_CHECK(res.second.empty());
+            }
+        }
+
+        // 5) Empty-after-filter on a fresh thread returns unreachable without touching TLS heaps.
+        bool fwd_heap_null = false;
+        bool rev_heap_null = false;
+        std::pair<std::vector<EdgeDuration>, std::vector<EdgeDistance>> fresh_res;
+        const std::vector<osrm::engine::PhantomNodeCandidates> empty_after_filter_cands = {
+            {src_sentinel_w_approach, src_underflow_w}, {tgt_sentinel_w, tgt_overflow_w}};
+        std::thread worker(
+            [&]()
+            {
+                osrm::engine::SearchEngineData<MLD> thread_engine_data;
+                fresh_res = ra::manyToManySearch(
+                    thread_engine_data, *facade, empty_after_filter_cands, {0}, {1}, calc_dist);
+                fwd_heap_null = (thread_engine_data.many_to_many_heap == nullptr);
+                rev_heap_null = (thread_engine_data.many_to_many_reverse_heap == nullptr);
+            });
+        worker.join();
+
+        BOOST_CHECK(fwd_heap_null);
+        BOOST_CHECK(rev_heap_null);
+        BOOST_REQUIRE_EQUAL(fresh_res.first.size(), 1u);
+        BOOST_CHECK_EQUAL(fresh_res.first[0], MAXIMAL_EDGE_DURATION);
+        if (calc_dist)
+        {
+            BOOST_REQUIRE_EQUAL(fresh_res.second.size(), 1u);
+            BOOST_CHECK_EQUAL(fresh_res.second[0], MAXIMAL_EDGE_DISTANCE);
+        }
+        else
+        {
+            BOOST_CHECK(fresh_res.second.empty());
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_direct_vs_graph_equal_weight_tie)
+{
+    namespace ra = osrm::engine::routing_algorithms;
+    using MLD = ra::mld::Algorithm;
+
+    osrm::engine::ImmutableProvider<MLD> provider(
+        osrm::storage::StorageConfig(OSRM_TEST_DATA_DIR "/mld/monaco.osrm"));
+    osrm::engine::api::BaseParameters params;
+    const auto facade = provider.Get(params);
+    BOOST_REQUIRE(facade);
+
+    osrm::engine::SearchEngineData<MLD> engine_data;
+    const auto template_phantom =
+        get_single_phantom_candidates(*facade, get_locations_in_big_component()[0]).front();
+
+    // Find an isolated 1-node component (out=0, in=0) for an exact direct overlapping incumbent
+    // with zero cross-edges, plus a directed edge u -> v whose 1-hop path is the exact shortest
+    // path from u to v (verified via 1-to-many reference and 2x2 many-to-many).
+    NodeID iso_node = SPECIAL_NODEID;
+    NodeID u_node = SPECIAL_NODEID;
+    NodeID v_node = SPECIAL_NODEID;
+    EdgeWeight edge_w{};
+    EdgeDuration edge_d{};
+    float edge_dist = 0.0f;
+
+    const auto num_nodes = facade->GetNumberOfNodes();
+    for (NodeID u = 0; u < num_nodes && (iso_node == SPECIAL_NODEID || u_node == SPECIAL_NODEID);
+         ++u)
+    {
+        if (facade->ExcludeNode(u))
+        {
+            continue;
+        }
+
+        bool has_out = false;
+        bool has_in = false;
+        for (const auto edge : facade->GetBorderEdgeRange(0, u))
+        {
+            const NodeID nbr = facade->GetTarget(edge);
+            if (facade->ExcludeNode(nbr))
+            {
+                continue;
+            }
+            if (facade->IsForwardEdge(edge))
+            {
+                has_out = true;
+            }
+            if (facade->IsBackwardEdge(edge))
+            {
+                has_in = true;
+            }
+        }
+        if (iso_node == SPECIAL_NODEID && !has_out && !has_in)
+        {
+            iso_node = u;
+            continue;
+        }
+
+        if (u_node != SPECIAL_NODEID)
+        {
+            continue;
+        }
+        const float dist_u = osrm::from_alias<float>(facade->GetNodeDistance(u));
+        if (dist_u <= 0.0f)
+        {
+            continue;
+        }
+        for (const auto edge : facade->GetBorderEdgeRange(0, u))
+        {
+            if (!facade->IsForwardEdge(edge))
+            {
+                continue;
+            }
+            const NodeID v = facade->GetTarget(edge);
+            if (v == u || v == iso_node || facade->ExcludeNode(v))
+            {
+                continue;
+            }
+            const auto &data = facade->GetEdgeData(edge);
+            const auto tw =
+                facade->GetNodeWeight(u) +
+                osrm::alias_cast<EdgeWeight>(facade->GetWeightPenaltyForEdgeID(data.turn_id));
+            const auto td =
+                facade->GetNodeDuration(u) +
+                osrm::alias_cast<EdgeDuration>(facade->GetDurationPenaltyForEdgeID(data.turn_id));
+            if (tw <= EdgeWeight{0} || td <= EdgeDuration{0})
+            {
+                continue;
+            }
+
+            // Confirm via 1-to-many reference on {u} -> {v} that the 1-hop edge u -> v is the
+            // exact shortest path (duration td, distance dist_u) and via 2x2 many-to-many that no
+            // path u -> v has weight < tw.
+            const auto src_u_probe = makeForwardPhantom(template_phantom,
+                                                        u,
+                                                        EdgeWeight{0},
+                                                        EdgeDuration{0},
+                                                        EdgeDistance{0.0f},
+                                                        0.0,
+                                                        EdgeWeight{0},
+                                                        EdgeDuration{0},
+                                                        EdgeDistance{0.0f});
+            const auto tgt_v_probe = makeForwardPhantom(template_phantom,
+                                                        v,
+                                                        EdgeWeight{0},
+                                                        EdgeDuration{0},
+                                                        EdgeDistance{0.0f},
+                                                        0.0,
+                                                        EdgeWeight{0},
+                                                        EdgeDuration{0},
+                                                        EdgeDistance{0.0f});
+            const auto ref_uv = ra::manyToManySearch(
+                engine_data, *facade, {{src_u_probe}, {tgt_v_probe}}, {0}, {1, 1}, true);
+            if (ref_uv.first.size() != 2u || ref_uv.first[0] != td ||
+                std::abs(osrm::from_alias<float>(ref_uv.second[0]) - dist_u) > 1e-2f)
+            {
+                continue;
+            }
+
+            // Also verify no detour beats weight tw by pitting direct v (weight tw, better
+            // duration) against u -> v via 2x2 MLD manyToManySearch.
+            const auto probe_dur_lo = td + EdgeDuration{100};
+            const auto probe_dur_hi = td + EdgeDuration{200};
+            const auto src_v_probe = makeForwardPhantom(template_phantom,
+                                                        v,
+                                                        EdgeWeight{0},
+                                                        EdgeDuration{0},
+                                                        EdgeDistance{0.0f},
+                                                        0.0,
+                                                        tw,
+                                                        probe_dur_lo,
+                                                        EdgeDistance{dist_u + 100.0f});
+            const auto src_u_hi = makeForwardPhantom(template_phantom,
+                                                     u,
+                                                     EdgeWeight{0},
+                                                     EdgeDuration{0},
+                                                     EdgeDistance{0.0f},
+                                                     0.0,
+                                                     EdgeWeight{0},
+                                                     probe_dur_hi - td,
+                                                     EdgeDistance{10.0f});
+            const auto ref_2x2 = ra::manyToManySearch(engine_data,
+                                                      *facade,
+                                                      {{src_v_probe, src_u_hi}, {tgt_v_probe}},
+                                                      {0, 0},
+                                                      {1, 1},
+                                                      true);
+            if (ref_2x2.first.size() == 4u && ref_2x2.first[0] == probe_dur_lo)
+            {
+                u_node = u;
+                v_node = v;
+                edge_w = tw;
+                edge_d = td;
+                edge_dist = dist_u;
+                break;
+            }
+        }
+    }
+    BOOST_REQUIRE_NE(iso_node, SPECIAL_NODEID);
+    BOOST_REQUIRE_NE(u_node, SPECIAL_NODEID);
+    BOOST_REQUIRE_NE(v_node, SPECIAL_NODEID);
+    BOOST_REQUIRE_NE(iso_node, u_node);
+    BOOST_REQUIRE_NE(iso_node, v_node);
+
+    const auto tgt_iso = makeForwardPhantom(template_phantom,
+                                            iso_node,
+                                            EdgeWeight{0},
+                                            EdgeDuration{0},
+                                            EdgeDistance{0.0f},
+                                            0.0,
+                                            EdgeWeight{0},
+                                            EdgeDuration{0},
+                                            EdgeDistance{0.0f});
+    const auto tgt_v = makeForwardPhantom(template_phantom,
+                                          v_node,
+                                          EdgeWeight{0},
+                                          EdgeDuration{0},
+                                          EdgeDistance{0.0f},
+                                          0.0,
+                                          EdgeWeight{0},
+                                          EdgeDuration{0},
+                                          EdgeDistance{0.0f});
+
+    auto verify_case = [&](const EdgeDuration direct_dur,
+                           const float direct_dist,
+                           const EdgeDuration graph_dur,
+                           const float graph_dist,
+                           const EdgeDuration expected_dur,
+                           const float expected_dist)
+    {
+        const auto src_direct_iso = makeForwardPhantom(template_phantom,
+                                                       iso_node,
+                                                       EdgeWeight{0},
+                                                       EdgeDuration{0},
+                                                       EdgeDistance{0.0f},
+                                                       0.0,
+                                                       edge_w,
+                                                       direct_dur,
+                                                       EdgeDistance{direct_dist});
+        const auto src_direct_v = makeForwardPhantom(template_phantom,
+                                                     v_node,
+                                                     EdgeWeight{0},
+                                                     EdgeDuration{0},
+                                                     EdgeDistance{0.0f},
+                                                     0.0,
+                                                     edge_w,
+                                                     direct_dur,
+                                                     EdgeDistance{direct_dist});
+        const auto src_graph = makeForwardPhantom(template_phantom,
+                                                  u_node,
+                                                  EdgeWeight{0},
+                                                  EdgeDuration{0},
+                                                  EdgeDistance{0.0f},
+                                                  0.0,
+                                                  EdgeWeight{0},
+                                                  graph_dur - edge_d,
+                                                  EdgeDistance{graph_dist - edge_dist});
+
+        // (A) Disjoint-target case ({iso_node, u_node} -> {iso_node, v_node}): direct_best on
+        //     iso_node ties 1-hop graph path u_node -> v_node at weight edge_w; full 1-to-many /
+        //     many-to-1 parity verified alongside exact values.
+        for (const auto &src_cands :
+             {osrm::engine::PhantomNodeCandidates{src_direct_iso, src_graph},
+              osrm::engine::PhantomNodeCandidates{src_graph, src_direct_iso}})
+        {
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {src_cands,
+                                                                            {tgt_iso, tgt_v}};
+            for (const bool calc_dist : {true, false})
+            {
+                check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, calc_dist);
+                const auto res =
+                    ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, calc_dist);
+                BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+                BOOST_CHECK_EQUAL(res.first[0], expected_dur);
+                if (calc_dist)
+                {
+                    BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+                    BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - expected_dist,
+                                      1e-2f);
+                }
+                else
+                {
+                    BOOST_CHECK(res.second.empty());
+                }
+            }
+        }
+
+        // (B) Shared-target-node case ({v_node, u_node} -> {v_node}): direct_best and runSearch
+        //     both land on v_node with exact weight edge_w; verified against exact values and 2x2
+        //     MLD manyToManySearch.
+        for (const auto &src_cands : {osrm::engine::PhantomNodeCandidates{src_direct_v, src_graph},
+                                      osrm::engine::PhantomNodeCandidates{src_graph, src_direct_v}})
+        {
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {src_cands, {tgt_v}};
+            for (const bool calc_dist : {true, false})
+            {
+                const auto res =
+                    ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, calc_dist);
+                const auto ref_2x2 =
+                    ra::manyToManySearch(engine_data, *facade, cands, {0, 0}, {1, 1}, calc_dist);
+                BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+                BOOST_REQUIRE_EQUAL(ref_2x2.first.size(), 4u);
+                BOOST_CHECK_EQUAL(res.first[0], expected_dur);
+                BOOST_CHECK_EQUAL(res.first[0], ref_2x2.first[0]);
+                if (calc_dist)
+                {
+                    BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+                    BOOST_REQUIRE_EQUAL(ref_2x2.second.size(), 4u);
+                    BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - expected_dist,
+                                      1e-2f);
+                    BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) -
+                                          osrm::from_alias<float>(ref_2x2.second[0]),
+                                      1e-2f);
+                }
+                else
+                {
+                    BOOST_CHECK(res.second.empty());
+                    BOOST_CHECK(ref_2x2.second.empty());
+                }
+            }
+        }
+    };
+
+    const auto base_dur = edge_d + EdgeDuration{100};
+    const float base_dist = edge_dist + 100.0f;
+
+    // 1) Equal weight, direct overlapping incumbent has strictly better duration (and worse
+    //    distance): direct incumbent must beat the equal-weight graph candidate returned by
+    //    runSearch.
+    verify_case(base_dur,
+                base_dist + 50.0f,
+                base_dur + EdgeDuration{75},
+                base_dist,
+                base_dur,
+                base_dist + 50.0f);
+
+    // 2) Equal weight, graph candidate has strictly better duration (and worse distance):
+    //    graph candidate must beat direct_best.
+    verify_case(base_dur + EdgeDuration{75},
+                base_dist,
+                base_dur,
+                base_dist + 50.0f,
+                base_dur,
+                base_dist + 50.0f);
+
+    // 3) Equal weight AND equal duration, distance tie-breaking in both winning directions.
+    verify_case(base_dur, base_dist, base_dur, base_dist + 25.0f, base_dur, base_dist);
+    verify_case(base_dur, base_dist + 25.0f, base_dur, base_dist, base_dur, base_dist);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
