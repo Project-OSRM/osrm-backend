@@ -44,6 +44,13 @@ Feature: Foot - Tables and trips across a pedestrian area
             | m | 0    | 71.5 |
             | n | 71.5 | 0    |
 
+        When I request a travel distance matrix I should get
+            |   | n     |
+            | m | 100.1 |
+        When I request a travel time matrix I should get
+            |   | n    |
+            | m | 71.5 |
+
     Scenario: Foot - Distance table across an obstacle
         Given the node map
             """
@@ -139,3 +146,16 @@ Feature: Foot - Tables and trips across a pedestrian area
             |   | m     | e     |
             | m | 0     | 115.8 |
             | e | 115.8 | 0     |
+
+        When I request a travel distance matrix I should get
+            |   | e     |
+            | m | 161.7 |
+        When I request a travel distance matrix I should get
+            |   | m     |
+            | e | 161.7 |
+        When I request a travel time matrix I should get
+            |   | e     |
+            | m | 115.8 |
+        When I request a travel time matrix I should get
+            |   | m     |
+            | e | 115.8 |

@@ -1182,4 +1182,1220 @@ BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_same_coord_and_non_negative_dista
     }
 }
 
+namespace
+{
+osrm::engine::PhantomNode makeForwardPhantom(const osrm::engine::PhantomNode &template_phantom,
+                                             const NodeID node,
+                                             const EdgeWeight weight,
+                                             const EdgeDuration duration,
+                                             const EdgeDistance distance,
+                                             const double order_ratio,
+                                             const EdgeWeight approach_weight,
+                                             const EdgeDuration approach_duration,
+                                             const EdgeDistance approach_distance)
+{
+    BOOST_REQUIRE(template_phantom.IsValidForwardSource());
+    BOOST_REQUIRE(template_phantom.IsValidForwardTarget());
+
+    auto p = template_phantom;
+    p.forward_segment_id = SegmentID{node, true};
+    p.reverse_segment_id = SegmentID{SPECIAL_SEGMENTID, false};
+    p.forward_weight = weight;
+    p.forward_weight_offset = EdgeWeight{0};
+    p.forward_duration = duration;
+    p.forward_duration_offset = EdgeDuration{0};
+    p.forward_distance = distance;
+    p.forward_distance_offset = EdgeDistance{0.0f};
+    p.forward_order_segment = 0;
+    p.order_ratio = order_ratio;
+    p.approach_weight = approach_weight;
+    p.approach_duration = approach_duration;
+    p.approach_distance = approach_distance;
+    return p;
+}
+
+osrm::engine::PhantomNode makeForwardPhantom(const osrm::engine::PhantomNode &template_phantom,
+                                             const NodeID node,
+                                             const EdgeWeight weight,
+                                             const EdgeDuration duration,
+                                             const EdgeDistance distance,
+                                             const double order_ratio,
+                                             const EdgeWeight approach_weight = EdgeWeight{0})
+{
+    return makeForwardPhantom(
+        template_phantom,
+        node,
+        weight,
+        duration,
+        distance,
+        order_ratio,
+        approach_weight,
+        osrm::to_alias<EdgeDuration>(osrm::from_alias<int>(approach_weight)),
+        EdgeDistance{static_cast<float>(osrm::from_alias<int>(approach_weight))});
+}
+} // namespace
+
+BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_isolated_two_node_component)
+{
+    namespace ra = osrm::engine::routing_algorithms;
+    using MLD = ra::mld::Algorithm;
+
+    osrm::engine::ImmutableProvider<MLD> provider(
+        osrm::storage::StorageConfig(OSRM_TEST_DATA_DIR "/mld/monaco.osrm"));
+    osrm::engine::api::BaseParameters params;
+    const auto facade = provider.Get(params);
+    BOOST_REQUIRE(facade);
+
+    osrm::engine::SearchEngineData<MLD> engine_data;
+
+    struct DirEdge
+    {
+        NodeID To;
+        EdgeWeight Weight;
+        EdgeDuration Duration;
+        EdgeDistance Distance;
+    };
+
+    auto get_out_edges = [&](const NodeID u)
+    {
+        std::vector<DirEdge> edges;
+        const auto nw = facade->GetNodeWeight(u);
+        const auto nd = facade->GetNodeDuration(u);
+        const auto ndist = facade->GetNodeDistance(u);
+        for (const auto edge : facade->GetBorderEdgeRange(0, u))
+        {
+            if (!facade->IsForwardEdge(edge))
+                continue;
+            const NodeID v = facade->GetTarget(edge);
+            if (facade->ExcludeNode(v))
+                continue;
+            const auto &data = facade->GetEdgeData(edge);
+            const auto tw =
+                nw + osrm::alias_cast<EdgeWeight>(facade->GetWeightPenaltyForEdgeID(data.turn_id));
+            const auto td = nd + osrm::alias_cast<EdgeDuration>(
+                                     facade->GetDurationPenaltyForEdgeID(data.turn_id));
+            edges.push_back({v, tw, td, ndist});
+        }
+        return edges;
+    };
+
+    auto get_in_neighbors = [&](const NodeID u)
+    {
+        std::vector<NodeID> neighbors;
+        for (const auto edge : facade->GetBorderEdgeRange(0, u))
+        {
+            if (!facade->IsBackwardEdge(edge))
+                continue;
+            const NodeID v = facade->GetTarget(edge);
+            if (!facade->ExcludeNode(v))
+                neighbors.push_back(v);
+        }
+        return neighbors;
+    };
+
+    // Find a strictly isolated 2-node directed cycle N <-> A (out=1, in=1 for both nodes)
+    // and a strictly isolated 1-node component S (out=0, in=0).
+    NodeID node_n = SPECIAL_NODEID;
+    NodeID node_a = SPECIAL_NODEID;
+    DirEdge edge_na{};
+    DirEdge edge_an{};
+    NodeID isolated_single = SPECIAL_NODEID;
+
+    const auto num_nodes = facade->GetNumberOfNodes();
+    for (NodeID u = 0; u < num_nodes; ++u)
+    {
+        if (facade->ExcludeNode(u))
+            continue;
+        const auto out_u = get_out_edges(u);
+        const auto in_u = get_in_neighbors(u);
+
+        if (isolated_single == SPECIAL_NODEID && out_u.empty() && in_u.empty() &&
+            facade->GetNodeWeight(u) >= EdgeWeight{4})
+        {
+            isolated_single = u;
+        }
+
+        if (node_n == SPECIAL_NODEID && out_u.size() == 1 && in_u.size() == 1 &&
+            out_u[0].To == in_u[0] && out_u[0].To != u && out_u[0].Weight > EdgeWeight{0} &&
+            facade->GetNodeWeight(u) >= EdgeWeight{4})
+        {
+            const NodeID a = out_u[0].To;
+            const auto out_a = get_out_edges(a);
+            const auto in_a = get_in_neighbors(a);
+            if (out_a.size() == 1 && in_a.size() == 1 && out_a[0].To == u && in_a[0] == u &&
+                out_a[0].Weight > EdgeWeight{0})
+            {
+                node_n = u;
+                node_a = a;
+                edge_na = out_u[0];
+                edge_an = out_a[0];
+            }
+        }
+    }
+    BOOST_REQUIRE_NE(node_n, SPECIAL_NODEID);
+    BOOST_REQUIRE_NE(node_a, SPECIAL_NODEID);
+    BOOST_REQUIRE_NE(isolated_single, SPECIAL_NODEID);
+
+    const auto template_phantom =
+        get_single_phantom_candidates(*facade, get_locations_in_big_component()[0]).front();
+
+    const auto w_n = facade->GetNodeWeight(node_n);
+    const auto d_n = facade->GetNodeDuration(node_n);
+    const float dist_n = osrm::from_alias<float>(facade->GetNodeDistance(node_n));
+
+    const auto w_lo = EdgeWeight{osrm::from_alias<int>(w_n) / 4};
+    const auto w_mid = EdgeWeight{osrm::from_alias<int>(w_n) / 2};
+    const auto w_hi = EdgeWeight{(osrm::from_alias<int>(w_n) * 3) / 4};
+    const auto d_lo = EdgeDuration{osrm::from_alias<int>(d_n) / 4};
+    const auto d_mid = EdgeDuration{osrm::from_alias<int>(d_n) / 2};
+    const auto d_hi = EdgeDuration{(osrm::from_alias<int>(d_n) * 3) / 4};
+    const auto dist_lo = EdgeDistance{dist_n * 0.25f};
+    const auto dist_mid = EdgeDistance{dist_n * 0.50f};
+    const auto dist_hi = EdgeDistance{dist_n * 0.75f};
+
+    for (const auto approach_w : {EdgeWeight{0}, w_n + EdgeWeight{500}})
+    {
+        const auto app_d = osrm::to_alias<EdgeDuration>(osrm::from_alias<int>(approach_w));
+        const float app_dist = static_cast<float>(osrm::from_alias<int>(approach_w));
+
+        // 1) Source strictly downstream of target (negative graph weight -> forced loop N->A->N).
+        {
+            const auto src =
+                makeForwardPhantom(template_phantom, node_n, w_hi, d_hi, dist_hi, 0.75, approach_w);
+            const auto tgt =
+                makeForwardPhantom(template_phantom, node_n, w_lo, d_lo, dist_lo, 0.25, approach_w);
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {{src}, {tgt}};
+
+            const auto expected_dur =
+                (app_d - d_hi) + edge_na.Duration + edge_an.Duration + (app_d + d_lo);
+            const float expected_dist = std::max(0.0f,
+                                                 (app_dist - osrm::from_alias<float>(dist_hi)) +
+                                                     osrm::from_alias<float>(edge_na.Distance) +
+                                                     osrm::from_alias<float>(edge_an.Distance) +
+                                                     (app_dist + osrm::from_alias<float>(dist_lo)));
+
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+            const auto res_dist = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+            const auto res_nodist =
+                ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, false);
+            BOOST_REQUIRE_EQUAL(res_dist.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res_dist.second.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res_nodist.first.size(), 1u);
+            BOOST_CHECK_EQUAL(res_dist.first[0], expected_dur);
+            BOOST_CHECK_EQUAL(res_nodist.first[0], expected_dur);
+            BOOST_CHECK(res_nodist.second.empty());
+            BOOST_CHECK_SMALL(osrm::from_alias<float>(res_dist.second[0]) - expected_dist, 1e-2f);
+        }
+
+        // 2) Zero graph weight tie with source downstream via order_ratio -> forced loop N->A->N.
+        {
+            const auto src = makeForwardPhantom(
+                template_phantom, node_n, w_mid, d_mid, dist_mid, 0.70, approach_w);
+            const auto tgt = makeForwardPhantom(
+                template_phantom, node_n, w_mid, d_mid, dist_mid, 0.30, approach_w);
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {{src}, {tgt}};
+
+            const auto expected_dur =
+                (app_d - d_mid) + edge_na.Duration + edge_an.Duration + (app_d + d_mid);
+            const float expected_dist =
+                std::max(0.0f,
+                         (app_dist - osrm::from_alias<float>(dist_mid)) +
+                             osrm::from_alias<float>(edge_na.Distance) +
+                             osrm::from_alias<float>(edge_an.Distance) +
+                             (app_dist + osrm::from_alias<float>(dist_mid)));
+
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+            const auto res_dist = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+            const auto res_nodist =
+                ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, false);
+            BOOST_REQUIRE_EQUAL(res_dist.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res_dist.second.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res_nodist.first.size(), 1u);
+            BOOST_CHECK_EQUAL(res_dist.first[0], expected_dur);
+            BOOST_CHECK_EQUAL(res_nodist.first[0], expected_dur);
+            BOOST_CHECK(res_nodist.second.empty());
+            BOOST_CHECK_GE(osrm::from_alias<float>(res_dist.second[0]), 0.0f);
+            BOOST_CHECK_SMALL(osrm::from_alias<float>(res_dist.second[0]) - expected_dist, 1e-2f);
+        }
+
+        // 3) Source upstream of target on the same 2-node island -> direct path accepted.
+        {
+            const auto src =
+                makeForwardPhantom(template_phantom, node_n, w_lo, d_lo, dist_lo, 0.25, approach_w);
+            const auto tgt =
+                makeForwardPhantom(template_phantom, node_n, w_hi, d_hi, dist_hi, 0.75, approach_w);
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {{src}, {tgt}};
+
+            const auto expected_dur = (app_d - d_lo) + (app_d + d_hi);
+            const float expected_dist = std::max(0.0f,
+                                                 (app_dist - osrm::from_alias<float>(dist_lo)) +
+                                                     (app_dist + osrm::from_alias<float>(dist_hi)));
+
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+            const auto res_dist = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+            const auto res_nodist =
+                ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, false);
+            BOOST_REQUIRE_EQUAL(res_dist.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res_dist.second.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res_nodist.first.size(), 1u);
+            BOOST_CHECK_EQUAL(res_dist.first[0], expected_dur);
+            BOOST_CHECK_EQUAL(res_nodist.first[0], expected_dur);
+            BOOST_CHECK(res_nodist.second.empty());
+            BOOST_CHECK_SMALL(osrm::from_alias<float>(res_dist.second[0]) - expected_dist, 1e-2f);
+        }
+    }
+
+    // 4) Isolated 1-node component (no outgoing/incoming edges) with source downstream ->
+    //    unreachable without stalling or overflowing.
+    {
+        const auto ws = facade->GetNodeWeight(isolated_single);
+        const auto ds = facade->GetNodeDuration(isolated_single);
+        const auto src = makeForwardPhantom(template_phantom,
+                                            isolated_single,
+                                            EdgeWeight{(osrm::from_alias<int>(ws) * 3) / 4},
+                                            EdgeDuration{(osrm::from_alias<int>(ds) * 3) / 4},
+                                            EdgeDistance{0.0f},
+                                            0.75);
+        const auto tgt = makeForwardPhantom(template_phantom,
+                                            isolated_single,
+                                            EdgeWeight{osrm::from_alias<int>(ws) / 4},
+                                            EdgeDuration{osrm::from_alias<int>(ds) / 4},
+                                            EdgeDistance{0.0f},
+                                            0.25);
+        const std::vector<osrm::engine::PhantomNodeCandidates> cands = {{src}, {tgt}};
+
+        check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+        check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+        const auto res_dist = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+        const auto res_nodist = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, false);
+        BOOST_REQUIRE_EQUAL(res_dist.first.size(), 1u);
+        BOOST_REQUIRE_EQUAL(res_dist.second.size(), 1u);
+        BOOST_REQUIRE_EQUAL(res_nodist.first.size(), 1u);
+        BOOST_CHECK_EQUAL(res_dist.first[0], MAXIMAL_EDGE_DURATION);
+        BOOST_CHECK_EQUAL(res_dist.second[0], MAXIMAL_EDGE_DISTANCE);
+        BOOST_CHECK_EQUAL(res_nodist.first[0], MAXIMAL_EDGE_DURATION);
+        BOOST_CHECK(res_nodist.second.empty());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_multi_forced_and_mixed_candidates)
+{
+    namespace ra = osrm::engine::routing_algorithms;
+    using MLD = ra::mld::Algorithm;
+
+    osrm::engine::ImmutableProvider<MLD> provider(
+        osrm::storage::StorageConfig(OSRM_TEST_DATA_DIR "/mld/monaco.osrm"));
+    osrm::engine::api::BaseParameters params;
+    const auto facade = provider.Get(params);
+    BOOST_REQUIRE(facade);
+
+    osrm::engine::SearchEngineData<MLD> engine_data;
+    const auto template_phantom =
+        get_single_phantom_candidates(*facade, get_locations_in_big_component()[0]).front();
+
+    // Find a 2-edge chain N1 -> N2 -> N3 of distinct non-excluded nodes with zero weight/duration
+    // turn penalty on N1 -> N2 where single-pair reference queries confirm all intended winners
+    // (direct 1-hop N1 -> N2 in subcase 1, finite return loop on N2 strictly costlier than
+    // non-forced crossings in subcase 3, and approach switching winners cleanly).
+    constexpr EdgeWeight high_approach = EdgeWeight{500000};
+
+    NodeID n1 = SPECIAL_NODEID;
+    NodeID n2 = SPECIAL_NODEID;
+    NodeID n3 = SPECIAL_NODEID;
+    EdgeWeight w_12{};
+    EdgeDuration d_12{};
+    EdgeDuration expected_n2_loop_dur = MAXIMAL_EDGE_DURATION;
+    float expected_n2_loop_dist = 0.0f;
+    EdgeDuration expected_12_nf_dur = MAXIMAL_EDGE_DURATION;
+    float expected_12_nf_dist = 0.0f;
+    EdgeDuration expected_23_nf_dur = MAXIMAL_EDGE_DURATION;
+    float expected_23_nf_dist = 0.0f;
+    EdgeDuration expected_3c_low_dur = MAXIMAL_EDGE_DURATION;
+    float expected_3c_low_dist = 0.0f;
+
+    auto ref_one_to_many = [&](const std::vector<osrm::engine::PhantomNodeCandidates> &cands)
+    {
+        const auto r = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1, 1}, true);
+        BOOST_REQUIRE_EQUAL(r.first.size(), 2u);
+        BOOST_REQUIRE_EQUAL(r.second.size(), 2u);
+        return std::make_pair(r.first[0], osrm::from_alias<float>(r.second[0]));
+    };
+
+    const auto num_nodes = facade->GetNumberOfNodes();
+    for (NodeID u = 0; u < num_nodes && n1 == SPECIAL_NODEID; ++u)
+    {
+        if (facade->ExcludeNode(u) || facade->GetNodeWeight(u) < EdgeWeight{4})
+            continue;
+        for (const auto e12 : facade->GetBorderEdgeRange(0, u))
+        {
+            if (!facade->IsForwardEdge(e12))
+                continue;
+            const NodeID v = facade->GetTarget(e12);
+            if (v == u || facade->ExcludeNode(v) || facade->GetNodeWeight(v) < EdgeWeight{4})
+                continue;
+            const auto &data12 = facade->GetEdgeData(e12);
+            const auto turn_w12 = facade->GetWeightPenaltyForEdgeID(data12.turn_id);
+            const auto turn_d12 = facade->GetDurationPenaltyForEdgeID(data12.turn_id);
+            if (turn_w12 != TurnPenalty{0} || turn_d12 != TurnPenalty{0})
+                continue;
+            const auto edge_w12 = facade->GetNodeWeight(u) + osrm::alias_cast<EdgeWeight>(turn_w12);
+            const auto edge_d12 =
+                facade->GetNodeDuration(u) + osrm::alias_cast<EdgeDuration>(turn_d12);
+            if (edge_w12 <= EdgeWeight{0})
+                continue;
+
+            const auto wu = facade->GetNodeWeight(u);
+            const auto du = facade->GetNodeDuration(u);
+            const float distu = osrm::from_alias<float>(facade->GetNodeDistance(u));
+            const auto wv = facade->GetNodeWeight(v);
+            const auto dv = facade->GetNodeDuration(v);
+            const float distv = osrm::from_alias<float>(facade->GetNodeDistance(v));
+
+            const auto s1_f = makeForwardPhantom(template_phantom,
+                                                 u,
+                                                 EdgeWeight{(osrm::from_alias<int>(wu) * 3) / 4},
+                                                 EdgeDuration{(osrm::from_alias<int>(du) * 3) / 4},
+                                                 EdgeDistance{distu * 0.75f},
+                                                 0.75);
+            const auto t1_f = makeForwardPhantom(template_phantom,
+                                                 u,
+                                                 EdgeWeight{osrm::from_alias<int>(wu) / 4},
+                                                 EdgeDuration{osrm::from_alias<int>(du) / 4},
+                                                 EdgeDistance{distu * 0.25f},
+                                                 0.25);
+            const auto s2_f = makeForwardPhantom(template_phantom,
+                                                 v,
+                                                 EdgeWeight{(osrm::from_alias<int>(wv) * 3) / 4},
+                                                 EdgeDuration{(osrm::from_alias<int>(dv) * 3) / 4},
+                                                 EdgeDistance{distv * 0.75f},
+                                                 0.75);
+            const auto t2_f = makeForwardPhantom(template_phantom,
+                                                 v,
+                                                 EdgeWeight{osrm::from_alias<int>(wv) / 4},
+                                                 EdgeDuration{osrm::from_alias<int>(dv) / 4},
+                                                 EdgeDistance{distv * 0.25f},
+                                                 0.25);
+
+            // Confirm the 1-hop N1 -> N2 crossing is the exact winner among {{s1, s2}, {t1, t2}}.
+            const auto direct_12_dur =
+                s1_f.GetForwardDurationAsSource() + edge_d12 + t2_f.GetForwardDurationAsTarget();
+            const auto [sub1_dur, sub1_dist] = ref_one_to_many({{s1_f, s2_f}, {t1_f, t2_f}});
+            const float direct_12_dist =
+                std::max(0.0f,
+                         osrm::from_alias<float>(s1_f.GetForwardDistanceAsSource()) + distu +
+                             osrm::from_alias<float>(t2_f.GetForwardDistanceAsTarget()));
+            if (sub1_dur != direct_12_dur || std::abs(sub1_dist - direct_12_dist) > 1e-2f)
+                continue;
+
+            // Confirm N2 has a finite return loop strictly cheaper than high_approach.
+            const auto [loop_v_dur, loop_v_dist] = ref_one_to_many({{s2_f}, {t2_f}});
+            if (loop_v_dur == MAXIMAL_EDGE_DURATION ||
+                loop_v_dur >= osrm::to_alias<EdgeDuration>(osrm::from_alias<int>(high_approach)))
+            {
+                continue;
+            }
+
+            const auto s1_nf = makeForwardPhantom(template_phantom,
+                                                  u,
+                                                  EdgeWeight{osrm::from_alias<int>(wu) / 2},
+                                                  EdgeDuration{osrm::from_alias<int>(du) / 2},
+                                                  EdgeDistance{distu * 0.5f},
+                                                  0.5);
+            const auto [nf12_dur, nf12_dist] = ref_one_to_many({{s1_nf}, {t2_f}});
+            if (nf12_dur == MAXIMAL_EDGE_DURATION || nf12_dur >= loop_v_dur)
+                continue;
+
+            const auto s1_dir = t1_f;
+            const auto t1_dir = s1_f;
+            const auto direct_u_dur =
+                s1_dir.GetForwardDurationAsSource() + t1_dir.GetForwardDurationAsTarget();
+            if (direct_u_dur >= loop_v_dur)
+                continue;
+
+            for (const auto e23 : facade->GetBorderEdgeRange(0, v))
+            {
+                if (!facade->IsForwardEdge(e23))
+                    continue;
+                const NodeID w = facade->GetTarget(e23);
+                if (w == u || w == v || facade->ExcludeNode(w) ||
+                    facade->GetNodeWeight(w) < EdgeWeight{4})
+                    continue;
+
+                const auto ww = facade->GetNodeWeight(w);
+                const auto dw = facade->GetNodeDuration(w);
+                const float distw = osrm::from_alias<float>(facade->GetNodeDistance(w));
+                const auto t3_nf = makeForwardPhantom(template_phantom,
+                                                      w,
+                                                      EdgeWeight{osrm::from_alias<int>(ww) / 2},
+                                                      EdgeDuration{osrm::from_alias<int>(dw) / 2},
+                                                      EdgeDistance{distw * 0.5f},
+                                                      0.5);
+
+                const auto [nf23_dur, nf23_dist] = ref_one_to_many({{s2_f}, {t3_nf}});
+                if (nf23_dur == MAXIMAL_EDGE_DURATION || nf23_dur >= loop_v_dur)
+                    continue;
+
+                const auto [low3c_dur, low3c_dist] =
+                    ref_one_to_many({{s1_nf, s2_f}, {t2_f, t3_nf}});
+                if (low3c_dur == MAXIMAL_EDGE_DURATION || low3c_dur >= loop_v_dur)
+                    continue;
+
+                // Confirm high approach on non-forced endpoints makes the N2 loop win.
+                const auto s1_hi = makeForwardPhantom(template_phantom,
+                                                      u,
+                                                      EdgeWeight{osrm::from_alias<int>(wu) / 2},
+                                                      EdgeDuration{osrm::from_alias<int>(du) / 2},
+                                                      EdgeDistance{distu * 0.5f},
+                                                      0.5,
+                                                      high_approach);
+                const auto t3_hi = makeForwardPhantom(template_phantom,
+                                                      w,
+                                                      EdgeWeight{osrm::from_alias<int>(ww) / 2},
+                                                      EdgeDuration{osrm::from_alias<int>(dw) / 2},
+                                                      EdgeDistance{distw * 0.5f},
+                                                      0.5,
+                                                      high_approach);
+                const auto [hi3c_dur, hi3c_dist] = ref_one_to_many({{s1_hi, s2_f}, {t2_f, t3_hi}});
+                if (hi3c_dur != loop_v_dur || std::abs(hi3c_dist - loop_v_dist) > 1e-2f)
+                    continue;
+
+                n1 = u;
+                n2 = v;
+                n3 = w;
+                w_12 = edge_w12;
+                d_12 = edge_d12;
+                expected_n2_loop_dur = loop_v_dur;
+                expected_n2_loop_dist = loop_v_dist;
+                expected_12_nf_dur = nf12_dur;
+                expected_12_nf_dist = nf12_dist;
+                expected_23_nf_dur = nf23_dur;
+                expected_23_nf_dist = nf23_dist;
+                expected_3c_low_dur = low3c_dur;
+                expected_3c_low_dist = low3c_dist;
+                break;
+            }
+            if (n1 != SPECIAL_NODEID)
+                break;
+        }
+    }
+    BOOST_REQUIRE_NE(n1, SPECIAL_NODEID);
+    BOOST_REQUIRE_NE(n2, SPECIAL_NODEID);
+    BOOST_REQUIRE_NE(n3, SPECIAL_NODEID);
+
+    const auto wn1 = facade->GetNodeWeight(n1);
+    const auto dn1 = facade->GetNodeDuration(n1);
+    const float distn1 = osrm::from_alias<float>(facade->GetNodeDistance(n1));
+
+    const auto wn2 = facade->GetNodeWeight(n2);
+    const auto dn2 = facade->GetNodeDuration(n2);
+    const float distn2 = osrm::from_alias<float>(facade->GetNodeDistance(n2));
+
+    const auto wn3 = facade->GetNodeWeight(n3);
+    const auto dn3 = facade->GetNodeDuration(n3);
+    const float distn3 = osrm::from_alias<float>(facade->GetNodeDistance(n3));
+
+    // 1) Multiple forced candidates (both N1 and N2 forced) with legal 1-hop path N1 -> N2.
+    {
+        const auto s1 = makeForwardPhantom(template_phantom,
+                                           n1,
+                                           EdgeWeight{(osrm::from_alias<int>(wn1) * 3) / 4},
+                                           EdgeDuration{(osrm::from_alias<int>(dn1) * 3) / 4},
+                                           EdgeDistance{distn1 * 0.75f},
+                                           0.75);
+        const auto t1 = makeForwardPhantom(template_phantom,
+                                           n1,
+                                           EdgeWeight{osrm::from_alias<int>(wn1) / 4},
+                                           EdgeDuration{osrm::from_alias<int>(dn1) / 4},
+                                           EdgeDistance{distn1 * 0.25f},
+                                           0.25);
+        const auto s2 = makeForwardPhantom(template_phantom,
+                                           n2,
+                                           EdgeWeight{(osrm::from_alias<int>(wn2) * 3) / 4},
+                                           EdgeDuration{(osrm::from_alias<int>(dn2) * 3) / 4},
+                                           EdgeDistance{distn2 * 0.75f},
+                                           0.75);
+        const auto t2 = makeForwardPhantom(template_phantom,
+                                           n2,
+                                           EdgeWeight{osrm::from_alias<int>(wn2) / 4},
+                                           EdgeDuration{osrm::from_alias<int>(dn2) / 4},
+                                           EdgeDistance{distn2 * 0.25f},
+                                           0.25);
+
+        const auto expected_12_dur =
+            s1.GetForwardDurationAsSource() + d_12 + t2.GetForwardDurationAsTarget();
+        const float expected_12_dist =
+            std::max(0.0f,
+                     osrm::from_alias<float>(s1.GetForwardDistanceAsSource()) + distn1 +
+                         osrm::from_alias<float>(t2.GetForwardDistanceAsTarget()));
+
+        for (const auto &[src_cands, tgt_cands] :
+             std::vector<std::pair<osrm::engine::PhantomNodeCandidates,
+                                   osrm::engine::PhantomNodeCandidates>>{
+                 {{s1, s2}, {t1, t2}},
+                 {{s2, s1}, {t2, t1}},
+                 {{s1, s2}, {t2, t1}},
+                 {{s2, s1}, {t1, t2}},
+             })
+        {
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {src_cands, tgt_cands};
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+            const auto res = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+            BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+            BOOST_CHECK_EQUAL(res.first[0], expected_12_dur);
+            BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - expected_12_dist, 1e-2f);
+        }
+    }
+
+    // 2) Multiple forced candidates (both N1 and N2 forced) where N1 -> N2 has zero graph_weight
+    //    (end of N1 to start of N2 across zero-penalty turn), with and without approach_weight.
+    for (const auto approach_w : {EdgeWeight{0}, EdgeWeight{77}})
+    {
+        const auto s1 = makeForwardPhantom(
+            template_phantom, n1, wn1, dn1, EdgeDistance{distn1}, 1.0, approach_w);
+        const auto t1 = makeForwardPhantom(template_phantom,
+                                           n1,
+                                           EdgeWeight{0},
+                                           EdgeDuration{0},
+                                           EdgeDistance{0.0f},
+                                           0.0,
+                                           approach_w);
+        const auto s2 = makeForwardPhantom(
+            template_phantom, n2, wn2, dn2, EdgeDistance{distn2}, 1.0, approach_w);
+        const auto t2 = makeForwardPhantom(template_phantom,
+                                           n2,
+                                           EdgeWeight{0},
+                                           EdgeDuration{0},
+                                           EdgeDistance{0.0f},
+                                           0.0,
+                                           approach_w);
+
+        // Confirm zero graph weight across the N1 -> N2 boundary.
+        BOOST_REQUIRE_EQUAL(s1.GetForwardWeightAsSource() + w_12 + t2.GetForwardWeightAsTarget(),
+                            approach_w + approach_w);
+
+        const std::vector<osrm::engine::PhantomNodeCandidates> cands = {{s1, s2}, {t1, t2}};
+        check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+        check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+        const auto res = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+        const auto res_nodist = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, false);
+        BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+        BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+        BOOST_REQUIRE_EQUAL(res_nodist.first.size(), 1u);
+
+        const auto expected_dur =
+            s1.GetForwardDurationAsSource() + d_12 + t2.GetForwardDurationAsTarget();
+        const float expected_dist = 2.0f * static_cast<float>(osrm::from_alias<int>(approach_w));
+        BOOST_CHECK_EQUAL(res.first[0], expected_dur);
+        BOOST_CHECK_EQUAL(res_nodist.first[0], expected_dur);
+        BOOST_CHECK(res_nodist.second.empty());
+        const float result_dist = osrm::from_alias<float>(res.second[0]);
+        BOOST_CHECK_GE(result_dist, 0.0f);
+        BOOST_CHECK(!std::signbit(result_dist));
+        if (approach_w == EdgeWeight{0})
+        {
+            BOOST_CHECK_EQUAL(result_dist, 0.0f);
+        }
+        else
+        {
+            BOOST_CHECK_SMALL(result_dist - expected_dist, 1e-2f);
+        }
+    }
+
+    // 3) Mixed forced + non-forced candidates:
+    //    (a) non-forced source N1 + forced N2 -> forced N2 (N1 -> N2 wins)
+    //    (b) forced N2 -> forced N2 + non-forced target N3 (N2 -> N3 wins)
+    //    (c) non-forced N1 + forced N2 -> forced N2 + non-forced N3 with high approach on N1/N3
+    //        (loop on forced N2 wins) vs low approach on N1/N3 (non-forced edge wins)
+    //    (d) overlapping non-forced N1 (direct legal) + overlapping forced N2 (direct illegal):
+    //        low approach on N1 (direct N1->N1 wins) vs high approach on N1 (loop on N2 wins)
+    {
+        const auto s2_forced =
+            makeForwardPhantom(template_phantom,
+                               n2,
+                               EdgeWeight{(osrm::from_alias<int>(wn2) * 3) / 4},
+                               EdgeDuration{(osrm::from_alias<int>(dn2) * 3) / 4},
+                               EdgeDistance{distn2 * 0.75f},
+                               0.75);
+        const auto t2_forced = makeForwardPhantom(template_phantom,
+                                                  n2,
+                                                  EdgeWeight{osrm::from_alias<int>(wn2) / 4},
+                                                  EdgeDuration{osrm::from_alias<int>(dn2) / 4},
+                                                  EdgeDistance{distn2 * 0.25f},
+                                                  0.25);
+
+        const auto s1_nonforced = makeForwardPhantom(template_phantom,
+                                                     n1,
+                                                     EdgeWeight{osrm::from_alias<int>(wn1) / 2},
+                                                     EdgeDuration{osrm::from_alias<int>(dn1) / 2},
+                                                     EdgeDistance{distn1 * 0.5f},
+                                                     0.5);
+        const auto t3_nonforced = makeForwardPhantom(template_phantom,
+                                                     n3,
+                                                     EdgeWeight{osrm::from_alias<int>(wn3) / 2},
+                                                     EdgeDuration{osrm::from_alias<int>(dn3) / 2},
+                                                     EdgeDistance{distn3 * 0.5f},
+                                                     0.5);
+
+        // (a) non-forced source + forced candidate -> forced target
+        for (const auto &src_cands : {osrm::engine::PhantomNodeCandidates{s1_nonforced, s2_forced},
+                                      osrm::engine::PhantomNodeCandidates{s2_forced, s1_nonforced}})
+        {
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {src_cands, {t2_forced}};
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+            const auto res = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+            BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+            BOOST_CHECK_EQUAL(res.first[0], expected_12_nf_dur);
+            BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - expected_12_nf_dist, 1e-2f);
+        }
+
+        // (b) forced source -> forced + non-forced target
+        for (const auto &tgt_cands : {osrm::engine::PhantomNodeCandidates{t2_forced, t3_nonforced},
+                                      osrm::engine::PhantomNodeCandidates{t3_nonforced, t2_forced}})
+        {
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {{s2_forced}, tgt_cands};
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+            const auto res = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+            BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+            BOOST_CHECK_EQUAL(res.first[0], expected_23_nf_dur);
+            BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - expected_23_nf_dist, 1e-2f);
+        }
+
+        // (c) both ends mix forced + non-forced (low vs high approach on non-forced ends)
+        for (const auto nf_approach : {EdgeWeight{0}, high_approach})
+        {
+            const auto s1_mix = makeForwardPhantom(template_phantom,
+                                                   n1,
+                                                   EdgeWeight{osrm::from_alias<int>(wn1) / 2},
+                                                   EdgeDuration{osrm::from_alias<int>(dn1) / 2},
+                                                   EdgeDistance{distn1 * 0.5f},
+                                                   0.5,
+                                                   nf_approach);
+            const auto t3_mix = makeForwardPhantom(template_phantom,
+                                                   n3,
+                                                   EdgeWeight{osrm::from_alias<int>(wn3) / 2},
+                                                   EdgeDuration{osrm::from_alias<int>(dn3) / 2},
+                                                   EdgeDistance{distn3 * 0.5f},
+                                                   0.5,
+                                                   nf_approach);
+
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {{s1_mix, s2_forced},
+                                                                            {t2_forced, t3_mix}};
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+            const auto res = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+            BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+            if (nf_approach == EdgeWeight{0})
+            {
+                BOOST_CHECK_EQUAL(res.first[0], expected_3c_low_dur);
+                BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - expected_3c_low_dist,
+                                  1e-2f);
+            }
+            else
+            {
+                BOOST_CHECK_EQUAL(res.first[0], expected_n2_loop_dur);
+                BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - expected_n2_loop_dist,
+                                  1e-2f);
+            }
+        }
+
+        // (d) overlapping non-forced N1 (direct legal) + overlapping forced N2 (direct illegal):
+        //     test both low approach on N1 (direct N1->N1 wins) and high approach on N1
+        //     (detour via N2 wins).
+        for (const auto n1_approach : {EdgeWeight{0}, high_approach})
+        {
+            const auto s1_direct = makeForwardPhantom(template_phantom,
+                                                      n1,
+                                                      EdgeWeight{osrm::from_alias<int>(wn1) / 4},
+                                                      EdgeDuration{osrm::from_alias<int>(dn1) / 4},
+                                                      EdgeDistance{distn1 * 0.25f},
+                                                      0.25,
+                                                      n1_approach);
+            const auto t1_direct =
+                makeForwardPhantom(template_phantom,
+                                   n1,
+                                   EdgeWeight{(osrm::from_alias<int>(wn1) * 3) / 4},
+                                   EdgeDuration{(osrm::from_alias<int>(dn1) * 3) / 4},
+                                   EdgeDistance{distn1 * 0.75f},
+                                   0.75,
+                                   n1_approach);
+
+            const std::vector<osrm::engine::PhantomNodeCandidates> cands = {{s1_direct, s2_forced},
+                                                                            {t1_direct, t2_forced}};
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+            const auto res = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+            BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+            if (n1_approach == EdgeWeight{0})
+            {
+                const auto direct_n1_dur =
+                    s1_direct.GetForwardDurationAsSource() + t1_direct.GetForwardDurationAsTarget();
+                const float direct_n1_dist =
+                    osrm::from_alias<float>(s1_direct.GetForwardDistanceAsSource()) +
+                    osrm::from_alias<float>(t1_direct.GetForwardDistanceAsTarget());
+                BOOST_CHECK_EQUAL(res.first[0], direct_n1_dur);
+                BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - direct_n1_dist, 1e-2f);
+            }
+            else
+            {
+                BOOST_CHECK_EQUAL(res.first[0], expected_n2_loop_dur);
+                BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - expected_n2_loop_dist,
+                                  1e-2f);
+            }
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_equal_weight_termination)
+{
+    namespace ra = osrm::engine::routing_algorithms;
+    using MLD = ra::mld::Algorithm;
+
+    osrm::engine::ImmutableProvider<MLD> provider(
+        osrm::storage::StorageConfig(OSRM_TEST_DATA_DIR "/mld/monaco.osrm"));
+    osrm::engine::api::BaseParameters params;
+    const auto facade = provider.Get(params);
+    BOOST_REQUIRE(facade);
+
+    osrm::engine::SearchEngineData<MLD> engine_data;
+    const auto &partition = facade->GetMultiLevelPartition();
+
+    // Find a target node v and two distinct incoming level-0 edges u1 -> v (weight w1) and
+    // u2 -> v (weight w2) in the same level-1 cell such that:
+    //   1) u2 -> v is the minimum-weight incoming edge of v (w2 == min_in(v) > 0),
+    //   2) w1 > w2,
+    //   3) every outgoing level-0 edge from u1 has weight >= w1 - w2.
+    // Seeding forward with {(u1, 0), (u2, w1 - w2)} and reverse with {(v, 0)} guarantees that
+    // the worse-duration path u1 -> v sets best_weight = w1 first, at which point
+    // forward_min = w1 - w2 (at u2) and reverse_min = w2 (at u2), so
+    // lower_bound = forward_min + reverse_min == w1 == best_weight BEFORE u2 is popped in either
+    // heap (under both heap-size balancing and strict alternation). Stopping on
+    // lower_bound >= best_weight would return the worse duration/distance; only
+    // lower_bound > best_weight finds the better equal-weight path via u2.
+    struct EdgeInfo
+    {
+        NodeID From;
+        EdgeWeight Weight;
+        EdgeDuration Duration;
+        EdgeDistance Distance;
+    };
+
+    NodeID target_node = SPECIAL_NODEID;
+    EdgeInfo e_heavy{};
+    EdgeInfo e_light{};
+
+    const auto num_nodes = facade->GetNumberOfNodes();
+    for (NodeID v = 0; v < num_nodes && target_node == SPECIAL_NODEID; ++v)
+    {
+        if (facade->ExcludeNode(v))
+            continue;
+        const auto cell_v = partition.GetCell(1, v);
+
+        std::vector<EdgeInfo> incoming;
+        EdgeWeight min_in = INVALID_EDGE_WEIGHT;
+        for (const auto edge : facade->GetBorderEdgeRange(0, v))
+        {
+            if (!facade->IsBackwardEdge(edge))
+                continue;
+            const NodeID u = facade->GetTarget(edge);
+            if (u == v || facade->ExcludeNode(u))
+                continue;
+            const auto &data = facade->GetEdgeData(edge);
+            const auto tw =
+                facade->GetNodeWeight(u) +
+                osrm::alias_cast<EdgeWeight>(facade->GetWeightPenaltyForEdgeID(data.turn_id));
+            const auto td =
+                facade->GetNodeDuration(u) +
+                osrm::alias_cast<EdgeDuration>(facade->GetDurationPenaltyForEdgeID(data.turn_id));
+            const auto ndist = facade->GetNodeDistance(u);
+            if (tw <= EdgeWeight{0})
+                continue;
+            min_in = std::min(min_in, tw);
+            if (std::none_of(incoming.begin(),
+                             incoming.end(),
+                             [u](const EdgeInfo &e) { return e.From == u; }))
+            {
+                incoming.push_back({u, tw, td, ndist});
+            }
+        }
+        if (incoming.size() < 2 || min_in == INVALID_EDGE_WEIGHT)
+            continue;
+
+        // Pick light edge with weight == min_in and same L1 cell as v.
+        auto light_it =
+            std::find_if(incoming.begin(),
+                         incoming.end(),
+                         [&](const EdgeInfo &e)
+                         { return e.Weight == min_in && partition.GetCell(1, e.From) == cell_v; });
+        if (light_it == incoming.end())
+            continue;
+
+        // Pick heavy edge with w1 > w2, same L1 cell, and min_out(u1) >= w1 - w2.
+        for (const auto &cand : incoming)
+        {
+            if (cand.From == light_it->From || cand.Weight <= light_it->Weight ||
+                partition.GetCell(1, cand.From) != cell_v)
+                continue;
+
+            const auto delta = cand.Weight - light_it->Weight;
+            bool all_out_ge_delta = true;
+            for (const auto oe : facade->GetBorderEdgeRange(0, cand.From))
+            {
+                if (!facade->IsForwardEdge(oe))
+                    continue;
+                const NodeID nxt = facade->GetTarget(oe);
+                if (facade->ExcludeNode(nxt))
+                    continue;
+                const auto &odata = facade->GetEdgeData(oe);
+                const auto otw =
+                    facade->GetNodeWeight(cand.From) +
+                    osrm::alias_cast<EdgeWeight>(facade->GetWeightPenaltyForEdgeID(odata.turn_id));
+                if (otw < delta || (nxt == light_it->From && otw == delta))
+                {
+                    all_out_ge_delta = false;
+                    break;
+                }
+            }
+            if (!all_out_ge_delta)
+                continue;
+
+            target_node = v;
+            e_light = *light_it;
+            e_heavy = cand;
+            break;
+        }
+    }
+    BOOST_REQUIRE_NE(target_node, SPECIAL_NODEID);
+    BOOST_REQUIRE_GT(e_heavy.Weight, e_light.Weight);
+
+    const auto template_phantom =
+        get_single_phantom_candidates(*facade, get_locations_in_big_component()[0]).front();
+
+    const auto tgt = makeForwardPhantom(template_phantom,
+                                        target_node,
+                                        EdgeWeight{0},
+                                        EdgeDuration{0},
+                                        EdgeDistance{0.0f},
+                                        0.0,
+                                        EdgeWeight{0},
+                                        EdgeDuration{0},
+                                        EdgeDistance{0.0f});
+    const auto delta_w = e_heavy.Weight - e_light.Weight;
+
+    // 1) Better duration appears only at lower_bound == best_weight (with worse distance on the
+    //    better-duration path so both calculate_distance=true and false must pick better_d).
+    {
+        const auto better_d = std::max(e_heavy.Duration, e_light.Duration) + EdgeDuration{100};
+        const auto worse_d = better_d + EdgeDuration{75};
+        const float worse_dist = std::max(osrm::from_alias<float>(e_heavy.Distance),
+                                          osrm::from_alias<float>(e_light.Distance)) +
+                                 200.0f;
+        const float better_dist = std::max(osrm::from_alias<float>(e_heavy.Distance),
+                                           osrm::from_alias<float>(e_light.Distance)) +
+                                  10.0f;
+
+        const auto p_heavy_worse = makeForwardPhantom(
+            template_phantom,
+            e_heavy.From,
+            EdgeWeight{0},
+            EdgeDuration{0},
+            EdgeDistance{0.0f},
+            0.0,
+            EdgeWeight{0},
+            worse_d - e_heavy.Duration,
+            EdgeDistance{better_dist - osrm::from_alias<float>(e_heavy.Distance)});
+        const auto p_light_better = makeForwardPhantom(
+            template_phantom,
+            e_light.From,
+            EdgeWeight{0},
+            EdgeDuration{0},
+            EdgeDistance{0.0f},
+            0.0,
+            delta_w,
+            better_d - e_light.Duration,
+            EdgeDistance{worse_dist - osrm::from_alias<float>(e_light.Distance)});
+
+        // Verify no alternate path from u1 -> v beats weight w1.
+        const std::vector<osrm::engine::PhantomNodeCandidates> cands = {
+            {p_heavy_worse, p_light_better}, {tgt}};
+        const auto ref = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1, 1}, true);
+        BOOST_REQUIRE_EQUAL(ref.first.size(), 2u);
+        BOOST_REQUIRE_EQUAL(ref.first[0], better_d);
+
+        for (const bool calc_dist : {true, false})
+        {
+            check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, calc_dist);
+            const auto res = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, calc_dist);
+            BOOST_REQUIRE_EQUAL(res.first.size(), 1u);
+            BOOST_CHECK_EQUAL(res.first[0], better_d);
+            if (calc_dist)
+            {
+                BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
+                BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - worse_dist, 1e-2f);
+            }
+            else
+            {
+                BOOST_CHECK(res.second.empty());
+            }
+        }
+    }
+
+    // 2) Equal weight + equal duration, better distance appears only at lower_bound == best_weight.
+    {
+        const auto tie_d = std::max(e_heavy.Duration, e_light.Duration) + EdgeDuration{100};
+        const float better_dist = std::max(osrm::from_alias<float>(e_heavy.Distance),
+                                           osrm::from_alias<float>(e_light.Distance)) +
+                                  50.0f;
+        const float worse_dist = better_dist + 25.0f;
+
+        const auto p_heavy_worse = makeForwardPhantom(
+            template_phantom,
+            e_heavy.From,
+            EdgeWeight{0},
+            EdgeDuration{0},
+            EdgeDistance{0.0f},
+            0.0,
+            EdgeWeight{0},
+            tie_d - e_heavy.Duration,
+            EdgeDistance{worse_dist - osrm::from_alias<float>(e_heavy.Distance)});
+        const auto p_light_better = makeForwardPhantom(
+            template_phantom,
+            e_light.From,
+            EdgeWeight{0},
+            EdgeDuration{0},
+            EdgeDistance{0.0f},
+            0.0,
+            delta_w,
+            tie_d - e_light.Duration,
+            EdgeDistance{better_dist - osrm::from_alias<float>(e_light.Distance)});
+
+        const std::vector<osrm::engine::PhantomNodeCandidates> cands = {
+            {p_heavy_worse, p_light_better}, {tgt}};
+
+        check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, true);
+        check_mld_one_to_one_parity(engine_data, *facade, cands, 0, 1, false);
+
+        const auto res_dist = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, true);
+        const auto res_nodist = ra::manyToManySearch(engine_data, *facade, cands, {0}, {1}, false);
+        BOOST_REQUIRE_EQUAL(res_dist.first.size(), 1u);
+        BOOST_REQUIRE_EQUAL(res_dist.second.size(), 1u);
+        BOOST_REQUIRE_EQUAL(res_nodist.first.size(), 1u);
+        BOOST_CHECK_EQUAL(res_dist.first[0], tie_d);
+        BOOST_CHECK_EQUAL(res_nodist.first[0], tie_d);
+        BOOST_CHECK_SMALL(osrm::from_alias<float>(res_dist.second[0]) - better_dist, 1e-2f);
+        BOOST_CHECK(res_nodist.second.empty());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_distance_flag_strict_parity)
+{
+    namespace ra = osrm::engine::routing_algorithms;
+    using MLD = ra::mld::Algorithm;
+
+    osrm::engine::ImmutableProvider<MLD> provider(
+        osrm::storage::StorageConfig(OSRM_TEST_DATA_DIR "/mld/monaco.osrm"));
+    osrm::engine::api::BaseParameters params;
+    const auto facade = provider.Get(params);
+    BOOST_REQUIRE(facade);
+
+    osrm::engine::SearchEngineData<MLD> engine_data;
+
+    std::vector<Location> coords = get_locations_in_big_component();
+    const auto small = get_locations_in_small_component();
+    const auto split = get_split_trace_locations();
+    coords.insert(coords.end(), small.begin(), small.end());
+    coords.insert(coords.end(), split.begin(), split.end());
+    coords.push_back(get_dummy_location());
+
+    std::vector<osrm::engine::PhantomNodeCandidates> candidates;
+    for (const auto &coord : coords)
+    {
+        candidates.push_back(get_single_phantom_candidates(*facade, coord));
+    }
+
+    // Strict duration equality between calculate_distance=false and calculate_distance=true
+    // across all real coordinate pairs (same-coord, short, long).
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+    {
+        for (std::size_t j = 0; j < candidates.size(); ++j)
+        {
+            const auto with_dist =
+                ra::manyToManySearch(engine_data, *facade, candidates, {i}, {j}, true);
+            const auto without_dist =
+                ra::manyToManySearch(engine_data, *facade, candidates, {i}, {j}, false);
+
+            BOOST_REQUIRE_EQUAL(with_dist.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(without_dist.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(with_dist.second.size(), 1u);
+            BOOST_CHECK(without_dist.second.empty());
+            BOOST_CHECK_EQUAL(with_dist.first[0], without_dist.first[0]);
+
+            const float dist = osrm::from_alias<float>(with_dist.second[0]);
+            if (with_dist.first[0] == MAXIMAL_EDGE_DURATION)
+            {
+                BOOST_CHECK_EQUAL(with_dist.second[0], MAXIMAL_EDGE_DISTANCE);
+            }
+            else
+            {
+                BOOST_CHECK_GE(dist, 0.0f);
+                BOOST_CHECK(!std::signbit(dist));
+            }
+        }
+    }
+
+    // Deliberately graph-disconnected valid-node pair (isolated 2-node cycle paired with a main
+    // component node) so non-empty heaps run to exhaustion in both directions and both
+    // calculate_distance modes, explicitly exercising the unreachable sentinel branch.
+    {
+        auto get_neighbors = [&](const NodeID u, const bool forward)
+        {
+            std::vector<NodeID> neighbors;
+            for (const auto edge : facade->GetBorderEdgeRange(0, u))
+            {
+                if (forward ? !facade->IsForwardEdge(edge) : !facade->IsBackwardEdge(edge))
+                    continue;
+                const NodeID v = facade->GetTarget(edge);
+                if (!facade->ExcludeNode(v))
+                    neighbors.push_back(v);
+            }
+            return neighbors;
+        };
+
+        const auto &main_phantom = candidates[0].front();
+        NodeID isolated_node = SPECIAL_NODEID;
+        const auto num_nodes = facade->GetNumberOfNodes();
+        for (NodeID u = 0; u < num_nodes; ++u)
+        {
+            if (facade->ExcludeNode(u))
+                continue;
+            const auto out_u = get_neighbors(u, true);
+            const auto in_u = get_neighbors(u, false);
+            if (out_u.size() != 1 || in_u.size() != 1 || out_u[0] != in_u[0] || out_u[0] == u)
+                continue;
+            const NodeID a = out_u[0];
+            const auto out_a = get_neighbors(a, true);
+            const auto in_a = get_neighbors(a, false);
+            if (out_a.size() != 1 || in_a.size() != 1 || out_a[0] != u || in_a[0] != u)
+                continue;
+            if ((main_phantom.forward_segment_id.enabled &&
+                 (main_phantom.forward_segment_id.id == u ||
+                  main_phantom.forward_segment_id.id == a)) ||
+                (main_phantom.reverse_segment_id.enabled &&
+                 (main_phantom.reverse_segment_id.id == u ||
+                  main_phantom.reverse_segment_id.id == a)))
+            {
+                continue;
+            }
+            isolated_node = u;
+            break;
+        }
+        BOOST_REQUIRE_NE(isolated_node, SPECIAL_NODEID);
+
+        const auto iso_phantom = makeForwardPhantom(
+            main_phantom, isolated_node, EdgeWeight{0}, EdgeDuration{0}, EdgeDistance{0.0f}, 0.0);
+        const std::vector<osrm::engine::PhantomNodeCandidates> disconnected = {candidates[0],
+                                                                               {iso_phantom}};
+
+        for (const auto &[src_idx, dst_idx] :
+             std::vector<std::pair<std::size_t, std::size_t>>{{0, 1}, {1, 0}})
+        {
+            check_mld_one_to_one_parity(engine_data, *facade, disconnected, src_idx, dst_idx, true);
+            check_mld_one_to_one_parity(
+                engine_data, *facade, disconnected, src_idx, dst_idx, false);
+
+            const auto with_dist = ra::manyToManySearch(
+                engine_data, *facade, disconnected, {src_idx}, {dst_idx}, true);
+            const auto without_dist = ra::manyToManySearch(
+                engine_data, *facade, disconnected, {src_idx}, {dst_idx}, false);
+
+            BOOST_REQUIRE_EQUAL(with_dist.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(without_dist.first.size(), 1u);
+            BOOST_REQUIRE_EQUAL(with_dist.second.size(), 1u);
+            BOOST_CHECK(without_dist.second.empty());
+            BOOST_REQUIRE_EQUAL(with_dist.first[0], MAXIMAL_EDGE_DURATION);
+            BOOST_REQUIRE_EQUAL(without_dist.first[0], MAXIMAL_EDGE_DURATION);
+            BOOST_CHECK_EQUAL(with_dist.second[0], MAXIMAL_EDGE_DISTANCE);
+        }
+    }
+
+    // Strict parity through public OSRM::Table API: Duration-only vs All vs Distance-only.
+    auto get_single_table_cell = [](const osrm::json::Object &obj,
+                                    const std::string &key) -> const osrm::json::Value &
+    {
+        const auto it = obj.values.find(key);
+        BOOST_REQUIRE(it != obj.values.end());
+        BOOST_REQUIRE(std::holds_alternative<osrm::json::Array>(it->second));
+        const auto &rows = std::get<osrm::json::Array>(it->second).values;
+        BOOST_REQUIRE_EQUAL(rows.size(), 1u);
+        BOOST_REQUIRE(std::holds_alternative<osrm::json::Array>(rows[0]));
+        const auto &cols = std::get<osrm::json::Array>(rows[0]).values;
+        BOOST_REQUIRE_EQUAL(cols.size(), 1u);
+        return cols[0];
+    };
+
+    auto osrm = getOSRM(OSRM_TEST_DATA_DIR "/mld/monaco.osrm", osrm::EngineConfig::Algorithm::MLD);
+    for (const auto &[src_idx, dst_idx] :
+         std::vector<std::pair<std::size_t, std::size_t>>{{0, 0}, {0, 2}, {2, 1}, {0, 3}})
+    {
+        osrm::TableParameters p_all;
+        p_all.coordinates = {coords[0], coords[1], coords[2], coords[3]};
+        p_all.sources = {src_idx};
+        p_all.destinations = {dst_idx};
+        p_all.annotations = osrm::TableParameters::AnnotationsType::All;
+
+        osrm::TableParameters p_dur = p_all;
+        p_dur.annotations = osrm::TableParameters::AnnotationsType::Duration;
+
+        osrm::TableParameters p_dist = p_all;
+        p_dist.annotations = osrm::TableParameters::AnnotationsType::Distance;
+
+        osrm::json::Object r_all;
+        osrm::json::Object r_dur;
+        osrm::json::Object r_dist;
+        BOOST_REQUIRE(osrm.Table(p_all, r_all) == osrm::Status::Ok);
+        BOOST_REQUIRE(osrm.Table(p_dur, r_dur) == osrm::Status::Ok);
+        BOOST_REQUIRE(osrm.Table(p_dist, r_dist) == osrm::Status::Ok);
+
+        const auto &all_dur_val = get_single_table_cell(r_all, "durations");
+        const auto &dur_only_val = get_single_table_cell(r_dur, "durations");
+        const auto &all_dist_val = get_single_table_cell(r_all, "distances");
+        const auto &dist_only_val = get_single_table_cell(r_dist, "distances");
+
+        BOOST_REQUIRE_EQUAL(all_dur_val.index(), dur_only_val.index());
+        BOOST_REQUIRE_EQUAL(all_dist_val.index(), dist_only_val.index());
+        BOOST_REQUIRE_EQUAL(all_dur_val.index(), all_dist_val.index());
+        BOOST_REQUIRE(std::holds_alternative<osrm::json::Number>(all_dur_val));
+
+        BOOST_CHECK_EQUAL(std::get<osrm::json::Number>(all_dur_val).value,
+                          std::get<osrm::json::Number>(dur_only_val).value);
+        const double all_dist = std::get<osrm::json::Number>(all_dist_val).value;
+        BOOST_CHECK_EQUAL(all_dist, std::get<osrm::json::Number>(dist_only_val).value);
+        BOOST_CHECK_GE(all_dist, 0.0);
+        BOOST_CHECK(!std::signbit(all_dist));
+
+        BOOST_CHECK(r_dur.values.find("distances") == r_dur.values.end());
+        BOOST_CHECK(r_dist.values.find("durations") == r_dist.values.end());
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
