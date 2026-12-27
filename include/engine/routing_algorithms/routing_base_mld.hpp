@@ -300,7 +300,7 @@ struct TableSearchResult
     EdgeDistance Distance = MAXIMAL_EDGE_DISTANCE;
 };
 
-template <bool TRACK_DISTANCE = true, typename Heap>
+template <typename Heap>
 void insertOrUpdate(Heap &heap,
                     const NodeID node,
                     const EdgeWeight weight,
@@ -318,25 +318,11 @@ void insertOrUpdate(Heap &heap,
     {
         if constexpr (IS_MANY_TO_MANY)
         {
-            const bool is_better = [&]()
-            {
-                if constexpr (TRACK_DISTANCE)
-                {
-                    return std::tie(weight, data.duration, data.distance, data.parent) <
-                           std::tie(heapNode->weight,
-                                    heapNode->data.duration,
-                                    heapNode->data.distance,
-                                    heapNode->data.parent);
-                }
-                else
-                {
-                    return std::tie(weight, data.duration, data.parent) <
-                           std::tie(
-                               heapNode->weight, heapNode->data.duration, heapNode->data.parent);
-                }
-            }();
-
-            if (is_better)
+            if (std::tie(weight, data.duration, data.distance, data.parent) <
+                std::tie(heapNode->weight,
+                         heapNode->data.duration,
+                         heapNode->data.distance,
+                         heapNode->data.parent))
             {
                 const bool weight_decreased = weight < heapNode->weight;
                 heapNode->data = data;
@@ -371,11 +357,7 @@ inline bool isRepresentableTableDuration(const std::int64_t duration)
            duration < from_alias<std::int64_t>(MAXIMAL_EDGE_DURATION);
 }
 
-template <bool DIRECTION,
-          bool TRACK_DISTANCE = true,
-          typename Algorithm,
-          typename Heap,
-          typename... Args>
+template <bool DIRECTION, typename Algorithm, typename Heap, typename... Args>
 inline void relaxBorderEdgesImpl(const DataFacade<Algorithm> &facade,
                                  Heap &query_heap,
                                  const NodeID node,
@@ -439,25 +421,12 @@ inline void relaxBorderEdgesImpl(const DataFacade<Algorithm> &facade,
 
                     const EdgeWeight to_weight{static_cast<std::int32_t>(to_weight_64)};
                     const EdgeDuration to_duration{static_cast<std::int32_t>(to_duration_64)};
-
-                    if constexpr (TRACK_DISTANCE)
-                    {
-                        const auto node_distance = facade.GetNodeDistance(node_id);
-                        const EdgeDistance to_distance = data.distance + node_distance;
-                        insertOrUpdate<TRACK_DISTANCE>(
-                            query_heap,
-                            to,
-                            to_weight,
-                            {node, false, to_duration, to_distance, data.approach});
-                    }
-                    else
-                    {
-                        insertOrUpdate<TRACK_DISTANCE>(
-                            query_heap,
-                            to,
-                            to_weight,
-                            {node, false, to_duration, EdgeDistance{0.0f}, data.approach});
-                    }
+                    const auto node_distance = facade.GetNodeDistance(node_id);
+                    const EdgeDistance to_distance = data.distance + node_distance;
+                    insertOrUpdate(query_heap,
+                                   to,
+                                   to_weight,
+                                   {node, false, to_duration, to_distance, data.approach});
                 }
                 else
                 {
@@ -483,11 +452,7 @@ inline void relaxBorderEdgesImpl(const DataFacade<Algorithm> &facade,
     }
 }
 
-template <bool DIRECTION,
-          bool TRACK_DISTANCE = true,
-          typename Algorithm,
-          typename Heap,
-          typename... Args>
+template <bool DIRECTION, typename Algorithm, typename Heap, typename... Args>
 inline void relaxBorderEdges(const DataFacade<Algorithm> &facade,
                              Heap &query_heap,
                              const NodeID node,
@@ -496,20 +461,19 @@ inline void relaxBorderEdges(const DataFacade<Algorithm> &facade,
                              const LevelID level,
                              const Args &...args)
 {
-    relaxBorderEdgesImpl<DIRECTION, TRACK_DISTANCE>(
+    relaxBorderEdgesImpl<DIRECTION>(
         facade, query_heap, node, weight, data, level, nullptr, args...);
 }
 
-template <bool TRACK_DISTANCE = true>
 inline bool updateTableMeeting(TableSearchResult &best,
                                const NodeID middle,
                                const EdgeWeight fwd_weight,
                                const EdgeDuration fwd_duration,
-                               [[maybe_unused]] const EdgeDistance fwd_distance,
+                               const EdgeDistance fwd_distance,
                                const EdgeWeight fwd_approach,
                                const EdgeWeight rev_weight,
                                const EdgeDuration rev_duration,
-                               [[maybe_unused]] const EdgeDistance rev_distance,
+                               const EdgeDistance rev_distance,
                                const EdgeWeight rev_approach)
 {
     BOOST_ASSERT(fwd_approach >= EdgeWeight{0});
@@ -543,42 +507,26 @@ inline bool updateTableMeeting(TableSearchResult &best,
     }
 
     const auto path_duration = EdgeDuration{static_cast<std::int32_t>(path_duration_64)};
-    if constexpr (TRACK_DISTANCE)
+    // std::max(+0.0f, x) returns its first argument (+0.0f) when x is negative or -0.0f,
+    // guarding against -1 ULP float32 residuals and negative zero.
+    const auto path_distance = std::max(EdgeDistance{0.0f}, fwd_distance + rev_distance);
+    if (std::tie(path_weight, path_duration, path_distance) <
+        std::tie(best.Weight, best.Duration, best.Distance))
     {
-        // std::max(+0.0f, x) returns its first argument (+0.0f) when x is negative or -0.0f,
-        // guarding against -1 ULP float32 residuals and negative zero.
-        const auto path_distance = std::max(EdgeDistance{0.0f}, fwd_distance + rev_distance);
-        if (std::tie(path_weight, path_duration, path_distance) <
-            std::tie(best.Weight, best.Duration, best.Distance))
-        {
-            best.Middle = middle;
-            best.Weight = path_weight;
-            best.Duration = path_duration;
-            best.Distance = path_distance;
-        }
-    }
-    else
-    {
-        if (std::tie(path_weight, path_duration) < std::tie(best.Weight, best.Duration))
-        {
-            best.Middle = middle;
-            best.Weight = path_weight;
-            best.Duration = path_duration;
-        }
+        best.Middle = middle;
+        best.Weight = path_weight;
+        best.Duration = path_duration;
+        best.Distance = path_distance;
     }
 
     return true;
 }
 
-template <bool DIRECTION,
-          bool TRACK_DISTANCE = true,
-          typename Algorithm,
-          typename Heap,
-          typename... Args>
+template <bool DIRECTION, typename Algorithm, typename Heap, typename... Args>
 inline void relaxOutgoingEdgesImpl(const DataFacade<Algorithm> &facade,
                                    Heap &forward_heap,
                                    const typename Heap::HeapNode &heapNode,
-                                   [[maybe_unused]] bool *truncated,
+                                   bool *truncated,
                                    const Args &...args)
 {
     const auto &partition = facade.GetMultiLevelPartition();
@@ -621,7 +569,7 @@ inline void relaxOutgoingEdgesImpl(const DataFacade<Algorithm> &facade,
             }();
             [[maybe_unused]] auto distance = [&]() -> auto
             {
-                if constexpr (IS_MAP_MATCHING || (IS_MANY_TO_MANY && TRACK_DISTANCE))
+                if constexpr (IS_MAP_MATCHING || IS_MANY_TO_MANY)
                 {
                     return cell.GetOutDistance(heapNode.node).begin();
                 }
@@ -654,30 +602,15 @@ inline void relaxOutgoingEdgesImpl(const DataFacade<Algorithm> &facade,
                             const EdgeWeight to_weight{static_cast<std::int32_t>(to_weight_64)};
                             const EdgeDuration to_duration{
                                 static_cast<std::int32_t>(to_duration_64)};
-
-                            if constexpr (TRACK_DISTANCE)
-                            {
-                                const EdgeDistance to_distance = heapNode.data.distance + *distance;
-                                insertOrUpdate<TRACK_DISTANCE>(forward_heap,
-                                                               to,
-                                                               to_weight,
-                                                               {heapNode.node,
-                                                                true,
-                                                                to_duration,
-                                                                to_distance,
-                                                                heapNode.data.approach});
-                            }
-                            else
-                            {
-                                insertOrUpdate<TRACK_DISTANCE>(forward_heap,
-                                                               to,
-                                                               to_weight,
-                                                               {heapNode.node,
-                                                                true,
-                                                                to_duration,
-                                                                EdgeDistance{0.0f},
-                                                                heapNode.data.approach});
-                            }
+                            const EdgeDistance to_distance = heapNode.data.distance + *distance;
+                            insertOrUpdate(forward_heap,
+                                           to,
+                                           to_weight,
+                                           {heapNode.node,
+                                            true,
+                                            to_duration,
+                                            to_distance,
+                                            heapNode.data.approach});
                         }
                         else if (truncated != nullptr)
                         {
@@ -706,7 +639,7 @@ inline void relaxOutgoingEdgesImpl(const DataFacade<Algorithm> &facade,
                 {
                     ++duration;
                 }
-                if constexpr (IS_MAP_MATCHING || (IS_MANY_TO_MANY && TRACK_DISTANCE))
+                if constexpr (IS_MAP_MATCHING || IS_MANY_TO_MANY)
                 {
                     ++distance;
                 }
@@ -731,7 +664,7 @@ inline void relaxOutgoingEdgesImpl(const DataFacade<Algorithm> &facade,
             }();
             [[maybe_unused]] auto distance = [&]() -> auto
             {
-                if constexpr (IS_MAP_MATCHING || (IS_MANY_TO_MANY && TRACK_DISTANCE))
+                if constexpr (IS_MAP_MATCHING || IS_MANY_TO_MANY)
                 {
                     return cell.GetInDistance(heapNode.node).begin();
                 }
@@ -764,30 +697,15 @@ inline void relaxOutgoingEdgesImpl(const DataFacade<Algorithm> &facade,
                             const EdgeWeight to_weight{static_cast<std::int32_t>(to_weight_64)};
                             const EdgeDuration to_duration{
                                 static_cast<std::int32_t>(to_duration_64)};
-
-                            if constexpr (TRACK_DISTANCE)
-                            {
-                                const EdgeDistance to_distance = heapNode.data.distance + *distance;
-                                insertOrUpdate<TRACK_DISTANCE>(forward_heap,
-                                                               to,
-                                                               to_weight,
-                                                               {heapNode.node,
-                                                                true,
-                                                                to_duration,
-                                                                to_distance,
-                                                                heapNode.data.approach});
-                            }
-                            else
-                            {
-                                insertOrUpdate<TRACK_DISTANCE>(forward_heap,
-                                                               to,
-                                                               to_weight,
-                                                               {heapNode.node,
-                                                                true,
-                                                                to_duration,
-                                                                EdgeDistance{0.0f},
-                                                                heapNode.data.approach});
-                            }
+                            const EdgeDistance to_distance = heapNode.data.distance + *distance;
+                            insertOrUpdate(forward_heap,
+                                           to,
+                                           to_weight,
+                                           {heapNode.node,
+                                            true,
+                                            to_duration,
+                                            to_distance,
+                                            heapNode.data.approach});
                         }
                         else if (truncated != nullptr)
                         {
@@ -816,7 +734,7 @@ inline void relaxOutgoingEdgesImpl(const DataFacade<Algorithm> &facade,
                 {
                     ++duration;
                 }
-                if constexpr (IS_MAP_MATCHING || (IS_MANY_TO_MANY && TRACK_DISTANCE))
+                if constexpr (IS_MAP_MATCHING || IS_MANY_TO_MANY)
                 {
                     ++distance;
                 }
@@ -825,21 +743,17 @@ inline void relaxOutgoingEdgesImpl(const DataFacade<Algorithm> &facade,
     }
 
     // Boundary edges
-    relaxBorderEdgesImpl<DIRECTION, TRACK_DISTANCE>(facade,
-                                                    forward_heap,
-                                                    heapNode.node,
-                                                    heapNode.weight,
-                                                    heapNode.data,
-                                                    level,
-                                                    truncated,
-                                                    args...);
+    relaxBorderEdgesImpl<DIRECTION>(facade,
+                                    forward_heap,
+                                    heapNode.node,
+                                    heapNode.weight,
+                                    heapNode.data,
+                                    level,
+                                    truncated,
+                                    args...);
 }
 
-template <bool DIRECTION,
-          bool TRACK_DISTANCE = true,
-          typename Algorithm,
-          typename Heap,
-          typename... Args>
+template <bool DIRECTION, typename Algorithm, typename Heap, typename... Args>
     requires std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>
 inline void tableRoutingStep(const DataFacade<Algorithm> &facade,
                              Heap &forward_heap,
@@ -857,52 +771,44 @@ inline void tableRoutingStep(const DataFacade<Algorithm> &facade,
     {
         if constexpr (DIRECTION == FORWARD_DIRECTION)
         {
-            updateTableMeeting<TRACK_DISTANCE>(best,
-                                               heap_node.node,
-                                               heap_node.weight,
-                                               heap_node.data.duration,
-                                               heap_node.data.distance,
-                                               heap_node.data.approach,
-                                               reverse_heap_node->weight,
-                                               reverse_heap_node->data.duration,
-                                               reverse_heap_node->data.distance,
-                                               reverse_heap_node->data.approach);
+            updateTableMeeting(best,
+                               heap_node.node,
+                               heap_node.weight,
+                               heap_node.data.duration,
+                               heap_node.data.distance,
+                               heap_node.data.approach,
+                               reverse_heap_node->weight,
+                               reverse_heap_node->data.duration,
+                               reverse_heap_node->data.distance,
+                               reverse_heap_node->data.approach);
         }
         else
         {
-            updateTableMeeting<TRACK_DISTANCE>(best,
-                                               heap_node.node,
-                                               reverse_heap_node->weight,
-                                               reverse_heap_node->data.duration,
-                                               reverse_heap_node->data.distance,
-                                               reverse_heap_node->data.approach,
-                                               heap_node.weight,
-                                               heap_node.data.duration,
-                                               heap_node.data.distance,
-                                               heap_node.data.approach);
+            updateTableMeeting(best,
+                               heap_node.node,
+                               reverse_heap_node->weight,
+                               reverse_heap_node->data.duration,
+                               reverse_heap_node->data.distance,
+                               reverse_heap_node->data.approach,
+                               heap_node.weight,
+                               heap_node.data.duration,
+                               heap_node.data.distance,
+                               heap_node.data.approach);
         }
     }
 
     // Relax outgoing edges from node
-    relaxOutgoingEdgesImpl<DIRECTION, TRACK_DISTANCE>(
-        facade, forward_heap, heap_node, truncated, args...);
+    relaxOutgoingEdgesImpl<DIRECTION>(facade, forward_heap, heap_node, truncated, args...);
 }
 
 } // namespace detail
 
-template <bool DIRECTION,
-          bool TRACK_DISTANCE = true,
-          typename Algorithm,
-          typename Heap,
-          typename... Args>
+template <bool DIRECTION, typename Algorithm, typename Heap, typename... Args>
 void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
                         Heap &forward_heap,
                         const typename Heap::HeapNode &heapNode,
                         const Args &...args)
-{
-    detail::relaxOutgoingEdgesImpl<DIRECTION, TRACK_DISTANCE>(
-        facade, forward_heap, heapNode, nullptr, args...);
-}
+{ detail::relaxOutgoingEdgesImpl<DIRECTION>(facade, forward_heap, heapNode, nullptr, args...); }
 
 template <bool DIRECTION, typename Algorithm, typename Heap, typename... Args>
 void routingStep(const DataFacade<Algorithm> &facade,
@@ -941,22 +847,6 @@ void routingStep(const DataFacade<Algorithm> &facade,
     relaxOutgoingEdges<DIRECTION>(facade, forward_heap, heapNode, args...);
 }
 
-template <bool DIRECTION,
-          bool TRACK_DISTANCE = true,
-          typename Algorithm,
-          typename Heap,
-          typename... Args>
-    requires std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>
-void routingStep(const DataFacade<Algorithm> &facade,
-                 Heap &forward_heap,
-                 Heap &reverse_heap,
-                 TableSearchResult &best,
-                 const Args &...args)
-{
-    detail::tableRoutingStep<DIRECTION, TRACK_DISTANCE>(
-        facade, forward_heap, reverse_heap, best, nullptr, args...);
-}
-
 // With (s, middle, t) we trace back the paths middle -> s and middle -> t.
 // This gives us a packed path (node ids) from the base graph around s and t,
 // and overlay node ids otherwise. We then have to unpack the overlay clique
@@ -972,7 +862,7 @@ struct UnpackedPath
     UnpackedEdges edges;
 };
 
-template <bool TRACK_DISTANCE = true, typename Algorithm, typename Heap, typename... Args>
+template <typename Algorithm, typename Heap, typename... Args>
 std::conditional_t<std::is_same_v<SearchEngineData<mld::Algorithm>::ManyToManyQueryHeap, Heap>,
                    std::optional<TableSearchResult>,
                    std::optional<std::pair<NodeID, EdgeWeight>>>
@@ -1071,7 +961,7 @@ runSearch(const DataFacade<Algorithm> &facade,
 
             if (step_forward)
             {
-                detail::tableRoutingStep<FORWARD_DIRECTION, TRACK_DISTANCE>(
+                detail::tableRoutingStep<FORWARD_DIRECTION>(
                     facade, forward_heap, reverse_heap, best, &forward_truncated, args...);
                 if (forward_heap.Empty())
                 {
@@ -1087,7 +977,7 @@ runSearch(const DataFacade<Algorithm> &facade,
             }
             else
             {
-                detail::tableRoutingStep<REVERSE_DIRECTION, TRACK_DISTANCE>(
+                detail::tableRoutingStep<REVERSE_DIRECTION>(
                     facade, reverse_heap, forward_heap, best, &reverse_truncated, args...);
                 if (reverse_heap.Empty())
                 {

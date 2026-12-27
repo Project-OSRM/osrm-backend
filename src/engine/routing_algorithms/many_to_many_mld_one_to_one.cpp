@@ -311,19 +311,11 @@ oneToOneSearch(SearchEngineData<Algorithm> &engine_working_data,
                                               endpoint_candidates);
 
     TableSearchResult best = direct_best;
-    if (search_result)
+    if (search_result &&
+        std::tie(search_result->Weight, search_result->Duration, search_result->Distance) <
+            std::tie(direct_best.Weight, direct_best.Duration, direct_best.Distance))
     {
-        const bool search_is_better =
-            calculate_distance
-                ? std::tie(
-                      search_result->Weight, search_result->Duration, search_result->Distance) <
-                      std::tie(direct_best.Weight, direct_best.Duration, direct_best.Distance)
-                : std::tie(search_result->Weight, search_result->Duration) <
-                      std::tie(direct_best.Weight, direct_best.Duration);
-        if (search_is_better)
-        {
-            best = *search_result;
-        }
+        best = *search_result;
     }
 
     return make_result(best);
