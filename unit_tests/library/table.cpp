@@ -10,6 +10,7 @@
 #include "engine/api/table_parameters.hpp"
 #include "engine/datafacade_provider.hpp"
 #include "engine/routing_algorithms/many_to_many.hpp"
+#include "engine/routing_algorithms/routing_base_mld.hpp"
 #include "engine/search_engine_data.hpp"
 #include "osrm/coordinate.hpp"
 #include "osrm/json_container.hpp"
@@ -3709,6 +3710,41 @@ BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_overflow_and_truncation)
         BOOST_CHECK_EQUAL(res.first[0], EdgeDuration{4321});
         BOOST_REQUIRE_EQUAL(res.second.size(), 1u);
         BOOST_CHECK_SMALL(osrm::from_alias<float>(res.second[0]) - 78.0f, 1e-2f);
+    }
+
+    // 6) Direct table-search guards:
+    //    - MAXIMAL_EDGE_DURATION shortcut stays invalid and truncates even with a negative
+    //      source duration offset.
+    //    - Empty endpoint candidates yield INVALID_LEVEL_ID in relaxOutgoingEdges and terminate
+    //      cleanly without out-of-bounds cell lookups.
+    {
+        engine_data.InitializeOrClearManyToManyBiDirectionalThreadLocalStorage(
+            facade->GetNumberOfNodes(), facade->GetMaxBorderNodeID() + 1);
+        auto &forward = *engine_data.many_to_many_heap;
+        auto &reverse = *engine_data.many_to_many_reverse_heap;
+
+        const auto neg_base = EdgeDuration{-500};
+        const auto sentinel_sum =
+            ra::mld::detail::addTableShortcutDuration(neg_base, MAXIMAL_EDGE_DURATION);
+        BOOST_CHECK_EQUAL(sentinel_sum, osrm::from_alias<std::int64_t>(MAXIMAL_EDGE_DURATION));
+
+        bool truncated = false;
+        ra::mld::detail::relaxTableEdge(
+            forward, u0, v0, true, 10, sentinel_sum, EdgeDistance{1.0f}, EdgeWeight{0}, &truncated);
+        BOOST_CHECK(truncated);
+        BOOST_CHECK(!forward.WasInserted(v0));
+
+        forward.Clear();
+        reverse.Clear();
+        forward.Insert(u0, EdgeWeight{0}, {u0, EdgeDuration{0}, EdgeDistance{0.0f}});
+        reverse.Insert(v0, EdgeWeight{0}, {v0, EdgeDuration{0}, EdgeDistance{0.0f}});
+
+        const osrm::engine::PhantomNodeCandidates empty_sources;
+        const osrm::engine::PhantomNodeCandidates empty_targets;
+        const osrm::engine::PhantomEndpointCandidates empty_endpoints{empty_sources, empty_targets};
+        const auto empty_res =
+            ra::mld::runSearch(*facade, forward, reverse, {}, INVALID_EDGE_WEIGHT, empty_endpoints);
+        BOOST_CHECK(!empty_res.has_value());
     }
 }
 
