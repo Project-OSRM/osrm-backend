@@ -435,10 +435,15 @@ function process_node(profile, node, result, relations)
   local highway = node:get_value_by_key("highway")
   local signal_exit = highway == "traffic_signals;motorway_junction" or
                       highway == "motorway_junction;traffic_signals"
-  if highway == "motorway_junction" or signal_exit then
+  local verified_ref = highway == "traffic_signals" and profile.signal_exit_refs and
+                       profile.signal_exit_refs[node:id()]
+  if highway == "motorway_junction" or signal_exit or verified_ref then
     local ref = node:get_value_by_key("ref")
     if ref and not ref:find(";", 1, true) then
-      result.junction_ref = ref:match("^%s*(.-)%s*$")
+      ref = ref:match("^%s*(.-)%s*$")
+      if not verified_ref or verified_ref == ref then
+        result.junction_ref = ref
+      end
     end
   end
   Obstacles.process_node(profile, node, signal_exit and "traffic_signals" or highway)

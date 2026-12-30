@@ -10,6 +10,7 @@
 #include <boost/assert.hpp>
 #include <boost/numeric/conversion/cast.hpp>
 
+#include <algorithm>
 #include <set>
 
 namespace osrm::extractor
@@ -54,16 +55,25 @@ void NodeBasedGraphFactory::applyJunctionExits(std::span<const JunctionExit> jun
             return !graph.GetEdgeData(incoming).reversed && !graph.GetEdgeData(to).reversed;
         };
 
+        // A primary road can be the exit from a motorway or trunk, or a main road itself.
+        const auto edges = graph.GetAdjacentEdgeRange(via);
+        const auto has_motorway = std::any_of(
+            edges.begin(),
+            edges.end(),
+            [&](EdgeID edge)
+            { return graph.GetEdgeData(edge).flags.road_classification.IsMotorwayClass(); });
         EdgeID branch = SPECIAL_EDGEID;
         EdgeID main = SPECIAL_EDGEID;
-        for (const auto edge : graph.GetAdjacentEdgeRange(via))
+        for (const auto edge : edges)
         {
             const auto &data = graph.GetEdgeData(edge);
             const auto road = data.flags.road_classification;
             if (data.flags.roundabout || data.flags.circular)
                 return SPECIAL_EDGEID;
 
-            if (!road.IsMotorwayClass())
+            const bool is_main = has_motorway ? road.IsMotorwayClass()
+                                              : road.GetClass() == RoadPriorityClass::PRIMARY;
+            if (!is_main)
             {
                 // Compression can select a compatible annotation with downstream turn lanes.
                 if (branch != SPECIAL_EDGEID || data.reversed ||
