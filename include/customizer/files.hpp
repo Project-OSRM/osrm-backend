@@ -4,6 +4,7 @@
 #include "customizer/serialization.hpp"
 #include "customizer/shared_cell_metrics.hpp"
 #include "guidance/query_turn_data.hpp"
+#include "storage/trip_components.hpp"
 
 #include "storage/tar.hpp"
 
@@ -117,7 +118,8 @@ template <typename MultiLevelGraphT>
 inline void writeGraph(const std::filesystem::path &path,
                        const MultiLevelGraphT &graph,
                        const std::uint32_t connectivity_checksum,
-                       const guidance::QueryTurnData *turns = nullptr)
+                       const guidance::QueryTurnData *turns = nullptr,
+                       std::span<const std::vector<NodeID>> trip_components = {})
 {
     static_assert(std::is_same<customizer::MultiLevelEdgeBasedGraphView, MultiLevelGraphT>::value ||
                       std::is_same<customizer::MultiLevelEdgeBasedGraph, MultiLevelGraphT>::value,
@@ -130,6 +132,7 @@ inline void writeGraph(const std::filesystem::path &path,
     serialization::write(writer, "/mld/multilevelgraph", graph);
     if (turns)
         turns->write(writer, "/common");
+    storage::writeTripComponents(writer, "/mld", trip_components);
 }
 } // namespace osrm::customizer::files
 

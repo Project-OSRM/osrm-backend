@@ -175,6 +175,22 @@ struct PhantomNode
     { return reverse_segment_id.enabled && is_valid_reverse_source; }
     bool IsValidReverseTarget() const
     { return reverse_segment_id.enabled && is_valid_reverse_target; }
+
+    PhantomNode withDirection(bool forward) const
+    {
+        auto result = *this;
+        if (forward)
+        {
+            result.is_valid_reverse_source = false;
+            result.is_valid_reverse_target = false;
+        }
+        else
+        {
+            result.is_valid_forward_source = false;
+            result.is_valid_forward_target = false;
+        }
+        return result;
+    }
     short GetBearing(const bool traversed_in_reverse) const
     {
         if (traversed_in_reverse)

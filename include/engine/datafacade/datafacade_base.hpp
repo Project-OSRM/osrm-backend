@@ -80,6 +80,8 @@ class BaseDataFacade
 
     virtual ComponentID GetComponentID(const NodeID edge_based_node_id) const = 0;
 
+    virtual std::span<const NodeID> GetDirectedTripComponents() const { return {}; }
+
     virtual NodeForwardRange GetUncompressedForwardGeometry(const PackedGeometryID id) const = 0;
     virtual NodeReverseRange GetUncompressedReverseGeometry(const PackedGeometryID id) const = 0;
 

@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -71,20 +72,27 @@ class BasePlugin
         std::string code;
         std::string message;
 
-        ErrorRenderer(std::string code, std::string message)
-            : code(std::move(code)), message(std::move(message)) {};
+        std::span<const NodeID> blocked_stops;
 
         void operator()(util::json::Object &json_result)
         {
             json_result.values["code"] = code;
             json_result.values["message"] = message;
+            if (!blocked_stops.empty())
+                json_result.values["blocked_stop_indices"] =
+                    util::json::Array{{blocked_stops.begin(), blocked_stops.end()}};
         };
         void operator()(flatbuffers::FlatBufferBuilder &fb_result)
         {
             auto error = api::fbresult::CreateErrorDirect(fb_result, code.c_str(), message.c_str());
+            flatbuffers::Offset<flatbuffers::Vector<NodeID>> indices;
+            if (!blocked_stops.empty())
+                indices = fb_result.CreateVector(blocked_stops.data(), blocked_stops.size());
             api::fbresult::FBResultBuilder response(fb_result);
             response.add_error(true);
             response.add_code(error);
+            if (!indices.IsNull())
+                response.add_blocked_stop_indices(indices);
             fb_result.Finish(response.Finish());
         };
         void operator()(std::string &str_result)
@@ -93,9 +101,10 @@ class BasePlugin
 
     Status Error(const std::string &code,
                  const std::string &message,
-                 osrm::engine::api::ResultT &result) const
+                 osrm::engine::api::ResultT &result,
+                 std::span<const NodeID> blocked_stops = {}) const
     {
-        std::visit(ErrorRenderer(code, message), result);
+        std::visit(ErrorRenderer{code, message, blocked_stops}, result);
         return Status::Error;
     }
 
@@ -229,8 +238,11 @@ class BasePlugin
 
     std::vector<PhantomCandidateAlternatives>
     GetPhantomNodes(const datafacade::BaseDataFacade &facade,
-                    const api::BaseParameters &parameters) const
+                    const api::BaseParameters &parameters,
+                    bool *has_area_snap = nullptr) const
     {
+        if (has_area_snap)
+            *has_area_snap = false;
         std::vector<PhantomCandidateAlternatives> alternatives(parameters.coordinates.size());
 
         const bool use_bearings = !parameters.bearings.empty();
@@ -261,6 +273,8 @@ class BasePlugin
                 // Assign the member rather than the pair: a braced `{}` for the second
                 // element cannot be deduced by pair's forwarding constructor, so the
                 // whole thing would go through `pair(const T1 &, const T2 &)` and copy.
+                if (has_area_snap)
+                    *has_area_snap = true;
                 alternatives[i].first = std::move(*in_area);
                 continue;
             }
