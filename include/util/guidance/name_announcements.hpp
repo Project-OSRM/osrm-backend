@@ -9,7 +9,9 @@
 #include "util/typedefs.hpp"
 
 #include <algorithm>
+#include <ranges>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -101,6 +103,28 @@ template <typename StringView> inline auto decompose(const StringView &lhs, cons
     return std::make_tuple(trim(lhs_prefix), trim(lhs_suffix), trim(rhs_prefix), trim(rhs_suffix));
 }
 
+// A road can gain or lose concurrent routes without changing the remaining references.
+inline bool containsAllRefs(std::string_view refs, std::string_view subset)
+{
+    const auto trim = [](const auto &part)
+    {
+        const std::string_view ref(part.begin(), part.end());
+        const auto first = ref.find_first_not_of(" \t");
+        if (first == std::string_view::npos)
+            return std::string_view{};
+        return ref.substr(first, ref.find_last_not_of(" \t") - first + 1);
+    };
+
+    auto values = refs | std::views::split(';');
+    for (const auto part : subset | std::views::split(';'))
+    {
+        const auto ref = trim(part);
+        if (!ref.empty() && std::ranges::find(values, ref, trim) == values.end())
+            return false;
+    }
+    return true;
+}
+
 // Note: there is an overload without suffix checking below.
 // (that's the reason we template the suffix table here)
 template <typename StringView, typename SuffixTable>
@@ -145,9 +169,9 @@ inline bool requiresNameAnnounced(const StringView &from_name,
     const auto name_is_removed = !from_name.empty() && to_name.empty();
     // references are contained in one another
     const auto refs_are_empty = from_ref.empty() && to_ref.empty();
-    const auto ref_is_contained =
-        from_ref.empty() || to_ref.empty() ||
-        (from_ref.find(to_ref) != std::string::npos || to_ref.find(from_ref) != std::string::npos);
+    const auto ref_is_contained = from_ref.empty() || to_ref.empty() || from_ref == to_ref ||
+                                  containsAllRefs(from_ref, to_ref) ||
+                                  containsAllRefs(to_ref, from_ref);
     const auto ref_is_removed = !from_ref.empty() && to_ref.empty();
 
     const auto obvious_change =

@@ -426,3 +426,28 @@ Feature: New-Name Instructions
         When I route I should get
             | waypoints | route             | turns         |
             | a,c       | Keystone,Keystone | depart,arrive |
+
+    Scenario Outline: Compare whole references on unnamed roads in either direction
+        Given the node map
+            """
+            a   b   c
+            """
+
+        And the ways
+            | nodes | highway | name | ref    |
+            | ab    | primary |      | <from> |
+            | bc    | primary |      | <to>   |
+
+        When I route I should get
+            | waypoints | turns   |
+            | a,c       | <turns> |
+            | c,a       | <turns> |
+
+        Examples:
+            | from    | to           | turns                           |
+            | A 1     | A 10         | depart,new name straight,arrive |
+            | A 1     | B 2;A 10     | depart,new name straight,arrive |
+            | A 1;B 2 | B 2;A 1      | depart,arrive                   |
+            | A 1;B 2 | B 2; ;A 1    | depart,arrive                   |
+            | A 1;B 2 | B 2;C 3; A 1 | depart,arrive                   |
+            | A 1;B 2 | B 2;C 3      | depart,new name straight,arrive |
