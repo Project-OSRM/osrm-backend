@@ -35,6 +35,8 @@ function WayHandlers.names(profile,way,result,data)
   local name = way:get_value_by_key("name")
   local pronunciation = way:get_value_by_key("name:pronunciation")
   local ref = way:get_value_by_key("ref")
+  local forward_ref = way:get_value_by_key("ref:forward")
+  local backward_ref = way:get_value_by_key("ref:backward")
   local exits = way:get_value_by_key("junction:ref")
 
   -- Set the name that will be used for instructions
@@ -61,6 +63,14 @@ function WayHandlers.names(profile,way,result,data)
 
   if ref then
     result.ref = canonicalizeStringList(ref, ";")
+  end
+
+  if forward_ref then
+    result.forward_ref = canonicalizeStringList(forward_ref, ";")
+  end
+
+  if backward_ref then
+    result.backward_ref = canonicalizeStringList(backward_ref, ";")
   end
 
   if pronunciation then

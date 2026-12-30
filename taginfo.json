@@ -420,6 +420,16 @@
             "description": "Road reference on ways. A single motorway_junction reference can supply a missing junction:ref on an unambiguous exit. Plain traffic signals require a matching node ID and reference in the car profile's signal_exit_refs table."
         },
         {
+            "key": "ref:forward",
+            "object_types": [ "way" ],
+            "description": "Road reference in the forward direction for navigation instructions. Overrides ref for this direction."
+        },
+        {
+            "key": "ref:backward",
+            "object_types": [ "way" ],
+            "description": "Road reference in the backward direction for navigation instructions. Overrides ref for this direction."
+        },
+        {
             "key": "destination",
             "object_types": [ "way" ],
             "description": "Destination of road for navigation instructions, supplements name."
