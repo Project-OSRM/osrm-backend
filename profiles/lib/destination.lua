@@ -19,9 +19,9 @@ function Destination.get_destination(way, is_forward, result)
 
   -- Keep the original list separators. A comma can be part of a place name.
   if result then
-    result.destination_names = dest or street
-    result.destination_refs = ref
-    result.destination_refs_to = directional_tag(way, is_forward, 'destination:ref:to')
+    result.destination_names = dest or street or ''
+    result.destination_refs = ref or ''
+    result.destination_refs_to = directional_tag(way, is_forward, 'destination:ref:to') or ''
   end
 
   -- Preserve the display text used by existing clients.

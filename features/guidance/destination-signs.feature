@@ -60,6 +60,7 @@ Feature: Destination Signs
           m n
           o p
           q r
+          s t
           """
 
         And the ways
@@ -73,6 +74,7 @@ Feature: Destination Signs
           | mn    | Ramp | yes    |                     |                 |                    | Broadway           |                            |                             |
           | op    | Ramp | no     | Berlin              | A1              | A2                 |                    |                            |                             |
           | qr    | Ramp | yes    |                     |                 |                    |                    |                            |                             |
+          | st    | Ramp | yes    |                     |                 |                    |                    |                            | I 99                        |
 
         When I check destination signs in JSON and FlatBuffers
           | from | to | destinations                 | destination_names         | destination_refs | destination_refs_to |
@@ -85,3 +87,4 @@ Feature: Destination Signs
           | m    | n  | Broadway                     | ["Broadway"]              |                  |                     |
           | o    | p  |                              |                           |                  |                     |
           | q    | r  |                              |                           |                  |                     |
+          | s    | t  |                              |                           |                  |                     |
