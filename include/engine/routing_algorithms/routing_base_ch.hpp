@@ -41,6 +41,16 @@ bool stallAtNode(const DataFacade<Algorithm> &facade,
     return false;
 }
 
+// A seed can finish a path from the opposite search. Keep it separate
+// from nonempty paths that return to the same node.
+template <typename Heap, typename Seeds> void takeSeeds(Heap &heap, Seeds &seeds)
+{
+    seeds.clear();
+    while (!heap.Empty())
+        seeds.push_back(heap.DeleteMinGetHeapNode());
+    heap.Clear();
+}
+
 template <bool DIRECTION>
 void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
                         const SearchEngineData<Algorithm>::QueryHeap::HeapNode &heapNode,

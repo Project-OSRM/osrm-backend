@@ -51,7 +51,7 @@ void alternativeRoutingStep(const DataFacade<Algorithm> &facade,
                             std::vector<NodeID> &search_space_intersection,
                             std::vector<SearchSpaceEdge> &search_space,
                             const EdgeWeight min_edge_offset,
-                            const std::vector<NodeID> &force_step_nodes)
+                            const bool find_primary)
 {
     QueryHeap &forward_heap = DIRECTION == FORWARD_DIRECTION ? heap1 : heap2;
     QueryHeap &reverse_heap = DIRECTION == FORWARD_DIRECTION ? heap2 : heap1;
@@ -74,60 +74,17 @@ void alternativeRoutingStep(const DataFacade<Algorithm> &facade,
     const auto reverseHeapNode = reverse_heap.GetHeapNodeIfWasInserted(heapNode.node);
     if (reverseHeapNode)
     {
-        const bool force_step = shouldForceStep(force_step_nodes, heapNode, *reverseHeapNode);
-        if (!force_step)
-            search_space_intersection.emplace_back(heapNode.node);
+        search_space_intersection.emplace_back(heapNode.node);
         const EdgeWeight new_weight = reverseHeapNode->weight + heapNode.weight;
-        if (new_weight < *upper_bound_to_shortest_path_weight)
+        if (find_primary && new_weight >= EdgeWeight{0} &&
+            new_weight < *upper_bound_to_shortest_path_weight)
         {
-            if (new_weight >= EdgeWeight{0} && !force_step)
-            {
-                *middle_node = heapNode.node;
-                *upper_bound_to_shortest_path_weight = new_weight;
-            }
-            else
-            {
-                // check whether there is a loop present at the node
-                const auto loop_weight =
-                    std::get<0>(getLoopMetric<EdgeWeight>(facade, heapNode.node));
-                if (loop_weight != INVALID_EDGE_WEIGHT &&
-                    new_weight + loop_weight <= *upper_bound_to_shortest_path_weight)
-                {
-                    *middle_node = heapNode.node;
-                    *upper_bound_to_shortest_path_weight = new_weight + loop_weight;
-                }
-            }
+            *middle_node = heapNode.node;
+            *upper_bound_to_shortest_path_weight = new_weight;
         }
     }
 
-    for (auto edge : facade.GetAdjacentEdgeRange(heapNode.node))
-    {
-        const auto &data = facade.GetEdgeData(edge);
-        if (DIRECTION == FORWARD_DIRECTION ? data.forward : data.backward)
-        {
-            const NodeID to = facade.GetTarget(edge);
-            const EdgeWeight edge_weight = data.weight;
-
-            BOOST_ASSERT(edge_weight > EdgeWeight{0});
-            const EdgeWeight to_weight = heapNode.weight + edge_weight;
-
-            const auto toHeapNode = forward_heap.GetHeapNodeIfWasInserted(to);
-            // New Node discovered -> Add to Heap + Node Info Storage
-            if (!toHeapNode)
-            {
-                forward_heap.Insert(to, to_weight, heapNode.node);
-            }
-            // Found a shorter Path -> Update weight
-            else if (to_weight < toHeapNode->weight)
-            {
-                // new parent
-                toHeapNode->data.parent = heapNode.node;
-                // decreased weight
-                toHeapNode->weight = to_weight;
-                forward_heap.DecreaseKey(*toHeapNode);
-            }
-        }
-    }
+    relaxOutgoingEdges<DIRECTION>(facade, heapNode, forward_heap);
 }
 
 void retrievePackedAlternatePath(const QueryHeap &forward_heap1,
@@ -585,7 +542,25 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
     EdgeWeight upper_bound_to_shortest_path_weight = INVALID_EDGE_WEIGHT;
     NodeID middle_node = SPECIAL_NODEID;
 
+    std::vector<NodeID> packed_shortest_path;
     const auto force_step_nodes = getForceStepNodes(endpoint_candidates);
+    if (!force_step_nodes.empty())
+    {
+        // The primary route may turn back onto a seed. Via searches still need
+        // the original endpoint labels to measure each half independently.
+        insertNodesInHeaps(forward_heap2, reverse_heap2, endpoint_candidates);
+        search(engine_working_data,
+               facade,
+               forward_heap2,
+               reverse_heap2,
+               upper_bound_to_shortest_path_weight,
+               packed_shortest_path,
+               force_step_nodes,
+               endpoint_candidates);
+        if (packed_shortest_path.empty())
+            return InternalManyRoutesResult{std::move(primary_route)};
+    }
+
     insertNodesInHeaps(forward_heap1, reverse_heap1, endpoint_candidates);
     // get offset to account for offsets on phantom nodes on compressed edges
     EdgeWeight min_edge_offset =
@@ -607,7 +582,7 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
                                                       via_node_candidate_list,
                                                       forward_search_space,
                                                       min_edge_offset,
-                                                      force_step_nodes);
+                                                      force_step_nodes.empty());
         }
         if (0 < reverse_heap1.Size())
         {
@@ -619,7 +594,7 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
                                                       via_node_candidate_list,
                                                       reverse_search_space,
                                                       min_edge_offset,
-                                                      force_step_nodes);
+                                                      force_step_nodes.empty());
         }
     }
 
@@ -632,31 +607,10 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
     auto unique_end = std::unique(begin(via_node_candidate_list), end(via_node_candidate_list));
     via_node_candidate_list.resize(unique_end - begin(via_node_candidate_list));
 
-    std::vector<NodeID> packed_forward_path;
-    std::vector<NodeID> packed_reverse_path;
-
-    const bool path_is_a_loop =
-        upper_bound_to_shortest_path_weight !=
-        forward_heap1.GetKey(middle_node) + reverse_heap1.GetKey(middle_node);
-    if (path_is_a_loop)
-    {
-        // Self Loop
-        packed_forward_path.push_back(middle_node);
-        packed_forward_path.push_back(middle_node);
-    }
-    else
-    {
-
-        retrievePackedPathFromSingleHeap(forward_heap1, middle_node, packed_forward_path);
-        retrievePackedPathFromSingleHeap(reverse_heap1, middle_node, packed_reverse_path);
-    }
-
-    // this set is is used as an indicator if a node is on the shortest path
-    std::unordered_set<NodeID> nodes_in_path(packed_forward_path.size() +
-                                             packed_reverse_path.size());
-    nodes_in_path.insert(packed_forward_path.begin(), packed_forward_path.end());
-    nodes_in_path.insert(middle_node);
-    nodes_in_path.insert(packed_reverse_path.begin(), packed_reverse_path.end());
+    if (packed_shortest_path.empty())
+        retrievePackedPathFromHeap(forward_heap1, reverse_heap1, middle_node, packed_shortest_path);
+    const std::unordered_set<NodeID> nodes_in_path(packed_shortest_path.begin(),
+                                                   packed_shortest_path.end());
 
     std::unordered_map<NodeID, EdgeWeight> approximated_forward_sharing;
     std::unordered_map<NodeID, EdgeWeight> approximated_reverse_sharing;
@@ -740,14 +694,6 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
         }
     }
 
-    std::vector<NodeID> &packed_shortest_path = packed_forward_path;
-    if (!path_is_a_loop)
-    {
-        std::reverse(packed_shortest_path.begin(), packed_shortest_path.end());
-        packed_shortest_path.emplace_back(middle_node);
-        packed_shortest_path.insert(
-            packed_shortest_path.end(), packed_reverse_path.begin(), packed_reverse_path.end());
-    }
     std::vector<RankedCandidateNode> ranked_candidates_list;
 
     // prioritizing via nodes for deep inspection
@@ -763,6 +709,13 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
                                          min_edge_offset);
         const EdgeWeight maximum_allowed_sharing = to_alias<EdgeWeight>(
             from_alias<double>(upper_bound_to_shortest_path_weight) * VIAPATH_GAMMA);
+        // A forced endpoint can also be a via for a different loop.
+        // Its seed labels alone give an invalid shortcut, and a tie at
+        // this endpoint can rediscover the primary path.
+        if (weight_of_via_path <= upper_bound_to_shortest_path_weight &&
+            std::find(force_step_nodes.begin(), force_step_nodes.end(), node) !=
+                force_step_nodes.end())
+            continue;
         if (sharing_of_via_path <= maximum_allowed_sharing &&
             from_alias<double>(weight_of_via_path) <=
                 from_alias<double>(upper_bound_to_shortest_path_weight) * (1 + VIAPATH_EPSILON))

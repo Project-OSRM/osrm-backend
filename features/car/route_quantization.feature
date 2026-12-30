@@ -38,3 +38,16 @@ Feature: Direction on a segment when both waypoint weights round to the same val
         When I route I should get
             | waypoints | bearings | distance  |
             | 1,2,b     | 90 90 *  | 1500m +-1 |
+
+    Scenario: A U-turn at the near end is enough when arrival is unrestricted
+        When I route I should get
+            | from | to | bearings | distance    |
+            | 1    | 2  | 90 *     | 200.5m +-1  |
+            | 1    | 2  | 90 270   | 200.5m +-1  |
+
+    Scenario: Requesting alternatives preserves the shortest U-turn
+        Given the query options
+            | alternatives | true |
+        When I route I should get
+            | from | to | bearings | distance   |
+            | 1    | 2  | 90 *     | 200.5m +-1 |

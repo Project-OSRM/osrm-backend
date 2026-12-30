@@ -84,3 +84,32 @@ Feature: Alternative route
         When I route I should get
             | from | to | bearings | route | distance | alternative |
             | 1    | b  | 90 *     | ab,ab | 1600m    |             |
+
+    # Returning via the forced endpoint can rediscover the primary route.
+    Scenario: A loop back onto a one-way road is not its own alternative
+        Given the node map
+            """
+              b c d
+            a 2 k 1   z
+              g h i j
+            """
+        And the partition extra arguments "--small-component-size 1 --max-cell-sizes 2,4,8,16"
+        And the ways
+            | nodes | oneway |
+            | za    | yes    |
+            | ab    |        |
+            | bc    |        |
+            | cd    |        |
+            | dz    |        |
+            | ag    |        |
+            | gh    |        |
+            | ck    |        |
+            | kh    |        |
+            | hi    |        |
+            | ij    |        |
+            | jz    |        |
+        And the query options
+            | alternatives | true |
+        When I route I should get
+            | from | to | route                | alternative |
+            | 2    | 1  | za,ab,bc,cd,dz,za,za |             |
