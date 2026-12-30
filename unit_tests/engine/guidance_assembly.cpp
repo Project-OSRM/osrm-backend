@@ -5,7 +5,10 @@
 #include "engine/guidance/assemble_overview.hpp"
 #include "engine/guidance/assemble_route.hpp"
 #include "engine/guidance/assemble_steps.hpp"
+#include "engine/guidance/lane_processing.hpp"
 #include "engine/guidance/post_processing.hpp"
+
+#include "mocks/mock_datafacade.hpp"
 
 #include <boost/test/unit_test.hpp>
 
@@ -214,6 +217,50 @@ BOOST_AUTO_TEST_CASE(trim_repeated_coordinate_on_a_single_short_segment)
     BOOST_CHECK(geometry.node_ids == std::vector<NodeID>({1, 2}));
     BOOST_REQUIRE_EQUAL(geometry.annotations.size(), 1);
     BOOST_CHECK_EQUAL(geometry.annotations.front().distance, 0.6);
+}
+
+BOOST_AUTO_TEST_CASE(divided_right_turn_requires_approach_arrows_and_a_forced_crossing)
+{
+    namespace Direction = osrm::guidance::DirectionModifier;
+    namespace Turn = osrm::guidance::TurnType;
+    namespace Lane = osrm::extractor::TurnLaneType;
+
+    struct SignedApproach final : osrm::test::MockBaseDataFacade
+    {
+        LaneDescriptionID GetLaneDescriptionID(const NodeID id) const override
+        { return id == 1 ? 0 : MockBaseDataFacade::GetLaneDescriptionID(id); }
+
+        osrm::extractor::TurnLaneDescription
+        GetTurnDescription(const LaneDescriptionID) const override
+        { return {Lane::left, Lane::right}; }
+    };
+
+    // Three 30-degree bends take the route from north to east. The other exit goes west.
+    std::vector<RouteStep> steps(4);
+    steps.front().from_id = 1;
+    for (std::size_t i = 1; i < steps.size(); ++i)
+    {
+        steps[i].name = "Approach";
+        steps[i].distance = 10.;
+        steps[i].geometry_begin = i;
+        steps[i].maneuver.instruction = {Turn::Suppressed, Direction::Straight};
+    }
+    steps[1].intersections = {{{}, {30, 180, 270}, {true, false, true}, 1, 0, {}, {}, {}}};
+    steps[2].intersections = {{{}, {60, 210, 300}, {true, false, false}, 1, 0, {}, {}, {}}};
+    steps[3].intersections = {{{}, {90, 240, 330}, {true, false, false}, 1, 0, {}, {}, {}}};
+    auto &exit = steps.back().maneuver.instruction;
+    exit = {Turn::Turn, Direction::Straight};
+
+    correctDividedTurns(osrm::test::MockBaseDataFacade{}, steps);
+    BOOST_CHECK(exit.direction_modifier == Direction::Straight);
+
+    steps[2].intersections.front().entry[2] = true;
+    correctDividedTurns(SignedApproach{}, steps);
+    BOOST_CHECK(exit.direction_modifier == Direction::Straight);
+
+    steps[2].intersections.front().entry[2] = false;
+    correctDividedTurns(SignedApproach{}, steps);
+    BOOST_CHECK(exit.direction_modifier == Direction::Right);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

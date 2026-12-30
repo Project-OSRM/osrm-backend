@@ -143,7 +143,7 @@ class MockBaseDataFacade : public engine::datafacade::BaseDataFacade
     LaneDescriptionID GetLaneDescriptionID(const NodeID) const override
     { return INVALID_LANE_DESCRIPTIONID; }
     extractor::TurnLaneDescription
-    GetTurnDescription(const LaneDescriptionID /*lane_description_id*/) const override final
+    GetTurnDescription(const LaneDescriptionID /*lane_description_id*/) const override
     { return {}; }
 
     util::guidance::BearingClass GetBearingClass(const NodeID /*node*/) const override

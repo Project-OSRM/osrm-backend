@@ -348,6 +348,15 @@ BOOST_AUTO_TEST_CASE(facade_uncompressed_methods)
     BOOST_CHECK_EQUAL(facade.GetUncompressedReverseDatasources(0).size(), 0);
 }
 
+BOOST_AUTO_TEST_CASE(facade_has_no_lane_data)
+{
+    using Algorithm = osrm::engine::routing_algorithms::offline::Algorithm;
+    const osrm::engine::datafacade::ContiguousInternalMemoryDataFacade<Algorithm> facade;
+
+    BOOST_CHECK(!facade.HasLaneData(0));
+    BOOST_CHECK_EQUAL(facade.GetLaneDescriptionID(0), INVALID_LANE_DESCRIPTIONID);
+}
+
 BOOST_AUTO_TEST_CASE(insert_or_update_skips_removed_nodes)
 {
     using QueryHeap = osrm::engine::SearchEngineData<
