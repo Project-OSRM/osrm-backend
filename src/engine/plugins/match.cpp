@@ -152,6 +152,18 @@ Status MatchPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
         return Error("InvalidValue", "Timestamps need to be monotonically increasing.", result);
     }
 
+    // Check the original endpoints before tidying can remap a waypoint. Indices may be unordered.
+    if (!parameters.waypoints.empty())
+    {
+        const auto [first, last] = std::ranges::minmax(parameters.waypoints);
+        if (first != 0 || last != parameters.coordinates.size() - 1)
+        {
+            return Error("InvalidValue",
+                         "First and last coordinates must be specified as waypoints.",
+                         result);
+        }
+    }
+
     SubMatchingList sub_matchings;
     api::tidy::Result tidied;
     if (parameters.tidy)
@@ -163,15 +175,6 @@ Status MatchPlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithms,
     else
     {
         tidied = api::tidy::keep_all(parameters);
-    }
-
-    // Error: first and last points should be waypoints
-    if (!parameters.waypoints.empty() &&
-        (tidied.parameters.waypoints[0] != 0 ||
-         tidied.parameters.waypoints.back() != (tidied.parameters.coordinates.size() - 1)))
-    {
-        return Error(
-            "InvalidValue", "First and last coordinates must be specified as waypoints.", result);
     }
 
     // assuming radius is the standard deviation of a normal distribution

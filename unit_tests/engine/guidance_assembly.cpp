@@ -105,4 +105,115 @@ BOOST_AUTO_TEST_CASE(trim_short_segments)
     BOOST_CHECK_EQUAL(geometry.node_ids.size(), 2);
 }
 
+using osrm::engine::guidance::LegGeometry;
+using osrm::engine::guidance::RouteStep;
+using osrm::engine::guidance::WaypointType;
+using osrm::util::operator""_lat;
+using osrm::util::operator""_lon;
+
+namespace
+{
+std::vector<RouteStep> makeSteps(const LegGeometry &geometry)
+{
+    std::vector<RouteStep> steps(geometry.segment_offsets.size());
+    for (std::size_t i = 0; i < steps.size(); ++i)
+    {
+        auto &step = steps[i];
+        const bool arrive = i == geometry.GetNumberOfSegments();
+        step.geometry_begin = geometry.FrontIndex(i);
+        step.geometry_end = arrive ? geometry.locations.size() : geometry.BackIndex(i) + 1;
+        step.distance = arrive ? 0 : geometry.segment_distances[i];
+        step.maneuver.location = geometry.locations[step.geometry_begin];
+        step.intersections = {{step.maneuver.location, {90}, {true}, 0, 0, {}, {}, {}}};
+    }
+    steps.front().maneuver.waypoint_type = WaypointType::Depart;
+    steps.front().maneuver.bearing_after = 90;
+    steps.back().maneuver.waypoint_type = WaypointType::Arrive;
+    return steps;
+}
+} // namespace
+
+BOOST_AUTO_TEST_CASE(trim_short_departure_keeps_the_whole_approach)
+{
+    LegGeometry geometry;
+    geometry.locations = {{1.000000_lon, 1.0_lat},
+                          {1.000002_lon, 1.0_lat},
+                          {1.000005_lon, 1.0_lat},
+                          {1.000005_lon, 1.001_lat},
+                          {1.001005_lon, 1.001_lat}};
+    geometry.node_ids = {0, 1, 2, 3, 4};
+    geometry.annotations = {{0.2, 0, 0, 0}, {0.4, 0, 0, 0}, {111, 0, 0, 0}, {111, 0, 0, 0}};
+    geometry.segment_offsets = {0, 2, 3, 4};
+    geometry.segment_distances = {0.6, 111, 111};
+
+    auto steps = makeSteps(geometry);
+    const auto original = geometry;
+    trimShortSegments(steps, geometry);
+
+    BOOST_REQUIRE_EQUAL(steps.size(), 3);
+    BOOST_CHECK_EQUAL(steps.front().distance, 111.6);
+    BOOST_CHECK_EQUAL(steps.front().geometry_begin, 0);
+    BOOST_CHECK_EQUAL(steps.front().geometry_end, 4);
+    BOOST_CHECK_EQUAL(steps[1].geometry_begin, 3);
+    BOOST_CHECK(steps.front().maneuver.location == original.locations.front());
+    BOOST_CHECK(steps.front().intersections.front().location == original.locations.front());
+    BOOST_CHECK_EQUAL(steps.front().maneuver.bearing_after, 0);
+    BOOST_CHECK_EQUAL(steps.front().intersections.front().bearings.front(), 0);
+    BOOST_CHECK(geometry.locations == original.locations);
+    BOOST_CHECK(geometry.node_ids == original.node_ids);
+    BOOST_CHECK_EQUAL(geometry.annotations.size(), original.annotations.size());
+    BOOST_CHECK(geometry.segment_offsets == std::vector<std::size_t>({0, 3, 4}));
+    BOOST_CHECK(geometry.segment_distances == std::vector<double>({111.6, 111}));
+}
+
+BOOST_AUTO_TEST_CASE(trim_zero_length_departure_keeps_turn_cost_and_fallback_bearing)
+{
+    LegGeometry geometry;
+    geometry.locations = {{1.0_lon, 1.0_lat}, {1.0_lon, 1.0_lat}, {1.0_lon, 1.0_lat}};
+    geometry.node_ids = {0, 1, 2};
+    geometry.annotations = {{0, 0, 0, 0}, {0, 0, 0, 0}};
+    geometry.segment_offsets = {0, 1, 2};
+    geometry.segment_distances = {0, 0};
+    auto steps = makeSteps(geometry);
+    steps.front().duration = 20;
+    steps.front().weight = 5;
+
+    trimShortSegments(steps, geometry);
+
+    BOOST_REQUIRE_EQUAL(steps.size(), 2);
+    BOOST_CHECK_EQUAL(steps.front().duration, 20);
+    BOOST_CHECK_EQUAL(steps.front().weight, 5);
+    BOOST_CHECK_EQUAL(steps.front().maneuver.bearing_after, 90);
+    BOOST_CHECK_EQUAL(steps.front().intersections.front().bearings.front(), 90);
+    BOOST_CHECK_EQUAL(steps.front().geometry_begin, 0);
+    BOOST_CHECK_EQUAL(steps.back().geometry_begin, 1);
+    BOOST_CHECK(geometry.node_ids == std::vector<NodeID>({1, 2}));
+    BOOST_CHECK(geometry.segment_offsets == std::vector<std::size_t>({0, 1}));
+    BOOST_CHECK_EQUAL(geometry.annotations.size(), 1);
+}
+
+BOOST_AUTO_TEST_CASE(trim_repeated_coordinate_on_a_single_short_segment)
+{
+    LegGeometry geometry;
+    geometry.locations = {{1.0_lon, 1.0_lat}, {1.0_lon, 1.0_lat}, {1.0_lon, 1.000005_lat}};
+    geometry.node_ids = {0, 1, 2};
+    geometry.annotations = {{0, 0, 0, 0}, {0.6, 0, 0, 0}};
+    geometry.segment_offsets = {0, 2};
+    geometry.segment_distances = {0.6};
+    auto steps = makeSteps(geometry);
+
+    trimShortSegments(steps, geometry);
+
+    BOOST_REQUIRE_EQUAL(steps.size(), 2);
+    BOOST_CHECK_EQUAL(steps.front().distance, 0.6);
+    BOOST_CHECK_EQUAL(steps.front().maneuver.bearing_after, 0);
+    BOOST_CHECK_EQUAL(steps.front().geometry_end, 2);
+    BOOST_CHECK_EQUAL(steps.back().geometry_begin, 1);
+    BOOST_CHECK(geometry.segment_distances == std::vector<double>({0.6}));
+    BOOST_CHECK(geometry.segment_offsets == std::vector<std::size_t>({0, 1}));
+    BOOST_CHECK(geometry.node_ids == std::vector<NodeID>({1, 2}));
+    BOOST_REQUIRE_EQUAL(geometry.annotations.size(), 1);
+    BOOST_CHECK_EQUAL(geometry.annotations.front().distance, 0.6);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

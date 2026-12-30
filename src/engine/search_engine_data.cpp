@@ -123,6 +123,8 @@ thread_local SearchEngineData<MLD>::MapMatchingHeapPtr
 thread_local SearchEngineData<MLD>::MapMatchingHeapPtr
     SearchEngineData<MLD>::map_matching_reverse_heap_1;
 thread_local SearchEngineData<MLD>::ManyToManyHeapPtr SearchEngineData<MLD>::many_to_many_heap;
+thread_local SearchEngineData<MLD>::ManyToManyHeapPtr
+    SearchEngineData<MLD>::many_to_many_reverse_heap;
 thread_local SearchEngineData<MLD>::UnpackingCachePtr SearchEngineData<MLD>::unpacking_cache;
 thread_local unsigned SearchEngineData<MLD>::unpacking_cache_node_count = 0;
 thread_local unsigned SearchEngineData<MLD>::unpacking_cache_edge_count = 0;
@@ -185,6 +187,23 @@ void SearchEngineData<MLD>::InitializeOrClearManyToManyThreadLocalStorage(
         many_to_many_heap.reset(new ManyToManyQueryHeap(number_of_nodes, number_of_boundary_nodes));
     }
 }
+
+void SearchEngineData<MLD>::InitializeOrClearManyToManyBiDirectionalThreadLocalStorage(
+    unsigned number_of_nodes, unsigned number_of_boundary_nodes)
+{
+    InitializeOrClearManyToManyThreadLocalStorage(number_of_nodes, number_of_boundary_nodes);
+
+    if (many_to_many_reverse_heap.get())
+    {
+        many_to_many_reverse_heap->Clear();
+    }
+    else
+    {
+        many_to_many_reverse_heap.reset(
+            new ManyToManyQueryHeap(number_of_nodes, number_of_boundary_nodes));
+    }
+}
+
 void SearchEngineData<MLD>::InitializeUnpackingCache(unsigned number_of_nodes,
                                                      unsigned number_of_edges)
 {
