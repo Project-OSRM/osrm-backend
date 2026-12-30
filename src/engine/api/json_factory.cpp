@@ -144,6 +144,8 @@ util::json::Object makeIntersection(const guidance::IntermediateIntersection &in
                    });
 
     result.values.emplace("location", detail::coordinateToLonLat(intersection.location));
+    result.values.emplace("distance", std::round(intersection.distance * 10) / 10.);
+    result.values.emplace("duration", intersection.duration);
     result.values.emplace("bearings", bearings);
     result.values.emplace("entry", entry);
     if (intersection.in != guidance::IntermediateIntersection::NO_INDEX)

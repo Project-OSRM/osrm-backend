@@ -775,6 +775,8 @@ class RouteAPI : public BaseAPI
                 intersectionBuilder.add_in_bearing(intersection.in);
                 intersectionBuilder.add_out_bearing(intersection.out);
                 intersectionBuilder.add_lanes(lanes_vector);
+                intersectionBuilder.add_distance(intersection.distance);
+                intersectionBuilder.add_duration(intersection.duration);
                 return intersectionBuilder.Finish();
             });
         return fb_result.CreateVector(intersections);

@@ -93,6 +93,39 @@ Feature: Intersections Data
             | waypoints | route           | intersections                                                        |
             | a,d       | through,through | true:90,true:0 true:90 false:270,true:90 true:180 false:270;true:270 |
 
+    Scenario: Intersection intervals keep signal and turn costs when directions are combined
+        Given the node locations
+            | node | lat      | lon      |
+            | a    | 1.0      | 1.0      |
+            | b    | 1.0      | 1.001    |
+            | c    | 1.0      | 1.003    |
+            | d    | 1.0      | 1.006    |
+            | e    | 1.001    | 1.001    |
+            | f    | 0.999    | 1.003    |
+            | g    | 1.001    | 1.006    |
+            | h    | 1.0      | 1.007    |
+            | 1    | 1.0      | 1.005995 |
+            | 2    | 1.000005 | 1.006    |
+
+        And the nodes
+            | node | highway         |
+            | b    | traffic_signals |
+
+        And the ways
+            | nodes | highway   | name  | toll |
+            | ab    | primary   | Main  |      |
+            | bc    | primary   | Main  | yes  |
+            | cdh   | primary   | Main  |      |
+            | be    | secondary | North |      |
+            | cf    | secondary | South |      |
+            | dg    | secondary | West  |      |
+
+        When I route I should get
+            | waypoints | route          | intersection_distances    | intersection_durations |
+            | a,g       | Main,West,West | 111.3,222.6,333.9;110.6;0 | 8.2,12.3,25.8;7.2;0    |
+            | 1,g       | West,West      | 111.1;0                   | 14.6;0                 |
+            | a,2       | Main,Main      | 111.3,222.6,333.9;0.6     | 8.2,12.3,25.8;0        |
+
     Scenario: Passing Two Intersections, Collapsing
         Given the node map
             """

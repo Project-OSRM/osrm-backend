@@ -198,6 +198,17 @@ export default class SharedSteps {
               got.intersections = (intersections || '').trim();
             }
 
+            for (const field of ['distance', 'duration']) {
+              const column = `intersection_${field}s`;
+              if (!headers.has(column)) continue;
+              got[column] = hasRoute
+                ? json.routes[0].legs
+                  .flatMap((leg) => leg.steps)
+                  .map((step) => step.intersections.map((i) => i[field]).join(','))
+                  .join(';')
+                : '';
+            }
+
             if (headers.has('locations')) {
               got.locations = (locations || '').trim();
             }

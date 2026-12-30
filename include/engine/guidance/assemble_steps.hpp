@@ -357,6 +357,14 @@ inline std::vector<RouteStep> assembleSteps(const datafacade::BaseDataFacade &fa
                               {intersection},
                               facade.IsLeftHandDriving(target_node_id)});
 
+    // Keep each outgoing interval when guidance combines steps into a single instruction.
+    for (auto &step : steps)
+    {
+        BOOST_ASSERT(step.intersections.size() == 1);
+        step.intersections.front().distance = step.distance;
+        step.intersections.front().duration = step.duration;
+    }
+
     BOOST_ASSERT(steps.front().intersections.size() == 1);
     BOOST_ASSERT(steps.front().intersections.front().bearings.size() == 1);
     BOOST_ASSERT(steps.front().intersections.front().entry.size() == 1);

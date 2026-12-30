@@ -39,6 +39,8 @@ struct IntermediateIntersection
     util::guidance::LaneTuple lanes;
     extractor::TurnLaneDescription lane_description;
     std::vector<std::string> classes;
+    double distance = 0.;
+    double duration = 0.;
 };
 
 inline IntermediateIntersection getInvalidIntersection()
