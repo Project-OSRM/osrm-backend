@@ -40,6 +40,11 @@ To pass parameters to each location some options support an array-like encoding:
 |snapping        |`default` (default), `any`                              |Default snapping avoids is_startpoint (see profile) edges, `any` will snap to any edge in the graph                                                                                                        |
 |skip_waypoints  |`true`, `false` (default)                               |Removes waypoints from the response. Waypoints are still calculated, but not serialized. Could be useful in case you are interested in some other part of the response and do not want to transfer waste data. |
 
+With the default bicycle profile, `exclude=train` excludes train and subway
+travel, `exclude=ferry` excludes ferries, and `exclude=train,ferry` excludes
+both. Without these exclusions, the `bicycle` weight adds a preference for
+cycling over rail travel while keeping the reported duration unchanged.
+
 Where the elements follow the following format:
 
 | Element    | Values                                                 |

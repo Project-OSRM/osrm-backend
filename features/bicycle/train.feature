@@ -1,13 +1,46 @@
 @routing @bicycle @train
-Feature: Bike - Handle ferry routes
-# Bringing bikes on trains and subways
-# We cannot currently use a 'routability' type test, since the bike
-# profile does not allow starting/stopping on trains, and
-# it's not possible to modify the bicycle profile table because it's
-# defined as local.
+Feature: Bike - Bringing bicycles on trains and subways
 
     Background:
         Given the profile "bicycle"
+
+    Scenario Outline: Bike - Railways with explicit permission use train mode
+        Given a grid size of 200 meters
+        Given the node map
+            """
+            a 1 b   c 2 d
+            """
+
+        And the ways
+            | nodes | highway     | railway   | bicycle |
+            | ab    | residential |           |         |
+            | bc    | (nil)       | <railway> | yes     |
+            | cd    | residential |           |         |
+
+        When I route I should get
+            | from | to | modes                         | time       | weight    |
+            | 1    | 2  | cycling,train,cycling,cycling | 240s +- 1  | 1212 +- 1 |
+            | 2    | 1  | cycling,train,cycling,cycling | 240s +- 1  | 1212 +- 1 |
+
+        Given the query options
+            | exclude | train |
+
+        When I route I should get
+            | from | to | code    |
+            | 1    | 2  | NoRoute |
+            | 2    | 1  | NoRoute |
+
+        Examples:
+            | railway |
+            | rail    |
+            | subway  |
+
+    Scenario: Bike - A street that shares a track remains a cycling link
+        Given the query options
+            | exclude | train |
+        Then routability should be
+            | highway     | railway | bicycle | bothw   |
+            | residential | rail    | yes     | cycling |
 
     Scenario: Bike - Bringing bikes on trains
         Given the node map

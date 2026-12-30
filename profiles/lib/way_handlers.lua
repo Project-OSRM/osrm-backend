@@ -365,6 +365,15 @@ function WayHandlers.classes(profile,way,result,data)
         result.backward_classes["ferry"] = true
     end
 
+    if allowed_classes["train"] and data.railway then
+        if result.forward_mode == mode.train then
+            result.forward_classes["train"] = true
+        end
+        if result.backward_mode == mode.train then
+            result.backward_classes["train"] = true
+        end
+    end
+
     if allowed_classes["restricted"] and result.forward_restricted then
         result.forward_classes["restricted"] = true
     end

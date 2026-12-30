@@ -21,7 +21,7 @@ function setup()
       u_turn_penalty                = 20,
       traffic_signal_penalty        = 2,
       --weight_name                   = 'cyclability',
-      weight_name                   = 'duration',
+      weight_name                   = 'bicycle',
       process_call_tagless_node     = false,
       max_speed_for_map_matching    = 40/3.6, -- kmph -> m/s (reduced from 110 to realistic bicycle speed)
       use_turn_restrictions         = true,
@@ -36,6 +36,9 @@ function setup()
     turn_penalty              = 6,
     turn_bias                 = 1.4,
     use_public_transport      = true,
+    route_relations           = Sequence { 'train', 'subway' },
+    train_boarding_penalty    = 900, -- seconds of routing weight per boarding
+    train_weight_multiplier   = 1.5,
 
     -- Exclude narrow ways, in particular to route with cargo bike
     width                     = nil, -- Cargo bike could 0.5 width, in meters
@@ -151,6 +154,7 @@ function setup()
     },
 
     railway_speeds = {
+      rail = 10,
       train = 10,
       railway = 10,
       subway = 10,
@@ -208,13 +212,13 @@ function setup()
     },
 
     classes = Sequence {
-        'ferry', 'tunnel'
+        'ferry', 'train', 'tunnel'
     },
 
-    -- Which classes should be excludable
-    -- This increases memory usage so its disabled by default.
     excludable = Sequence {
---        Set {'ferry'}
+        Set { 'ferry' },
+        Set { 'train' },
+        Set { 'ferry', 'train' }
     },
 
     tracktype_speeds = {
@@ -282,6 +286,27 @@ function process_node(profile, node, result)
   result.traffic_lights = TrafficSignal.get_value(node)
 end
 
+local function train_rate(profile, speed)
+  local weight_name = profile.properties.weight_name
+  if weight_name == 'distance' then return 1 end
+  if weight_name == 'duration' then return speed / 3.6 end
+  return speed / 3.6 / profile.train_weight_multiplier
+end
+
+function process_relation(profile, relation)
+  if not profile.use_public_transport or not relation:has_tag('type', 'route')
+      or not relation:has_tag('bicycle', 'yes') then
+    return
+  end
+
+  local route = relation:get_value_by_key('route')
+  local railway = route == 'train' and 'rail' or route == 'subway' and 'subway'
+  if railway and profile.railway_speeds[railway] then
+    local speed = profile.railway_speeds[railway]
+    railway_routes:relation(relation, railway, speed, train_rate(profile, speed))
+  end
+end
+
 function handle_bicycle_tags(profile,way,result,data)
     -- initial routability check, filters out buildings, boundaries, etc
   data.route = way:get_value_by_key("route")
@@ -337,6 +362,13 @@ function handle_bicycle_tags(profile,way,result,data)
   speed_handler(profile,way,result,data)
 
   oneway_handler(profile,way,result,data)
+
+  -- A service can use tracks that are also routable independently.
+  if profile.use_public_transport and (data.railway == 'rail' or data.railway == 'subway') then
+    railway_routes:way(way,
+        result.forward_mode ~= mode.inaccessible and not profile.access_tag_blacklist[data.forward_access],
+        result.backward_mode ~= mode.inaccessible and not profile.access_tag_blacklist[data.backward_access])
+  end
 
   cycleway_handler(profile,way,result,data)
 
@@ -438,7 +470,8 @@ function speed_handler(profile,way,result,data)
     result.backward_speed = profile.platform_speeds[data.public_transport]
     data.way_type_allows_pushing = true
   -- railways
-  elseif profile.use_public_transport and data.railway and profile.railway_speeds[data.railway] and profile.access_tag_whitelist[data.access] then
+  elseif profile.use_public_transport and profile.railway_speeds[data.railway]
+      and not profile.bicycle_speeds[data.highway] and profile.access_tag_whitelist[data.access] then
     result.forward_mode = mode.train
     result.backward_mode = mode.train
     result.forward_speed = profile.railway_speeds[data.railway]
@@ -661,6 +694,29 @@ end
 
 
 
+local function bicycle_weights(profile, way, result, data)
+  -- Use the final speeds after surface and speed limits. Ordinary travel
+  -- keeps its duration as weight, including ferries with a fixed duration.
+  if profile.properties.weight_name == 'bicycle' then
+    if result.duration > 0 then
+      result.weight = result.duration
+    else
+      result.forward_rate = result.forward_speed / 3.6
+      result.backward_rate = result.backward_speed / 3.6
+    end
+  else
+    WayHandlers.weights(profile, way, result, data)
+  end
+  if data.railway then
+    if result.forward_mode == mode.train then
+      result.forward_rate = train_rate(profile, result.forward_speed)
+    end
+    if result.backward_mode == mode.train then
+      result.backward_rate = train_rate(profile, result.backward_speed)
+    end
+  end
+end
+
 function process_way(profile, way, result)
   -- the initial filtering of ways based on presence of tags
   -- affects processing times significantly, because all ways
@@ -752,7 +808,7 @@ function process_way(profile, way, result)
     WayHandlers.classes,
 
     -- set weight properties of the way
-    WayHandlers.weights
+    bicycle_weights
   }
 
   WayHandlers.run(profile, way, result, data, handlers)
@@ -774,11 +830,15 @@ function process_turn(profile, turn)
   if turn.has_traffic_light then
      turn.duration = turn.duration + profile.properties.traffic_signal_penalty
   end
-  if profile.properties.weight_name == 'cyclability' then
+  local weight_name = profile.properties.weight_name
+  if weight_name == 'bicycle' or weight_name == 'cyclability' then
     turn.weight = turn.duration
-  end
-  if turn.source_mode == mode.cycling and turn.target_mode ~= mode.cycling then
-    turn.weight = turn.weight + profile.properties.mode_change_penalty
+    if turn.target_mode == mode.train and turn.source_mode ~= mode.train then
+      turn.weight = turn.weight + profile.train_boarding_penalty
+    elseif weight_name == 'cyclability' and turn.source_mode == mode.cycling
+        and turn.target_mode ~= mode.cycling then
+      turn.weight = turn.weight + profile.properties.mode_change_penalty
+    end
   end
 end
 
@@ -786,5 +846,6 @@ return {
   setup = setup,
   process_way = process_way,
   process_node = process_node,
-  process_turn = process_turn
+  process_turn = process_turn,
+  process_relation = process_relation
 }
