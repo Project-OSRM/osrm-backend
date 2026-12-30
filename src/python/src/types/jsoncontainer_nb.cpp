@@ -6,6 +6,9 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/string_view.h>
 
+#include <cstddef>
+#include <string_view>
+
 namespace nb = nanobind;
 namespace json = osrm::util::json;
 
@@ -21,12 +24,13 @@ void init_JSONContainer(nb::module_ &m)
                  ValueStringifyVisitor visitor;
                  return visitor.visitobject(obj);
              })
-        .def("__getitem__",
-             [](json::Object &obj, const std::string &key) -> nb::object
-             { return nb::cast(obj.values.at(key)); })
+        .def(
+            "__getitem__",
+            [](const json::Object &obj, std::string_view key) -> const json::Value &
+            { return obj.values.at(key); },
+            nb::rv_policy::reference_internal)
         .def("__contains__",
-             [](const json::Object &obj, const std::string &key)
-             { return obj.values.count(key) > 0; })
+             [](const json::Object &obj, std::string_view key) { return obj.values.contains(key); })
         .def(
             "__iter__",
             [m](const json::Object &obj)
@@ -46,18 +50,36 @@ void init_JSONContainer(nb::module_ &m)
                  ValueStringifyVisitor visitor;
                  return visitor.visitarray(arr);
              })
-        .def("__getitem__",
-             [](json::Array &arr, int i) -> nb::object { return nb::cast(arr.values[i]); })
-        .def("__iter__",
-             [](const json::Array &arr)
-             {
-                 nb::list items;
-                 for (const auto &v : arr.values)
-                 {
-                     items.append(nb::cast(v));
-                 }
-                 return nb::iter(items);
-             });
+        .def(
+            "__getitem__",
+            [](const json::Array &arr,
+               nb::typed<nb::handle, Py_ssize_t> index) -> const json::Value &
+            {
+                auto i = PyNumber_AsSsize_t(index.ptr(), PyExc_IndexError);
+                if (i == -1 && PyErr_Occurred())
+                {
+                    throw nb::python_error();
+                }
+                const auto size = static_cast<Py_ssize_t>(arr.values.size());
+                if (i < 0)
+                {
+                    i += size;
+                }
+                if (i < 0 || i >= size)
+                {
+                    throw nb::index_error("Array index out of range");
+                }
+                return arr.values[static_cast<std::size_t>(i)];
+            },
+            nb::rv_policy::reference_internal)
+        .def(
+            "__iter__",
+            [m](const json::Array &arr)
+            {
+                return nb::make_iterator<nb::rv_policy::reference_internal>(
+                    m, "array_iterator", arr.values);
+            },
+            nb::keep_alive<0, 1>());
 
     nb::class_<json::String>(m, "String").def(nb::init<std::string>());
     nb::class_<json::Number>(m, "Number").def(nb::init<double>());
