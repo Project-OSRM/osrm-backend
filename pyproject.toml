@@ -150,3 +150,9 @@ test-command = [
   "python -m osrm datastore {project}/test/data/ch/monaco",
   "pytest {project}/test/python"
 ]
+
+# The base Windows settings hard-code the x64 triplet and wheel tag.
+[[tool.cibuildwheel.overrides]]
+select = "*-win_arm64"
+environment = 'CMAKE_ARGS="-DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=arm64-windows-static-md"'
+repair-wheel-command = 'delvewheel repair --analyze-existing-exes --add-path build\cp312-abi3-win_arm64\vcpkg_installed\arm64-windows-static-md\bin --no-mangle tbb12.dll -w {dest_dir} {wheel}'
