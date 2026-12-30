@@ -417,7 +417,7 @@
         {
             "key": "ref",
             "object_types": [ "node", "way" ],
-            "description": "Road reference on ways. On motorway_junction nodes, a single exit reference can supply a missing junction:ref on an unambiguous exit."
+            "description": "Road reference on ways. A single motorway_junction reference can supply a missing junction:ref on an unambiguous exit. Plain traffic signals require a matching node ID and reference in the car profile's signal_exit_refs table."
         },
         {
             "key": "destination",

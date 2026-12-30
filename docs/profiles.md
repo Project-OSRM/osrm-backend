@@ -181,13 +181,34 @@ junction_ref    | String  | A signed exit reference for the road branching off a
 The car profile reads a single `ref` on a `highway=motorway_junction` node.
 It also recognizes a junction tagged with both `motorway_junction` and
 `traffic_signals`, in either order. A traffic signal by itself can have a
-reference identifying the signal, so its `ref` is ignored for exit guidance.
+reference identifying the signal, so its `ref` is ignored for exit guidance
+by default.
 
 The extractor uses the node reference only at a three-way junction where a
-motorway or trunk road continues and one other road leads away. It applies
-the number in the exit direction only. A `junction:ref` on the way takes
+motorway, trunk or primary road continues and one other road leads away.
+It applies the number in the exit direction only. A `junction:ref` on the way takes
 precedence. For multiple branches or multiple exit numbers, set
 `junction:ref` on each exit way.
+
+If local signage confirms that a particular traffic signal marks an exit,
+set `signal_exit_refs` in a custom car profile. The keys are numeric OSM
+node IDs and the values are the expected exit numbers as strings.
+For example, save this alongside `car.lua` and extract with the new profile.
+
+```lua
+local functions = require('car')
+local setup = functions.setup
+functions.setup = function()
+  local profile = setup()
+  profile.signal_exit_refs = { [254669330] = '12' }
+  return profile
+end
+return functions
+```
+
+The node must still be a traffic signal with that single `ref`. If the
+reference changes or disappears, the profile stops using it. The same
+junction and direction checks apply, and the signal delay is preserved.
 
 ### Obstacle
 A user type that represents an obstacle on the road or a place where you can turn

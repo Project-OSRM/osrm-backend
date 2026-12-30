@@ -41,8 +41,12 @@ Feature: Exit numbers on junction nodes
             | motorway_junction                 | 12A;12B | bd   |         | ,,       | ,,    |
             | motorway_junction                 | 12      | bd   | 12B     | ,12B,12B | 12B,, |
 
-    Scenario: A junction reference cannot distinguish two branches
-        Given the node map
+    Scenario Outline: A junction reference cannot distinguish two branches
+        Given the profile file "car" initialized with
+        """
+        profile.signal_exit_refs = { [101] = "12" }
+        """
+        And the node map
             """
                     c
                     |
@@ -52,12 +56,12 @@ Feature: Exit numbers on junction nodes
             """
 
         And the nodes
-            | node | highway           | ref |
-            | b    | motorway_junction | 12  |
+            | node | id  | highway   | ref |
+            | b    | 101 | <highway> | 12  |
 
         And the ways
             | nodes | highway   | name | oneway |
-            | abc   | trunk     | Main | yes    |
+            | abc   | <main>    | Main | yes    |
             | bd    | secondary | West | no     |
             | be    | secondary | East | no     |
 
@@ -65,6 +69,11 @@ Feature: Exit numbers on junction nodes
             | waypoints | route          | turns                    | exits |
             | a,d       | Main,West,West | depart,turn left,arrive  | ,,    |
             | a,e       | Main,East,East | depart,turn right,arrive | ,,    |
+
+        Examples:
+            | main    | highway           |
+            | trunk   | motorway_junction |
+            | primary | traffic_signals   |
 
     Scenario: A one-way ramp keeps its name, reference and destination
         Given the node map
@@ -113,10 +122,10 @@ Feature: Exit numbers on junction nodes
             | a,d       | ,,    |
 
         Examples:
-            | first   | second  | direction |
-            | primary | primary | yes       |
-            | trunk   | primary | yes       |
-            | trunk   | trunk   | -1        |
+            | first     | second    | direction |
+            | secondary | secondary | yes       |
+            | trunk     | primary   | yes       |
+            | trunk     | trunk     | -1        |
 
     Scenario: The exit belongs only to the outgoing section of the side road
         Given the node map
@@ -169,3 +178,132 @@ Feature: Exit numbers on junction nodes
         When I route I should get
             | waypoints | route                   | exits | lanes                       |
             | a,g       | Main,Farragut,Side,Side | ,12,, | ,,left:true straight:false, |
+
+    Scenario: A numbered node on a footway is missing from the car graph
+        Given the node map
+            """
+                    c   x
+                    |   |
+            d-------b   y
+                    |
+                    a
+            """
+
+        And the nodes
+            | node | highway           | ref |
+            | x    | motorway_junction | 11  |
+            | b    | motorway_junction | 12  |
+
+        And the ways
+            | nodes | highway   | name     | oneway |
+            | abc   | trunk     | Main     | yes    |
+            | bd    | secondary | Farragut | no     |
+            | xy    | footway   | Path     | no     |
+
+        When I route I should get
+            | waypoints | route                  | exits  |
+            | a,d       | Main,Farragut,Farragut | ,12,12 |
+            | a,c       | Main,Main              | ,      |
+
+    Scenario Outline: A number on a circular junction does not label the side road
+        Given the node map
+            """
+                    d
+                    |
+            f---c---b---a---g
+                  \   /
+                    e
+            """
+
+        And the nodes
+            | node | highway           | ref |
+            | b    | motorway_junction | 12  |
+
+        And the ways
+            | nodes | highway   | junction   | oneway |
+            | abcea | trunk     | <junction> | yes    |
+            | bd    | secondary |            | no     |
+            | fc    | secondary |            | no     |
+            | ga    | secondary |            | no     |
+
+        When I route I should get
+            | waypoints | exits |
+            | g,d       | ,,,   |
+
+        Examples:
+            | junction   |
+            | roundabout |
+            | circular   |
+
+    Scenario Outline: A primary road can carry an exit or be the exit from a trunk
+        Given the node map
+            """
+                    c
+                    |
+            d-------b
+                    |
+                    a
+            """
+
+        And the nodes
+            | node | highway           | ref |
+            | b    | motorway_junction | 4   |
+
+        And the ways
+            | nodes | highway | name  | oneway |
+            | abc   | <main>  | Main  | yes    |
+            | bd    | <side>  | Side  | no     |
+
+        When I route I should get
+            | waypoints | route          | exits   |
+            | a,d       | Main,Side,Side | <exits> |
+            | a,c       | Main,Main      | ,       |
+            | d,c       | Side,Main,Main | ,,      |
+
+        Examples:
+            | main    | side      | exits |
+            | primary | secondary | ,4,4  |
+            | trunk   | primary   | ,4,4  |
+            | primary | primary   | ,,    |
+
+    Scenario Outline: A numbered signal on a divided road only labels the exit turn
+        Given the profile file "car" initialized with
+        """
+        profile.signal_exit_refs = { [101] = "12" }
+        """
+        And the node map
+            """
+                    c f
+                    | |
+                    | |
+            g-------b-e
+                    | |
+                    | |
+                    a d
+            """
+
+        And the nodes
+            | node | id   | highway   | ref   |
+            | e    | <id> | <highway> | <ref> |
+
+        And the ways
+            | nodes | highway   | name     | oneway |
+            | cba   | trunk     | Main     | yes    |
+            | def   | trunk     | Main     | yes    |
+            | eb    | secondary | Farragut | no     |
+            | bg    | secondary | Farragut | no     |
+
+        When I route I should get
+            | waypoints | route                  | turns                        | exits   |
+            | d,g       | Main,Farragut,Farragut | depart,turn left,arrive      | <exits> |
+            | d,f       | Main,Main              | depart,arrive                | ,       |
+            | d,a       | Main,Main,Main         | depart,continue uturn,arrive | ,,      |
+
+        Examples:
+            | id  | highway                           | ref   | exits |
+            | 101 | traffic_signals                   | 12    | ,12,  |
+            | 101 | traffic_signals                   | 13    | ,,    |
+            | 101 | traffic_signals                   |       | ,,    |
+            | 101 | traffic_signals                   | 12;13 | ,,    |
+            | 102 | traffic_signals                   | 12    | ,,    |
+            | 102 | traffic_signals;motorway_junction | 12    | ,12,  |
