@@ -29,7 +29,7 @@ var osrm = new OSRM('network.osrm');
     *   `options.dataset_name` **[String][3]?** Connects to the persistent shared memory datastore defined by `--dataset_name` option when running `osrm-datastore`.
         This requires you to run `osrm-datastore --dataset_name` prior to creating an `OSRM` object.
     *   `options.memory_file` **[String][3]?** **DEPRECATED**
-        Old behaviour: Path to a file on disk to store the memory using mmap.  Current behaviour: setting this value is the same as setting `mmap_memory: true`.
+        For file-backed datasets, a nonempty `memory_file` enables direct memory mapping. The supplied filename is ignored.
     *   `options.mmap_memory` **[Boolean][4]?** Map on-disk files to virtual memory addresses (mmap), rather than loading into RAM.
         Setting this to `true` requires `options.path` and is incompatible with `options.dataset_name` or `options.shared_memory: true`.
     *   `options.path` **[String][3]?** The path to the `.osrm` files. This is mutually exclusive with setting {options.shared\_memory} to true.
