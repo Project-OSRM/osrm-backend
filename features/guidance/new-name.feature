@@ -448,5 +448,6 @@ Feature: New-Name Instructions
             | A 1     | A 10         | depart,new name straight,arrive |
             | A 1     | B 2;A 10     | depart,new name straight,arrive |
             | A 1;B 2 | B 2;A 1      | depart,arrive                   |
+            | A 1;B 2 | B 2; ;A 1    | depart,arrive                   |
             | A 1;B 2 | B 2;C 3; A 1 | depart,arrive                   |
             | A 1;B 2 | B 2;C 3      | depart,new name straight,arrive |
