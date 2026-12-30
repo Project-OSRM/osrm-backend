@@ -68,6 +68,7 @@ Napi::Object Engine::Init(Napi::Env env, Napi::Object exports)
  * @param {String} [options.memory_file] **DEPRECATED**
  *        Old behaviour: Path to a file on disk to store the memory using mmap.  Current behaviour: setting this value is the same as setting `mmap_memory: true`.
  * @param {Boolean} [options.mmap_memory] Map on-disk files to virtual memory addresses (mmap), rather than loading into RAM.
+ *        Setting this to `true` requires `options.path` and is incompatible with `options.dataset_name` or `options.shared_memory: true`.
  * @param {String} [options.path] The path to the `.osrm` files. This is mutually exclusive with setting {options.shared_memory} to true.
  * @param {Array}  [options.disable_feature_dataset] Disables a feature dataset from being loaded into memory if not needed. Options: `ROUTE_STEPS`, `ROUTE_GEOMETRY`.
  * @param {Number} [options.max_locations_trip] Max. locations supported in trip query (default: unlimited).

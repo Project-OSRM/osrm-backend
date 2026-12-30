@@ -268,6 +268,25 @@ inline engine_config_ptr argumentsToEngineConfig(const Napi::CallbackInfo &args)
             ThrowError(args.Env(), "mmap_memory option must be a boolean");
             return engine_config_ptr();
         }
+
+        if (engine_config->use_mmap)
+        {
+            if (!dataset_name.IsUndefined())
+            {
+                ThrowError(args.Env(), "mmap_memory cannot be used with dataset_name");
+                return engine_config_ptr();
+            }
+            if (!shared_memory.IsUndefined() && engine_config->use_shared_memory)
+            {
+                ThrowError(args.Env(), "mmap_memory cannot be used with shared_memory: true");
+                return engine_config_ptr();
+            }
+            if (path.IsUndefined())
+            {
+                ThrowError(args.Env(), "mmap_memory requires a path");
+                return engine_config_ptr();
+            }
+        }
     }
 
     if (path.IsUndefined() && !engine_config->use_shared_memory)
