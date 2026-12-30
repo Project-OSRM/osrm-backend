@@ -84,7 +84,7 @@
   },
   "overrides": {
     "vitepress": {
-      "vite": "6.4.3"
+      "vite": "~6.4.6"
     },
     "tap-spec": {
       "pretty-ms": "3.2.0"
@@ -93,7 +93,7 @@
     "eslint": {
       "ajv": "^6"
     },
-    "glob": "^13.0.0",
+    "glob": "^14.0.9",
     "ajv": ">=6.14.0",
     "minimatch": ">=10.2.1"
   },
