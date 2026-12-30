@@ -9,7 +9,7 @@ When(/^I route I should get$/, async function (table) {
   await this.WhenIRouteIShouldGet(table);
 });
 
-When(/^I check destination signs in JSON and FlatBuffers$/, async function (table) {
+When(/^I check (?:destination signs|step references) in JSON and FlatBuffers$/, async function (table) {
   await this.reprocessAndLoadData();
   for (const row of table.hashes()) {
     const nodes = [row.from, row.to].map(name => this.findNodeByName(name));
@@ -24,13 +24,19 @@ When(/^I check destination signs in JSON and FlatBuffers$/, async function (tabl
     const result = osrm.engine.api.fbresult.FBResult.getRootAsFBResult(new flatbuffers.ByteBuffer(bytes));
     const leg = result.routes(0).legs(0);
     assert.equal(leg.stepsLength(), steps.length);
-    assert.equal(steps.length, 2);
-    steps.forEach((step, i) => {
+    if (row.step === undefined) assert.equal(steps.length, 2);
+    for (const i of row.step === undefined ? [0, 1] : [Number(row.step)]) {
+      const step = steps[i];
       const fb = leg.steps(i);
       const context = `${row.from} to ${row.to}, step ${i}`;
-      assert.equal(step.destinations, row.destinations || undefined, context);
-      assert.equal(fb.destinations(), row.destinations || null, context);
+      for (const key of ['ref', 'exits', 'destinations']) {
+        if (!(key in row)) continue;
+        assert.equal(step[key], row[key] || undefined, `${context}, ${key}`);
+        assert.equal(fb[key](), row[key] || null, `${context}, ${key}`);
+      }
       for (const [key, field] of [
+        ['refs', 'refs'],
+        ['exit_refs', 'exitRefs'],
         ['destination_names', 'destinationNames'],
         ['destination_refs', 'destinationRefs'],
         ['destination_refs_to', 'destinationRefsTo'],
@@ -41,7 +47,7 @@ When(/^I check destination signs in JSON and FlatBuffers$/, async function (tabl
         const values = Array.from({ length: fb[`${field}Length`]() }, (_, j) => fb[field](j));
         assert.deepEqual(values, expected || [], `${context}, ${field}`);
       }
-    });
+    }
   }
 });
 

@@ -31,6 +31,11 @@ Feature: Car - route relations
             | b,a       | westbound,westbound  | I 80 $west,I 80 $west                            |
             | c,d       | eastbound,eastbound  | I 80 $east; CO 93 $east,I 80 $east; CO 93 $east  |
 
+        When I check step references in JSON and FlatBuffers
+            | from | to | ref                     | refs                         |
+            | b    | a  | I 80 $west              | ["I 80 $west"]               |
+            | c    | d  | I 80 $east; CO 93 $east | ["I 80 $east","CO 93 $east"] |
+
     Scenario: No cardinal directions by default
         Given the profile file "car" initialized with
         """

@@ -653,24 +653,32 @@ class RouteAPI : public BaseAPI
         {
             destinations_string = builder.CreateString(step.destinations.display);
         }
-        const auto make_destinations = [&builder](std::string_view list)
+        const auto make_list = [&builder](std::string_view list,
+                                          flatbuffers::Offset<flatbuffers::String> display = {})
             -> flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<flatbuffers::String>>>
         {
+            if (list.empty())
+                return {};
             const auto values = extractor::DestinationSign::split(list);
             if (values.empty())
                 return {};
+            // A single unmodified label can share its existing string in the buffer.
+            if (!display.IsNull() && values.size() == 1 && values.front() == list)
+                return builder.CreateVector(&display, 1);
             return builder.CreateVectorOfStrings(values);
         };
-        const auto destination_names = make_destinations(step.destinations.names);
-        const auto destination_refs = make_destinations(step.destinations.refs);
-        const auto destination_refs_to = make_destinations(step.destinations.refs_to);
-        const auto destination_names_to = make_destinations(step.destinations.names_to);
+        const auto destination_names = make_list(step.destinations.names);
+        const auto destination_refs = make_list(step.destinations.refs);
+        const auto destination_refs_to = make_list(step.destinations.refs_to);
+        const auto destination_names_to = make_list(step.destinations.names_to);
 
-        flatbuffers::Offset<flatbuffers::String> exists_string;
+        flatbuffers::Offset<flatbuffers::String> exits_string;
         if (!step.exits.empty())
         {
-            exists_string = builder.CreateString(step.exits);
+            exits_string = builder.CreateString(step.exits);
         }
+        const auto refs = make_list(step.ref, ref_string);
+        const auto exit_refs = make_list(step.exits, exits_string);
 
         flatbuffers::Offset<flatbuffers::String> rotary_name_string;
         flatbuffers::Offset<flatbuffers::String> rotary_pronunciation_string;
@@ -721,6 +729,7 @@ class RouteAPI : public BaseAPI
         stepBuilder.add_mode(mode_string);
         stepBuilder.add_driving_side(step.is_left_hand_driving);
         stepBuilder.add_ref(ref_string);
+        stepBuilder.add_refs(refs);
         stepBuilder.add_pronunciation(pronunciation_string);
         stepBuilder.add_destinations(destinations_string);
         stepBuilder.add_destination_names(destination_names);
@@ -728,7 +737,8 @@ class RouteAPI : public BaseAPI
         stepBuilder.add_destination_refs_to(destination_refs_to);
         stepBuilder.add_destination_names_to(destination_names_to);
         stepBuilder.add_follow_signs(step.follow_signs);
-        stepBuilder.add_exits(exists_string);
+        stepBuilder.add_exits(exits_string);
+        stepBuilder.add_exit_refs(exit_refs);
         stepBuilder.add_rotary_name(rotary_name_string);
         stepBuilder.add_rotary_pronunciation(rotary_pronunciation_string);
         stepBuilder.add_intersections(intersections_vector);

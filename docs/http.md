@@ -835,6 +835,7 @@ step.
 
 - `name`: The name of the way along which travel proceeds.
 - `ref`: A reference number or code for the way. Optionally included, if ref data is available for the given way.
+- `refs` lists the road's references in display order. For example, `"I 71; US 50"` in `ref` gives `["I 71", "US 50"]`. References on destination signs are reported separately in `destination_refs`.
 - `pronunciation`: A string containing an [IPA](https://en.wikipedia.org/wiki/International_Phonetic_Alphabet) phonetic transcription indicating how to pronounce the name in the `name` property. This property is omitted if pronunciation data is unavailable for the step.
 - `destinations` is the combined sign text, for example `"VA 123: Chain Bridge, McLean"`. It is omitted when no display text is available. A matching `type=destination_sign` relation takes precedence over way tags for the indicated approach and exit. On other approaches the way tags still apply.
 - `destination_names` lists the signed place or street names, for example `["Chain Bridge", "McLean"]`. A name containing a comma, such as `"Newport, KY"`, stays a single entry.
@@ -843,6 +844,7 @@ step.
 - `destination_names_to` lists destinations signed as reachable indirectly. Empty destination arrays are omitted.
 - `follow_signs` is an optional integer at the first fork in a group. It counts consecutive steps including the current one. For example, `"follow_signs": 2` and `"destinations": "Terminal 2"` let a client announce “Follow signs to Terminal 2” for this fork and the next. Both maneuvers remain available. A group stays within one leg and travel mode, with no intermediate intersections and gaps of at most 100 metres. Each fork must have a single matching sign that distinguishes the selected branch from the other legal branches. Absent hints have value zero in FlatBuffers.
 - `exits`: The exit numbers or names of the way. Will be `undefined` if there are no exit numbers or names.
+- `exit_refs` lists the signed exit labels as strings, for example `["03", "12A"]`. The roundabout exit ordinal in `maneuver.exit` is independent. Both `refs` and `exit_refs` split their display strings at semicolons, trim surrounding whitespace and skip empty entries. A single label gives a one-element array. Empty arrays are omitted.
 - `mode`: A string signifying the mode of transportation.
 - `maneuver`: A `StepManeuver` object representing the maneuver.
 - `intersections`: A list of `Intersection` objects that are passed along the segment, the very first belonging to the StepManeuver

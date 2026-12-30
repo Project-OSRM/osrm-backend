@@ -32,6 +32,10 @@ Feature: Basic Roundabout
            | a,f       | ab,ef,ef | depart,roundabout turn straight exit-2,arrive |
            | a,h       | ab,gh,gh | depart,roundabout turn right exit-3,arrive    |
 
+        When I check step references in JSON and FlatBuffers
+           | from | to | step | exits | exit_refs |
+           | a    | f  | 1    |       |           |
+
     Scenario: Mixed Entry and Exit
         Given a grid size of 10 meters
         And the node map
