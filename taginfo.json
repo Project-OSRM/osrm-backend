@@ -127,6 +127,9 @@
         {"key": "highway", "value": "crossing", "object_types": ["node"]},
         {"key": "highway", "value": "give_way", "object_types": ["node"]},
         {"key": "highway", "value": "mini_roundabout", "description": "Marks a turning facility; reduces the car U-turn surcharge without overriding restrictions", "object_types": ["node"]},
+        {"key": "highway", "value": "motorway_junction", "description": "Identifies a numbered exit together with ref.", "object_types": ["node"]},
+        {"key": "highway", "value": "motorway_junction;traffic_signals", "description": "A signal-controlled exit.", "object_types": ["node"]},
+        {"key": "highway", "value": "traffic_signals;motorway_junction", "description": "A signal-controlled exit.", "object_types": ["node"]},
         {"key": "highway", "value": "stop", "object_types": ["node"]},
         {"key": "highway", "value": "traffic_calming", "object_types": ["node"]},
         {"key": "highway", "value": "traffic_signals", "object_types": ["node"]},
@@ -413,8 +416,8 @@
         },
         {
             "key": "ref",
-            "object_types": [ "way" ],
-            "description": "Ref of road for navigation instructions, overrides name."
+            "object_types": [ "node", "way" ],
+            "description": "Road reference on ways. On motorway_junction nodes, a single exit reference can supply a missing junction:ref on an unambiguous exit."
         },
         {
             "key": "destination",

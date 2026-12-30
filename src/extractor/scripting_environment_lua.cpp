@@ -494,6 +494,8 @@ void Sol2ScriptingEnvironment::InitContext(LuaScriptingContext &context)
 
     context.state.new_usertype<ExtractionNode>(
         "ResultNode",
+        "junction_ref",
+        &ExtractionNode::junction_ref,
         // for API compatibility only
         "traffic_lights",
         sol::property(
@@ -1212,7 +1214,13 @@ void Sol2ScriptingEnvironment::ProcessElements(
                 local_context.ProcessNode(node, result_node, m_relations_stash);
             }
             result_node.node = nullptr;
-            results.resulting_nodes.push_back({node, result_node});
+            if (!result_node.junction_ref.empty())
+            {
+                results.junction_refs.emplace_back(to_alias<OSMNodeID>(node.id()),
+                                                   std::move(result_node.junction_ref));
+                result_node.junction_ref.clear();
+            }
+            results.resulting_nodes.push_back(&node);
         }
         break;
         case osmium::item_type::way:

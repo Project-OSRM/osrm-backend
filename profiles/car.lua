@@ -432,7 +432,16 @@ function process_node(profile, node, result, relations)
     end
   end
 
-  Obstacles.process_node(profile, node)
+  local highway = node:get_value_by_key("highway")
+  local signal_exit = highway == "traffic_signals;motorway_junction" or
+                      highway == "motorway_junction;traffic_signals"
+  if highway == "motorway_junction" or signal_exit then
+    local ref = node:get_value_by_key("ref")
+    if ref and not ref:find(";", 1, true) then
+      result.junction_ref = ref:match("^%s*(.-)%s*$")
+    end
+  end
+  Obstacles.process_node(profile, node, signal_exit and "traffic_signals" or highway)
 end
 
 local function get_cached_tag(self, key, fallback)

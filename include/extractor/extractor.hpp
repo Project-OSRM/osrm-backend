@@ -60,6 +60,7 @@ class Extractor
         std::vector<UnresolvedManeuverOverride> unresolved_maneuver_overrides;
         std::vector<util::Coordinate> osm_coordinates;
         std::vector<NodeBasedEdgeAnnotation> annotation_data;
+        std::vector<JunctionExit> junction_exits;
     };
 
   private:

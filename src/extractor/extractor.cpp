@@ -263,7 +263,8 @@ int Extractor::run(ScriptingEnvironment &scripting_environment)
                                                    std::move(parsed_osm_data.osm_coordinates),
                                                    prepared_edges,
                                                    config.GetPath(".osrm.geometry").parent_path(),
-                                                   std::move(parsed_osm_data.annotation_data));
+                                                   std::move(parsed_osm_data.annotation_data),
+                                                   parsed_osm_data.junction_exits);
 
     util::Log() << "Writing segment geometry before edge expansion";
     node_based_graph_factory.GetCompressedEdges().writeGeometryAndReleaseCosts(
@@ -549,9 +550,11 @@ Extractor::ParsedOSMData Extractor::ParseOSMData(ScriptingEnvironment &scripting
         {
             number_of_nodes += results.resulting_nodes.size();
             // put parsed objects thru extractor callbacks
-            for (const auto &result : results.resulting_nodes)
+            for (const auto &[id, ref] : results.junction_refs)
+                extraction_containers.junction_refs.emplace_back(id, ref);
+            for (const auto *node_ptr : results.resulting_nodes)
             {
-                const auto &node = result.first;
+                const auto &node = *node_ptr;
                 if (share_locations)
                 {
                     if (!node.location().valid())
@@ -857,7 +860,8 @@ Extractor::ParsedOSMData Extractor::ParseOSMData(ScriptingEnvironment &scripting
                          std::move(extraction_containers.turn_restrictions),
                          std::move(extraction_containers.internal_maneuver_overrides),
                          std::move(osm_coordinates),
-                         std::move(extraction_containers.all_edges_annotation_data_list)};
+                         std::move(extraction_containers.all_edges_annotation_data_list),
+                         std::move(extraction_containers.junction_exits)};
 }
 
 bool Extractor::FindComponents(unsigned number_of_edge_based_nodes,
