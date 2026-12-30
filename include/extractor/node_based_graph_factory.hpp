@@ -11,6 +11,7 @@
 #include "util/coordinate.hpp"
 #include "util/node_based_graph.hpp"
 
+#include <span>
 #include <unordered_set>
 #include <vector>
 
@@ -37,7 +38,8 @@ class NodeBasedGraphFactory
                           std::vector<util::Coordinate> &&coordinates,
                           RecordSpool<NodeBasedEdge> &prepared_edges,
                           const std::filesystem::path &geometry_spool_parent,
-                          std::vector<NodeBasedEdgeAnnotation> &&annotation_data);
+                          std::vector<NodeBasedEdgeAnnotation> &&annotation_data,
+                          std::span<const JunctionExit> junction_exits);
 
     auto const &GetGraph() const { return compressed_output_graph; }
     auto const &GetCompressedEdges() const { return compressed_edge_container; }
@@ -54,6 +56,8 @@ class NodeBasedGraphFactory
   private:
     // Build and validate compressed output graph
     void BuildCompressedOutputGraph(const RecordSpool<NodeBasedEdge> &prepared_edges);
+
+    void applyJunctionExits(std::span<const JunctionExit> junction_exits);
 
     // Compress the node-based graph into a compact representation of itself. This removes storing a
     // single edge for every part of the geometry and might also combine meta-data for multiple

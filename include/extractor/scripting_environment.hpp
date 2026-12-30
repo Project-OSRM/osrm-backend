@@ -44,7 +44,8 @@ struct ScriptingResults
 {
     // this keeps the buffer alive as long as the pipeline runs
     std::shared_ptr<osmium::memory::Buffer> osmium_buffer;
-    std::vector<std::pair<const osmium::Node &, ExtractionNode>> resulting_nodes;
+    std::vector<const osmium::Node *> resulting_nodes;
+    std::vector<std::pair<OSMNodeID, std::string>> junction_refs;
     std::vector<std::pair<const osmium::Way &, ExtractionWay>> resulting_ways;
     std::vector<InputTurnRestriction> resulting_restrictions;
     std::vector<InputManeuverOverride> resulting_maneuver_overrides;

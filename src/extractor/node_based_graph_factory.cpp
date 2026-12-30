@@ -8,6 +8,7 @@
 #include "util/timing_util.hpp"
 
 #include <boost/assert.hpp>
+#include <boost/numeric/conversion/cast.hpp>
 
 #include <set>
 
@@ -21,7 +22,8 @@ NodeBasedGraphFactory::NodeBasedGraphFactory(
     std::vector<util::Coordinate> &&coordinates,
     RecordSpool<NodeBasedEdge> &prepared_edges,
     const std::filesystem::path &geometry_spool_parent,
-    std::vector<NodeBasedEdgeAnnotation> &&annotation_data)
+    std::vector<NodeBasedEdgeAnnotation> &&annotation_data,
+    std::span<const JunctionExit> junction_exits)
     : annotation_data(std::move(annotation_data)), coordinates(std::move(coordinates)),
       compressed_edge_container(geometry_spool_parent)
 {
@@ -29,11 +31,70 @@ NodeBasedGraphFactory::NodeBasedGraphFactory(
     prepared_edges.clear();
     releaseUnusedHeapPages();
     Compress(scripting_environment, turn_restrictions, maneuver_overrides);
+    applyJunctionExits(junction_exits);
     compressed_edge_container.PrintStatistics(compressed_output_graph.GetNumberOfEdges());
     CompressGeometry();
     compressed_edge_container.finalizeGeometry(compressed_output_graph);
     releaseUnusedHeapPages();
     CompressAnnotationData();
+}
+
+void NodeBasedGraphFactory::applyJunctionExits(std::span<const JunctionExit> junction_exits)
+{
+    auto &graph = compressed_output_graph;
+    const auto find_branch = [&](NodeID via, AnnotationID annotation) -> EdgeID
+    {
+        if (graph.GetOutDegree(via) != 3)
+            return SPECIAL_EDGEID;
+
+        const auto can_continue = [&](EdgeID from, EdgeID to)
+        {
+            const auto incoming = graph.FindEdge(graph.GetTarget(from), via);
+            BOOST_ASSERT(incoming != SPECIAL_EDGEID);
+            return !graph.GetEdgeData(incoming).reversed && !graph.GetEdgeData(to).reversed;
+        };
+
+        EdgeID branch = SPECIAL_EDGEID;
+        EdgeID main = SPECIAL_EDGEID;
+        for (const auto edge : graph.GetAdjacentEdgeRange(via))
+        {
+            const auto &data = graph.GetEdgeData(edge);
+            const auto road = data.flags.road_classification;
+            if (data.flags.roundabout || data.flags.circular)
+                return SPECIAL_EDGEID;
+
+            if (!road.IsMotorwayClass())
+            {
+                // Compression can select a compatible annotation with downstream turn lanes.
+                if (branch != SPECIAL_EDGEID || data.reversed ||
+                    !annotation_data[data.annotation_data].CanCombineWith(
+                        annotation_data[annotation]))
+                    return SPECIAL_EDGEID;
+                branch = edge;
+            }
+            else if (main == SPECIAL_EDGEID)
+                main = edge;
+            else if (graph.GetEdgeData(main).flags.road_classification.GetClass() !=
+                         road.GetClass() ||
+                     !(can_continue(main, edge) || can_continue(edge, main)))
+                return SPECIAL_EDGEID;
+        }
+        return branch;
+    };
+
+    for (const auto &[via, annotation, signage] : junction_exits)
+    {
+        const auto branch = find_branch(via, annotation);
+        if (branch == SPECIAL_EDGEID)
+            continue;
+
+        // The reverse direction and other edges sharing the old annotation keep their signage.
+        auto &edge = graph.GetEdgeData(branch);
+        auto copy = annotation_data[edge.annotation_data];
+        copy.string_view_id = signage;
+        edge.annotation_data = boost::numeric_cast<AnnotationID>(annotation_data.size());
+        annotation_data.push_back(copy);
+    }
 }
 
 void NodeBasedGraphFactory::BuildCompressedOutputGraph(

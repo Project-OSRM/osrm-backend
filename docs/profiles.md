@@ -176,6 +176,18 @@ Attribute       | Type    | Notes
 ----------------|---------|--------------------------------------------------------
 barrier         | Boolean | Is it an impassable barrier?
 traffic_lights  | Boolean | Is it a traffic light (incurs delay in `process_turn`)?
+junction_ref    | String  | A signed exit reference for the road branching off at this node.
+
+The car profile reads a single `ref` on a `highway=motorway_junction` node.
+It also recognizes a junction tagged with both `motorway_junction` and
+`traffic_signals`, in either order. A traffic signal by itself can have a
+reference identifying the signal, so its `ref` is ignored for exit guidance.
+
+The extractor uses the node reference only at a three-way junction where a
+motorway or trunk road continues and one other road leads away. It applies
+the number in the exit direction only. A `junction:ref` on the way takes
+precedence. For multiple branches or multiple exit numbers, set
+`junction:ref` on each exit way.
 
 ### Obstacle
 A user type that represents an obstacle on the road or a place where you can turn
@@ -401,7 +413,7 @@ ref                                     | String   | Road number (equal to set `
 forward_ref                             | String   | Road number in forward way direction
 backward_ref                            | String   | Road number in backward way direction
 destinations                            | String   | The road's destinations
-exits                                   | String   | The ramp's exit numbers or names
+exits                                   | String   | The way's exit numbers or names
 pronunciation                           | String   | Name pronunciation
 road_classification.motorway_class      | Boolean  | Guidance: way is a motorway
 road_classification.link_class          | Boolean  | Guidance: way is a slip/link road
