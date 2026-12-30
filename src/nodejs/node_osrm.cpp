@@ -524,10 +524,10 @@ Napi::Value Engine::match(const Napi::CallbackInfo &info)
 
 // clang-format off
 /**
- * The trip plugin solves the Traveling Salesman Problem using a greedy heuristic
- * (farthest-insertion algorithm) for 10 or * more waypoints and uses brute force for less than 10
- * waypoints. The returned path does not have to be the shortest path, * as TSP is NP-hard it is
- * only an approximation.
+ * The trip plugin solves the Traveling Salesman Problem exactly (dynamic programming) for up to 15
+ * waypoints and with a heuristic (farthest-insertion algorithm improved by 2-opt) for more than 15
+ * waypoints. As TSP is NP-hard, the heuristic only returns an approximation: for more than 15
+ * waypoints the returned path does not have to be the fastest one.
  *
  * Note that all input coordinates have to be connected for the trip service to work.
  * Currently, not all combinations of `roundtrip`, `source` and `destination` are supported.
