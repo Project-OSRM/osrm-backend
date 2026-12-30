@@ -307,6 +307,8 @@ void trimShortSegments(std::vector<RouteStep> &steps, LegGeometry &geometry)
 
             designated_depart.maneuver = current_depart.maneuver;
             auto &first_intersection = designated_depart.intersections.front();
+            first_intersection.distance += current_depart.distance;
+            first_intersection.duration += current_depart.duration;
             first_intersection.location = designated_depart.maneuver.location;
             first_intersection.lanes = util::guidance::LaneTuple();
             first_intersection.lane_description.clear();

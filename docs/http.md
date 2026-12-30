@@ -976,9 +976,14 @@ A `Lane` represents a turn lane at the corresponding turn location.
 An intersection gives a full representation of any cross-way the path passes by. For every step, the very first intersection (`intersections[0]`) corresponds to the
 location of the StepManeuver. Further intersections are listed for every cross-way until the next turn instruction.
 
+Each intersection reports travel along the route to the next intersection in the list. The last one covers the rest of the step.
+The distances and durations add up to the step totals, subject to rounding. An arrival normally has zero distance and duration, but can include a short final segment when its turn instruction was suppressed.
+
 **Properties**
 
 - `location`: A `[longitude, latitude]` pair describing the location of the turn.
+- `distance` gives the distance traveled in meters along this part of the route.
+- `duration` gives the estimated travel time in seconds, including any turn penalty at the end of this part of the route.
 - `bearings`: A list of bearing values (e.g. [0,90,180,270]) that are available at the intersection. The bearings describe all available roads at the intersection.  Values are between 0-359 (0=true north)
 - `classes`: An array of strings signifying the classes (as specified in the profile) of the road exiting the intersection.
 - `entry`: A list of entry flags, corresponding in a 1:1 relationship to the bearings. A value of `true` indicates that the respective road could be entered on a valid route.
@@ -995,6 +1000,8 @@ location of the StepManeuver. Further intersections are listed for every cross-w
 ```json
 {
     "location":[13.394718,52.543096],
+    "distance":222.6,
+    "duration":12.3,
     "in":0,
     "out":2,
     "bearings":[60,150,240,330],

@@ -68,6 +68,8 @@ table Intersection {
     in_bearing: uint;
     out_bearing: uint;
     lanes: [Lane];
+    distance: float;
+    duration: float;
 }
 
 table Step {

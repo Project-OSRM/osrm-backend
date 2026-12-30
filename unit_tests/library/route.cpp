@@ -102,6 +102,8 @@ void test_route_same_coordinates_fixture(bool use_json_only_api)
                                                   {"intersections",
                                                    json::Array{{json::Object{
                                                        {{"location", location},
+                                                        {"distance", 0.},
+                                                        {"duration", 0.},
                                                         {"bearings", json::Array{{238}}},
                                                         {"entry", json::Array{{json::True()}}},
                                                         {"out", 0}}}}}}}}},
@@ -121,6 +123,8 @@ void test_route_same_coordinates_fixture(bool use_json_only_api)
                                                  {"intersections",
                                                   json::Array{{json::Object{
                                                       {{"location", location},
+                                                       {"distance", 0.},
+                                                       {"duration", 0.},
                                                        {"bearings", json::Array{{58}}},
                                                        {"entry", json::Array{{json::True()}}},
                                                        {"in", 0}}}}}}
@@ -664,6 +668,43 @@ BOOST_AUTO_TEST_CASE(test_route_serialize_fb)
             }
         }
     }
+}
+
+BOOST_AUTO_TEST_CASE(test_route_intersection_totals_fb)
+{
+    auto osrm = getOSRM(OSRM_TEST_DATA_DIR "/ch/monaco.osrm");
+    osrm::RouteParameters params;
+    params.steps = true;
+    params.coordinates = get_locations_in_big_component();
+
+    osrm::engine::api::ResultT result = flatbuffers::FlatBufferBuilder();
+    BOOST_REQUIRE(osrm.Route(params, result) == osrm::Status::Ok);
+    auto &builder = std::get<flatbuffers::FlatBufferBuilder>(result);
+    const auto fb = osrm::engine::api::fbresult::GetFBResult(builder.GetBufferPointer());
+    BOOST_REQUIRE(!fb->error());
+    const auto route = fb->routes()->Get(0);
+    BOOST_REQUIRE_GT(route->distance(), 0);
+
+    bool has_intermediate_intersection = false;
+    for (const auto leg : *route->legs())
+    {
+        for (const auto step : *leg->steps())
+        {
+            double distance = 0.;
+            double duration = 0.;
+            const auto intersections = step->intersections();
+            BOOST_REQUIRE(intersections != nullptr);
+            has_intermediate_intersection |= intersections->size() > 1;
+            for (const auto intersection : *intersections)
+            {
+                distance += intersection->distance();
+                duration += intersection->duration();
+            }
+            BOOST_CHECK_SMALL(distance - step->distance(), 0.001);
+            BOOST_CHECK_SMALL(duration - step->duration(), 0.001);
+        }
+    }
+    BOOST_CHECK(has_intermediate_intersection);
 }
 
 BOOST_AUTO_TEST_CASE(test_route_serialize_fb_skip_waypoints)
