@@ -822,7 +822,10 @@ step.
 - `name`: The name of the way along which travel proceeds.
 - `ref`: A reference number or code for the way. Optionally included, if ref data is available for the given way.
 - `pronunciation`: A string containing an [IPA](https://en.wikipedia.org/wiki/International_Phonetic_Alphabet) phonetic transcription indicating how to pronounce the name in the `name` property. This property is omitted if pronunciation data is unavailable for the step.
-- `destinations`: The destinations of the way. Will be `undefined` if there are no destinations.
+- `destinations` is the combined sign text, for example `"VA 123: Chain Bridge, McLean"`. It is omitted when no display text is available.
+- `destination_names` lists the signed place or street names, for example `["Chain Bridge", "McLean"]`. A name containing a comma, such as `"Newport, KY"`, stays a single entry.
+- `destination_refs` lists route references signed for the road directly ahead, for example `["VA 123"]`. The step's own `ref` is independent.
+- `destination_refs_to` lists route references signed as reachable via the road ahead, for example `["I 495"]` on a sign reading “To I 495”. Each of the three arrays is omitted when its list is empty.
 - `exits`: The exit numbers or names of the way. Will be `undefined` if there are no exit numbers or names.
 - `mode`: A string signifying the mode of transportation.
 - `maneuver`: A `StepManeuver` object representing the maneuver.
