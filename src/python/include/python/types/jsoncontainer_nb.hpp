@@ -19,7 +19,7 @@ namespace nanobind::detail
 
 template <> struct type_caster<JSONValue>
 {
-    static constexpr auto Name = const_name("JSONValue");
+    static constexpr auto Name = const_name("str | float | bool | None | Object | Array");
 
     template <typename T> using Caster = make_caster<detail::intrinsic_t<T>>;
 
