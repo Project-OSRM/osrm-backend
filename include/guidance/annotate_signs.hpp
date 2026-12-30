@@ -40,10 +40,9 @@ inline void annotateSigns(const util::NodeBasedDynamicGraph &graph,
                           const Intersection &intersection,
                           std::vector<TurnSign> &result)
 {
-    if (!relations &&
-        std::none_of(intersection.begin(),
-                     intersection.end(),
-                     [](const auto &road) { return road.instruction.type == TurnType::Fork; }))
+    if (!relations && std::ranges::none_of(intersection,
+                                           [](const auto &road)
+                                           { return road.instruction.type == TurnType::Fork; }))
         return;
 
     const auto in_geometry = graph.GetEdgeData(incoming.edge).geometry_id;
@@ -100,23 +99,25 @@ inline void annotateSigns(const util::NodeBasedDynamicGraph &graph,
     }
     for (const auto &branch : branches)
     {
-        const bool unique = branch.Road.instruction.type == TurnType::Fork &&
-                            !branch.Label.empty() && branches.size() > 1 &&
-                            std::all_of(branches.begin(),
-                                        branches.end(),
-                                        [&](const auto &other)
-                                        {
-                                            return &branch == &other ||
-                                                   (!other.Label.empty() &&
-                                                    !boost::iequals(branch.Label, other.Label));
-                                        });
+        const bool unique =
+            branch.Road.instruction.type == TurnType::Fork && !branch.Label.empty() &&
+            branches.size() > 1 &&
+            std::ranges::all_of(branches,
+                                [&](const auto &other)
+                                {
+                                    return &branch == &other ||
+                                           (!other.Label.empty() &&
+                                            !boost::iequals(branch.Label, other.Label));
+                                });
         if (unique || branch.Override)
         {
             const auto out_geometry = graph.GetEdgeData(branch.Road.eid).geometry_id;
-            result.push_back({TurnSign::directedID(in_geometry),
-                              TurnSign::directedID(out_geometry),
-                              branch.Destination,
-                              unique});
+            result.push_back({
+                TurnSign::directedID(in_geometry),
+                TurnSign::directedID(out_geometry),
+                branch.Destination,
+                unique,
+            });
         }
     }
 }

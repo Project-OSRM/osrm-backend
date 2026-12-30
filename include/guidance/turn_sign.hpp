@@ -18,7 +18,7 @@ struct TurnSign
     unsigned Unique;
 
     static unsigned directedID(GeometryID geometry)
-    { return (geometry.id << 1) | unsigned(geometry.forward); }
+    { return (static_cast<unsigned>(geometry.id) << 1u) | static_cast<unsigned>(geometry.forward); }
 
     auto key() const { return std::pair{From, To}; }
 };

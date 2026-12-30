@@ -63,7 +63,9 @@ std::optional<InputDestinationSign> parseDestinationSign(const osmium::Relation 
             return std::nullopt;
 
         if (role == "from")
+        {
             sign.From.push_back(arm);
+        }
         else if (role == "to" && !has_to)
         {
             sign.To = arm;
@@ -71,9 +73,13 @@ std::optional<InputDestinationSign> parseDestinationSign(const osmium::Relation 
         }
         else if ((role == "intersection" || role == "via") &&
                  sign.Intersection == SPECIAL_OSM_NODEID && arm.Node != SPECIAL_OSM_NODEID)
+        {
             sign.Intersection = arm.Node;
+        }
         else
+        {
             return std::nullopt;
+        }
     }
     if (!has_to || (sign.Intersection == SPECIAL_OSM_NODEID && sign.From.empty()))
         return std::nullopt;
@@ -111,7 +117,7 @@ void resolveDestinationSign(const InputDestinationSign &sign,
 {
     const auto internal = [&](OSMNodeID node) -> NodeID
     {
-        const auto it = std::lower_bound(nodes.begin(), nodes.end(), node);
+        const auto it = std::ranges::lower_bound(nodes, node);
         return it == nodes.end() || *it != node ? SPECIAL_NODEID
                                                 : static_cast<NodeID>(it - nodes.begin());
     };

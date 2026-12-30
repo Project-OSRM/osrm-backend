@@ -586,9 +586,10 @@ Extractor::ParsedOSMData Extractor::ParseOSMData(ScriptingEnvironment &scripting
             {
                 extractor_callbacks->ProcessManeuverOverride(result);
             }
-            for (auto &sign : results.resulting_destination_signs)
-                extractor_callbacks->external_memory.input_destination_signs.push_back(
-                    std::move(sign));
+            auto &signs = extractor_callbacks->external_memory.input_destination_signs;
+            signs.insert(signs.end(),
+                         results.resulting_destination_signs.begin(),
+                         results.resulting_destination_signs.end());
         });
 
     osmium::TagsFilter tags_filter{false};
