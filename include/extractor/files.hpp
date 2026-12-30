@@ -11,6 +11,7 @@
 #include "extractor/serialization.hpp"
 #include "extractor/turn_lane_types.hpp"
 
+#include "guidance/turn_sign.hpp"
 #include "storage/block_vector_encoding.hpp"
 
 #include "util/coordinate.hpp"
@@ -41,7 +42,8 @@ void writeRecords(storage::tar::FileWriter &writer,
 template <typename IntersectionBearingsT, typename EntryClassVectorT>
 void writeIntersections(const std::filesystem::path &path,
                         const IntersectionBearingsT &intersection_bearings,
-                        const EntryClassVectorT &entry_classes)
+                        const EntryClassVectorT &entry_classes,
+                        const std::vector<guidance::TurnSign> &turn_signs = {})
 {
     static_assert(std::is_same<IntersectionBearingsContainer, IntersectionBearingsT>::value ||
                       std::is_same<IntersectionBearingsView, IntersectionBearingsT>::value,
@@ -51,6 +53,8 @@ void writeIntersections(const std::filesystem::path &path,
 
     serialization::write(writer, "/common/intersection_bearings", intersection_bearings);
     storage::serialization::write(writer, "/common/entry_classes", entry_classes);
+    if (!turn_signs.empty())
+        storage::serialization::write(writer, "/common/turn_signs", turn_signs);
 }
 
 // read the .osrm.icd file

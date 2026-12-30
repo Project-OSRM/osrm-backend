@@ -585,6 +585,8 @@ void Sol2ScriptingEnvironment::InitContext(LuaScriptingContext &context)
         sol::property(&ExtractionWay::GetDestinationRefs, &ExtractionWay::SetDestinationRefs),
         "destination_refs_to",
         sol::property(&ExtractionWay::GetDestinationRefsTo, &ExtractionWay::SetDestinationRefsTo),
+        "destination_names_to",
+        sol::property(&ExtractionWay::GetDestinationNamesTo, &ExtractionWay::SetDestinationNamesTo),
         "exits",
         sol::property(&ExtractionWay::GetExits, &ExtractionWay::SetExits),
         "turn_lanes_forward",
@@ -1255,6 +1257,10 @@ void Sol2ScriptingEnvironment::ProcessElements(
             else if (auto maneuvers = maneuver_override_parser.TryParse(relation))
             {
                 results.resulting_maneuver_overrides.push_back(std::move(*maneuvers));
+            }
+            else if (auto sign = parseDestinationSign(relation))
+            {
+                results.resulting_destination_signs.push_back(std::move(*sign));
             }
         }
         break;

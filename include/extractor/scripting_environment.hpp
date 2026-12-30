@@ -2,6 +2,7 @@
 #define SCRIPTING_ENVIRONMENT_HPP
 
 #include "extractor/area/area_manager.hpp"
+#include "extractor/destination_sign_relation.hpp"
 #include "extractor/extraction_node.hpp"
 #include "extractor/extraction_way.hpp"
 #include "extractor/maneuver_override.hpp"
@@ -49,6 +50,7 @@ struct ScriptingResults
     std::vector<std::pair<const osmium::Way &, ExtractionWay>> resulting_ways;
     std::vector<InputTurnRestriction> resulting_restrictions;
     std::vector<InputManeuverOverride> resulting_maneuver_overrides;
+    std::vector<InputDestinationSign> resulting_destination_signs;
 };
 
 /**

@@ -92,6 +92,8 @@ table Step {
     destination_names: [string];
     destination_refs: [string];
     destination_refs_to: [string];
+    destination_names_to: [string];
+    follow_signs: uint;
 }
 
 table Leg {

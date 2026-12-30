@@ -106,6 +106,15 @@ inline std::vector<RouteStep> assembleSteps(const datafacade::BaseDataFacade &fa
         // some name changes are not announced in our processing. For these, we have to keep the
         // first name on the segment
         auto step_name_id = source_name_id;
+        std::optional<osrm::guidance::TurnSign> sign;
+        const auto apply_sign = [&]
+        {
+            if (sign)
+            {
+                steps.back().destinations = facade.GetDestinationSignForID(sign->Destination);
+                steps.back().unique_destination = sign->Unique != 0;
+            }
+        };
         for (std::size_t leg_data_index = 0; leg_data_index < leg_data.size(); ++leg_data_index)
         {
             const auto &path_point = leg_data[leg_data_index];
@@ -153,24 +162,19 @@ inline std::vector<RouteStep> assembleSteps(const datafacade::BaseDataFacade &fa
                                           leg_geometry.BackIndex(segment_index) + 1,
                                           {intersection},
                                           is_left_hand_driving});
+                apply_sign();
 
 #ifndef NDEBUG
                 util::Log(logDEBUG) << "pushing RouteStep of duration "
                                     << from_alias<double>(segment_duration) / 10.;
 #endif
 
-                if (leg_data_index + 1 < leg_data.size())
-                {
-                    step_name_id =
-                        facade.GetNameIndex(leg_data[leg_data_index + 1].from_edge_based_node);
-                    is_segregated =
-                        facade.IsSegregated(leg_data[leg_data_index + 1].from_edge_based_node);
-                }
-                else
-                {
-                    step_name_id = facade.GetNameIndex(target_node_id);
-                    is_segregated = facade.IsSegregated(target_node_id);
-                }
+                const auto outgoing = leg_data_index + 1 < leg_data.size()
+                                          ? leg_data[leg_data_index + 1].from_edge_based_node
+                                          : target_node_id;
+                sign = facade.GetTurnSign(path_point.from_edge_based_node, outgoing);
+                step_name_id = facade.GetNameIndex(outgoing);
+                is_segregated = facade.IsSegregated(outgoing);
 
                 // extract bearings
                 auto pre_turn_bearing = path_point.turn_edge
@@ -260,6 +264,7 @@ inline std::vector<RouteStep> assembleSteps(const datafacade::BaseDataFacade &fa
                                   leg_geometry.BackIndex(segment_index) + 1,
                                   {intersection},
                                   facade.IsLeftHandDriving(target_node_id)});
+        apply_sign();
     }
     // In this case the source + target are on the same edge segment
     else

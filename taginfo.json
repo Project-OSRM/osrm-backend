@@ -431,8 +431,29 @@
         },
         {
             "key": "destination",
-            "object_types": [ "way" ],
+            "object_types": [ "way", "relation" ],
             "description": "Destination of road for navigation instructions, supplements name."
+        },
+        {
+            "key": "type",
+            "value": "destination_sign",
+            "object_types": [ "relation" ],
+            "description": "Signposted destinations for a specific approach and outgoing road."
+        },
+        {
+            "key": "destination:to",
+            "object_types": [ "way", "relation" ],
+            "description": "Signed names of destinations reached indirectly."
+        },
+        {
+            "key": "destination:to:forward",
+            "object_types": [ "way" ],
+            "description": "Signed names of destinations reached indirectly in the forward direction."
+        },
+        {
+            "key": "destination:to:backward",
+            "object_types": [ "way" ],
+            "description": "Signed names of destinations reached indirectly in the backward direction."
         },
         {
             "key": "destination:forward",
@@ -461,7 +482,7 @@
         },
         {
             "key": "destination:ref",
-            "object_types": [ "way" ],
+            "object_types": [ "way", "relation" ],
             "description": "Signed route references for roads directly ahead."
         },
         {
@@ -476,7 +497,7 @@
         },
         {
             "key": "destination:ref:to",
-            "object_types": [ "way" ],
+            "object_types": [ "way", "relation" ],
             "description": "Signed route references for roads reached indirectly."
         },
         {

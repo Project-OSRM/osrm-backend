@@ -429,7 +429,7 @@ void ExtractionContainers::PrepareData(ScriptingEnvironment &scripting_environme
                                        RecordSpool<NodeBasedEdge> &prepared_edges)
 {
     const auto restriction_ways = IdentifyRestrictionWays();
-    const auto maneuver_override_ways = IdentifyManeuverOverrideWays();
+    const auto guidance_ways = IdentifyGuidanceWays();
     scripting_environment.m_obstacle_map.preProcess(used_node_id_list, way_node_id_offsets);
 
     ways_list.clear();
@@ -444,7 +444,22 @@ void ExtractionContainers::PrepareData(ScriptingEnvironment &scripting_environme
     EdgeVector().swap(all_edges_list);
     scripting_environment.m_obstacle_map.fixupNodes(used_node_id_list);
 
-    PrepareManeuverOverrides(maneuver_override_ways);
+    PrepareManeuverOverrides(guidance_ways);
+    std::unordered_map<std::string, StringViewID> sign_ids;
+    for (const auto &sign : input_destination_signs)
+    {
+        const auto text = sign.pack();
+        const auto [it, inserted] = sign_ids.try_emplace(text, name_offsets.size() - 1);
+        if (inserted)
+        {
+            // Reserve a normal name-table record with only the destination populated.
+            name_offsets.push_back(name_char_data.size());
+            name_char_data.insert(name_char_data.end(), text.begin(), text.end());
+            name_offsets.insert(name_offsets.end(), 4, name_char_data.size());
+        }
+        resolveDestinationSign(
+            sign, guidance_ways, used_node_id_list, it->second, destination_signs);
+    }
     PrepareRestrictions(restriction_ways);
     WriteCharData(name_file_name);
 }
@@ -991,7 +1006,7 @@ void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environm
     }
 }
 
-ExtractionContainers::ReferencedWays ExtractionContainers::IdentifyManeuverOverrideWays()
+ExtractionContainers::ReferencedWays ExtractionContainers::IdentifyGuidanceWays()
 {
     ReferencedWays maneuver_override_ways;
 
@@ -1021,6 +1036,14 @@ ExtractionContainers::ReferencedWays ExtractionContainers::IdentifyManeuverOverr
     // by the maneuver overrides
     std::for_each(
         external_maneuver_overrides_list.begin(), external_maneuver_overrides_list.end(), mark_ids);
+    for (const auto &sign : input_destination_signs)
+    {
+        if (sign.To.Way != SPECIAL_OSM_WAYID)
+            maneuver_override_ways.try_emplace(sign.To.Way);
+        for (const auto &from : sign.From)
+            if (from.Way != SPECIAL_OSM_WAYID)
+                maneuver_override_ways.try_emplace(from.Way);
+    }
 
     const auto set_ids = [&](size_t way_list_idx, auto const &way_id)
     {

@@ -198,6 +198,9 @@ util::json::Object makeRouteStep(guidance::RouteStep step, util::json::Value geo
     add_destinations("destination_names", step.destinations.names);
     add_destinations("destination_refs", step.destinations.refs);
     add_destinations("destination_refs_to", step.destinations.refs_to);
+    add_destinations("destination_names_to", step.destinations.names_to);
+    if (step.follow_signs > 0)
+        route_step.values.emplace("follow_signs", static_cast<double>(step.follow_signs));
     if (!step.exits.empty())
         route_step.values.emplace("exits", step.exits);
     if (!step.rotary_name.empty())

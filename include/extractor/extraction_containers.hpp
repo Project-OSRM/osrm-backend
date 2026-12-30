@@ -33,7 +33,7 @@ class ExtractionContainers
     // We identify the ways and nodes relevant to restrictions/overrides/obstacles prior to
     // node processing so that they can be referenced in the preparation phase.
     ReferencedWays IdentifyRestrictionWays();
-    ReferencedWays IdentifyManeuverOverrideWays();
+    ReferencedWays IdentifyGuidanceWays();
 
     void PrepareNodes(NodeLocationIndex *locations);
     void checkUsedNodeCount(std::size_t original_used_count);
@@ -83,6 +83,8 @@ class ExtractionContainers
 
     std::vector<InputManeuverOverride> external_maneuver_overrides_list;
     std::vector<UnresolvedManeuverOverride> internal_maneuver_overrides;
+    std::vector<InputDestinationSign> input_destination_signs;
+    DestinationSignMap destination_signs;
     NodeVector used_nodes;
 
     explicit ExtractionContainers(std::filesystem::path edge_spool_parent = {});

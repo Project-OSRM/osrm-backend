@@ -1,4 +1,5 @@
 #include "guidance/guidance_processing.hpp"
+#include "guidance/annotate_signs.hpp"
 #include "guidance/turn_analysis.hpp"
 #include "guidance/turn_lane_handler.hpp"
 
@@ -24,6 +25,8 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                    const extractor::RestrictionMap &node_restriction_map,
                    const extractor::WayRestrictionMap &way_restriction_map,
                    const extractor::StringTable &string_table,
+                   const extractor::DestinationSignMap &destination_signs,
+                   std::vector<TurnSign> &turn_signs,
                    const extractor::SuffixTable &suffix_table,
                    const extractor::TurnLanesIndexedArray &turn_lanes_data,
                    extractor::LaneDescriptionMap &lane_description_map,
@@ -73,6 +76,7 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
     struct TurnsPipelineBuffer
     {
         std::size_t nodes_processed = 0;
+        std::vector<TurnSign> signs;
 
         std::vector<guidance::TurnData> continuous_turn_data; // populate answers from guidance
         std::vector<guidance::TurnData> delayed_turn_data;    // populate answers from guidance
@@ -166,6 +170,7 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                     // `b` by an outgoing edge. Therefore, we have to search all connected edges for
                     // edges entering `b`
 
+                    const auto signs = destination_signs.find(intersection_node);
                     for (const auto &incoming_edge : incoming_edges)
                     {
                         const auto intersection_view =
@@ -186,6 +191,16 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                         OSRM_ASSERT(intersection.valid(), node_coordinates[intersection_node]);
                         intersection = turn_lane_handler.assignTurnLanes(
                             incoming_edge.node, incoming_edge.edge, std::move(intersection));
+
+                        annotateSigns(node_based_graph,
+                                      edge_based_node_container,
+                                      compressed_edge_container,
+                                      string_table,
+                                      signs == destination_signs.end() ? nullptr : &signs->second,
+                                      intersection_node,
+                                      incoming_edge,
+                                      intersection,
+                                      buffer->signs);
 
                         // the entry class depends on the turn, so we have to classify the
                         // interesction for every edge
@@ -312,6 +327,7 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
             [&](const auto &buffer)
             {
                 guidance_progress.PrintAddition(buffer->nodes_processed);
+                turn_signs.insert(turn_signs.end(), buffer->signs.begin(), buffer->signs.end());
 
                 connectivity_checksum = buffer->checksum.update_checksum(connectivity_checksum);
 
@@ -342,6 +358,9 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                       { turn_data_container.push_back(turn_data); });
     }
 
+    std::sort(turn_signs.begin(),
+              turn_signs.end(),
+              [](const auto &a, const auto &b) { return a.key() < b.key(); });
     util::Log() << "done.";
 
     util::Log() << "Created " << entry_class_hash.data.size() << " entry classes and "

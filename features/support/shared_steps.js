@@ -285,6 +285,12 @@ export default class SharedSteps {
             putValue('distances', distances);
             putValue('pronunciations', pronunciations);
             putValue('destinations', destinations);
+            if (hasRoute && headers.has('follow_signs')) {
+              putValue(
+                'follow_signs',
+                this.extractInstructionList(json.routes[0], (s) => s.follow_signs || ''),
+              );
+            }
             putValue('exits', exits);
             putValue('weight_name', weight_name);
             putValue('weights', weights);

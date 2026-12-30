@@ -157,6 +157,7 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     extractor::EdgeBasedNodeDataView edge_based_node_data;
     std::span<const NodeID> m_directed_trip_components;
     std::optional<osrm::guidance::TurnDataView> turn_data;
+    util::vector_view<osrm::guidance::TurnSign> m_turn_signs;
 
     std::optional<util::vector_view<util::guidance::LaneTupleIdPair>> m_lane_tuple_id_pairs;
 
@@ -248,6 +249,12 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
         if (isIndexed(index, turn_prefix + "/turn_data"))
         {
             turn_data = make_turn_data_view(index, turn_prefix + "/turn_data");
+        }
+
+        if (index.HasBlock("/common/turn_signs"))
+        {
+            m_turn_signs = {index.GetBlockPtr<osrm::guidance::TurnSign>("/common/turn_signs"),
+                            index.GetBlockEntries("/common/turn_signs")};
         }
 
         if (isIndexed(index, "/common/names"))
@@ -356,6 +363,23 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     {
         BOOST_ASSERT(m_turn_duration_penalties.size() > edge_based_edge_id);
         return m_turn_duration_penalties[edge_based_edge_id];
+    }
+
+    std::optional<osrm::guidance::TurnSign> GetTurnSign(NodeID from, NodeID to) const override final
+    {
+        if (m_turn_signs.empty())
+            return std::nullopt;
+        using Sign = osrm::guidance::TurnSign;
+        const auto key = std::pair{Sign::directedID(GetGeometryIndex(from)),
+                                   Sign::directedID(GetGeometryIndex(to))};
+        const auto it =
+            std::lower_bound(m_turn_signs.begin(),
+                             m_turn_signs.end(),
+                             key,
+                             [](const Sign &sign, auto value) { return sign.key() < value; });
+        if (it == m_turn_signs.end() || (*it).key() != key)
+            return std::nullopt;
+        return *it;
     }
 
     osrm::guidance::TurnInstruction

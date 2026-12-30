@@ -106,7 +106,8 @@ BOOST_AUTO_TEST_CASE(check_string_table_nofill)
 
 BOOST_AUTO_TEST_CASE(destination_signs)
 {
-    const DestinationSign sign{"A1: Newport, KY, Dayton", "Newport, KY; Dayton", "A1", "I 75"};
+    const DestinationSign sign{
+        "A1: Newport, KY, Dayton", "Newport, KY; Dayton", "A1", "I 75", "Louisville"};
     const auto packed = sign.pack();
     const std::vector<std::size_t> offsets{
         0, 0, packed.size(), packed.size(), packed.size(), packed.size()};
@@ -116,6 +117,7 @@ BOOST_AUTO_TEST_CASE(destination_signs)
     BOOST_CHECK_EQUAL(stored.names, sign.names);
     BOOST_CHECK_EQUAL(stored.refs, sign.refs);
     BOOST_CHECK_EQUAL(stored.refs_to, sign.refs_to);
+    BOOST_CHECK_EQUAL(stored.names_to, sign.names_to);
 
     const auto names = DestinationSign::split(" ; Newport, KY; ; Dayton ;");
     BOOST_REQUIRE_EQUAL(names.size(), 2);

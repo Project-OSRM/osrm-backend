@@ -836,10 +836,12 @@ step.
 - `name`: The name of the way along which travel proceeds.
 - `ref`: A reference number or code for the way. Optionally included, if ref data is available for the given way.
 - `pronunciation`: A string containing an [IPA](https://en.wikipedia.org/wiki/International_Phonetic_Alphabet) phonetic transcription indicating how to pronounce the name in the `name` property. This property is omitted if pronunciation data is unavailable for the step.
-- `destinations` is the combined sign text, for example `"VA 123: Chain Bridge, McLean"`. It is omitted when no display text is available.
+- `destinations` is the combined sign text, for example `"VA 123: Chain Bridge, McLean"`. It is omitted when no display text is available. A matching `type=destination_sign` relation takes precedence over way tags for the indicated approach and exit. On other approaches the way tags still apply.
 - `destination_names` lists the signed place or street names, for example `["Chain Bridge", "McLean"]`. A name containing a comma, such as `"Newport, KY"`, stays a single entry.
 - `destination_refs` lists route references signed for the road directly ahead, for example `["VA 123"]`. The step's own `ref` is independent.
-- `destination_refs_to` lists route references signed as reachable via the road ahead, for example `["I 495"]` on a sign reading “To I 495”. Each of the three arrays is omitted when its list is empty.
+- `destination_refs_to` lists route references signed as reachable via the road ahead, for example `["I 495"]` on a sign reading “To I 495”.
+- `destination_names_to` lists destinations signed as reachable indirectly. Empty destination arrays are omitted.
+- `follow_signs` is an optional integer at the first fork in a group. It counts consecutive steps including the current one. For example, `"follow_signs": 2` and `"destinations": "Terminal 2"` let a client announce “Follow signs to Terminal 2” for this fork and the next. Both maneuvers remain available. A group stays within one leg and travel mode, with no intermediate intersections and gaps of at most 100 metres. Each fork must have a single matching sign that distinguishes the selected branch from the other legal branches. Absent hints have value zero in FlatBuffers.
 - `exits`: The exit numbers or names of the way. Will be `undefined` if there are no exit numbers or names.
 - `mode`: A string signifying the mode of transportation.
 - `maneuver`: A `StepManeuver` object representing the maneuver.
