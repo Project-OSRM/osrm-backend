@@ -510,6 +510,20 @@ weight                             | Read/write    | Float                     |
 duration                           | Read/write    | Float                     | Penalty to be applied for this turn (duration in seconds)
 
 
+#### Speed and turn costs
+
+The car profile uses the effective speeds of the incoming and outgoing roads
+in km/h. It gives the incoming speed 40% of the weight and the outgoing speed
+60% because accelerating back up to speed takes longer than braking. Above
+65 km/h, the profile scales the angle penalty by this weighted speed divided
+by 65. At lower speeds it keeps the existing angle penalty. For example, a
+turn between two roads at 90 km/h costs about 38% more in the angle model.
+Delays for signals and oncoming traffic stay separate.
+
+With `routability` weighting, the same factor also increases the weight of a
+U-turn outside a tagged turning facility. This extra preference affects route
+choice only. It adds no time to the reported duration.
+
 #### Turning facilities
 
 The car profile uses `turning_facility_penalty` (5 seconds by default) instead

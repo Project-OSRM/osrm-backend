@@ -43,7 +43,7 @@ function setup()
     turn_bias                 = 1.075,
     -- Seconds added to a turn that crosses oncoming traffic: a left turn where
     -- traffic drives on the right, a right turn where it drives on the left.
-    -- Set to 0 to cost turns purely by turn_bias.
+    -- Set to 0 to disable the extra cost of crossing traffic.
     oncoming_turn_penalty     = 2.0,
     cardinal_directions       = false,
     -- Additional seconds for u-turns at tagged turning facilities.
@@ -587,9 +587,6 @@ local function process_way_cached(profile, way, result, relations)
 end
 
 function process_turn(profile, turn)
-  -- Use a sigmoid function to return a penalty that maxes out at turn_penalty
-  -- over the space of 0-180 degrees.  Values here were chosen by fitting
-  -- the function to some turn penalty samples from real driving.
   if obstacle_map:any(turn.via) then
     for _, obs in pairs(obstacle_map:get(turn.from, turn.via)) do
       -- disregard a minor stop if entering by the major road
@@ -618,8 +615,21 @@ function process_turn(profile, turn)
   local duration = turn.duration
   local turn_penalty = profile.turn_penalty
   local turn_bias = is_left_hand_driving and 1. / profile.turn_bias or profile.turn_bias
+  local speed_factor = 1
 
   if number_of_roads > 2 or turn.source_mode ~= turn.target_mode or is_u_turn then
+    -- Stopping from or returning to speed v at constant acceleration a
+    -- costs v/(2a) extra seconds over cruising the same distance. Braking
+    -- at 3 m/s² and accelerating at 2 m/s² gives a 40:60 split and costs
+    -- about 7.5 s at 65 km/h. Only scale up beyond that reference speed.
+    local reference_speed = 65
+    local speed = 0.4 * turn.source_speed + 0.6 * turn.target_speed
+    if speed > reference_speed and turn.source_mode == mode.driving and turn.target_mode == mode.driving then
+      speed_factor = speed / reference_speed
+      turn_penalty = turn_penalty * speed_factor
+    end
+
+    -- Scale the full-stop delay by the sigmoid fitted to observed turn times.
     local angle = turn.angle
     if angle >= 0 then
       duration = duration + turn_penalty / (1 + math.exp( -((13 / turn_bias) *  angle/180 - 6.5*turn_bias)))
@@ -674,10 +684,13 @@ function process_turn(profile, turn)
   end
 
   if weight_name == 'routability' then
-      -- penalize turns from non-local access only segments onto local access only tags
-      if not turn.source_restricted and turn.target_restricted then
-          turn.weight = constants.max_turn_weight
-      end
+    -- penalize turns from non-local access only segments onto local access only tags
+    if not turn.source_restricted and turn.target_restricted then
+      turn.weight = constants.max_turn_weight
+    elseif is_u_turn and speed_factor > 1 and not turn.has_turning_facility then
+      -- Discourage reversing on fast roads without inflating the ETA.
+      turn.weight = turn.weight + profile.properties.u_turn_penalty * (speed_factor - 1)
+    end
   end
 end
 
