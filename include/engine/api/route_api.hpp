@@ -1025,8 +1025,8 @@ class RouteAPI : public BaseAPI
                                                          reversed_source,
                                                          reversed_target);
 
-                    // Apply maneuver overrides before any other post
-                    // processing is performed
+                    // Use the original crossings before applying explicit overrides.
+                    guidance::correctDividedTurns(BaseAPI::facade, steps);
                     guidance::applyOverrides(BaseAPI::facade, steps, leg_geometry);
 
                     // Collapse segregated steps before others
