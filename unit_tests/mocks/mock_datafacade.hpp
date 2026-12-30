@@ -140,6 +140,8 @@ class MockBaseDataFacade : public engine::datafacade::BaseDataFacade
     bool HasLaneData(const EdgeID /*id*/) const override final { return true; };
     util::guidance::LaneTupleIdPair GetLaneData(const EdgeID /*id*/) const override final
     { return {{0, 0}, 0}; }
+    LaneDescriptionID GetLaneDescriptionID(const NodeID) const override
+    { return INVALID_LANE_DESCRIPTIONID; }
     extractor::TurnLaneDescription
     GetTurnDescription(const LaneDescriptionID /*lane_description_id*/) const override final
     { return {}; }

@@ -214,6 +214,9 @@ class ContiguousInternalMemoryDataFacade<routing_algorithms::offline::Algorithm>
     util::guidance::LaneTupleIdPair GetLaneData(const EdgeID /*id*/) const override
     { return util::guidance::LaneTupleIdPair{}; }
 
+    LaneDescriptionID GetLaneDescriptionID(const NodeID) const override
+    { return INVALID_LANE_DESCRIPTIONID; }
+
     extractor::TurnLaneDescription
     GetTurnDescription(const LaneDescriptionID /*laneDescriptionID*/) const override
     { return {}; }

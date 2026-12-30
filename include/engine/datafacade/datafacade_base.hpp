@@ -166,6 +166,7 @@ class BaseDataFacade
 
     virtual bool HasLaneData(const EdgeID edge_based_edge_id) const = 0;
     virtual util::guidance::LaneTupleIdPair GetLaneData(const EdgeID edge_based_edge_id) const = 0;
+    virtual LaneDescriptionID GetLaneDescriptionID(const NodeID edge_based_node_id) const = 0;
     virtual extractor::TurnLaneDescription
     GetTurnDescription(const LaneDescriptionID lane_description_id) const = 0;
 

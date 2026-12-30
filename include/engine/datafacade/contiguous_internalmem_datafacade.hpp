@@ -566,6 +566,12 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
         return m_lane_tuple_id_pairs->at(turn_data->GetLaneDataID(edge_based_edge_id));
     }
 
+    LaneDescriptionID GetLaneDescriptionID(const NodeID edge_based_node_id) const override final
+    {
+        const auto id = edge_based_node_data.GetNode(edge_based_node_id).annotation_id;
+        return edge_based_node_data.GetAnnotation(id).lane_description_id;
+    }
+
     extractor::TurnLaneDescription
     GetTurnDescription(const LaneDescriptionID lane_description_id) const override final
     {
