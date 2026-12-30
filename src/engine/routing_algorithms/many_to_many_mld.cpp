@@ -686,6 +686,14 @@ manyToManySearch(SearchEngineData<Algorithm> &engine_working_data,
     return std::make_pair(std::move(durations_table), std::move(distances_table));
 }
 
+std::pair<std::vector<EdgeDuration>, std::vector<EdgeDistance>>
+oneToOneSearch(SearchEngineData<Algorithm> &engine_working_data,
+               const DataFacade<Algorithm> &facade,
+               const std::vector<PhantomNodeCandidates> &candidates_list,
+               std::size_t source_index,
+               std::size_t target_index,
+               bool calculate_distance);
+
 } // namespace mld
 
 // Dispatcher function for one-to-many and many-to-one tasks that can be handled by MLD differently:
@@ -710,7 +718,17 @@ manyToManySearch(SearchEngineData<mld::Algorithm> &engine_working_data,
                  const bool calculate_distance)
 {
     if (source_indices.size() == 1)
-    { // TODO: check if target_indices.size() == 1 and do a bi-directional search
+    {
+        if (target_indices.size() == 1)
+        {
+            return mld::oneToOneSearch(engine_working_data,
+                                       facade,
+                                       candidates_list,
+                                       source_indices.front(),
+                                       target_indices.front(),
+                                       calculate_distance);
+        }
+
         return mld::oneToManySearch<FORWARD_DIRECTION>(engine_working_data,
                                                        facade,
                                                        candidates_list,

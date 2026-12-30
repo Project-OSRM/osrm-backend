@@ -41,6 +41,21 @@ Feature: Table searches with equal rounded weights at an intersection
             | b | 0        | 0.1 |
             | 1 | 390 +- 2 | 0   |
             | 2 | 0        | 0.1 |
+        When I request a travel distance matrix I should get
+            |   | 1   |
+            | b | 0.1 |
+        When I request a travel distance matrix I should get
+            |   | b     |
+            | 1 | 390.3 |
+        When I request a travel time matrix I should get
+            |   | b  |
+            | 1 | 39 |
+        When I request a travel distance matrix I should get
+            |   | 2 |
+            | b | 0 |
+        When I request a travel time matrix I should get
+            |   | 2 |
+            | b | 0 |
 
     Scenario: Unrelated junction candidates do not make reverse one-way travel reachable
         Given the ways
@@ -65,6 +80,18 @@ Feature: Table searches with equal rounded weights at an intersection
             | b | 0 | 0.1 |
             | 1 |   | 0   |
             | 2 | 0 | 0.1 |
+        When I request a travel distance matrix I should get
+            |   | b |
+            | 1 |   |
+        When I request a travel time matrix I should get
+            |   | b |
+            | 1 |   |
+        When I request a travel distance matrix I should get
+            |   | 1   |
+            | b | 0.1 |
+        When I request a travel distance matrix I should get
+            |   | 2 |
+            | b | 0 |
 
     # Bearings select the segments on either side of c, which is an interior
     # geometry vertex of this way. They are two representations of one position.
@@ -153,6 +180,21 @@ Feature: Table searches with equal rounded weights at an intersection
             |   | 7 | 8 |
             | 7 | 0 | 0 |
             | 8 |   | 0 |
+        When I request a travel time matrix I should get
+            |   | 8          |
+            | 7 | <duration> |
+        When I request a travel time matrix I should get
+            |   | 7 |
+            | 8 |   |
+        When I request a travel time matrix I should get
+            |   | 9 |
+            | 7 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 8 |
+            | 7 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 7 |
+            | 8 |   |
 
         Examples:
             | scale | duration |
@@ -200,6 +242,21 @@ Feature: Table searches with equal rounded weights at an intersection
             | 7 | 0          | <duration> |
             | 8 | <duration> | 0          |
             | 9 | 0          | <duration> |
+        When I request a travel time matrix I should get
+            |   | 8          |
+            | 7 | <duration> |
+        When I request a travel time matrix I should get
+            |   | 7          |
+            | 8 | <duration> |
+        When I request a travel time matrix I should get
+            |   | 9 |
+            | 7 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 8 |
+            | 7 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 7 |
+            | 8 | 0 |
 
         Examples:
             | scale | duration |
@@ -249,6 +306,21 @@ Feature: Table searches with equal rounded weights at an intersection
             | 7 | 0          |   |
             | 8 | <duration> | 0 |
             | 9 | 0          |   |
+        When I request a travel time matrix I should get
+            |   | 7          |
+            | 8 | <duration> |
+        When I request a travel time matrix I should get
+            |   | 8 |
+            | 7 |   |
+        When I request a travel time matrix I should get
+            |   | 9 |
+            | 7 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 7 |
+            | 8 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 8 |
+            | 7 |   |
 
         Examples:
             | scale | duration |
@@ -289,6 +361,18 @@ Feature: Table searches with equal rounded weights at an intersection
             | 7 | 0 | 30 +- 1 |
             | 8 |   | 0       |
             | 9 | 0 | 30 +- 1 |
+        When I request a travel distance matrix I should get
+            |   | 8    |
+            | 7 | 30.1 |
+        When I request a travel time matrix I should get
+            |   | 8 |
+            | 7 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 7 |
+            | 8 |   |
+        When I request a travel distance matrix I should get
+            |   | 9 |
+            | 7 | 0 |
 
     # 7 and 8 are on opposite sides of the road. Both snap to the same position.
     # Thus the travel between them costs 0 in each direction.
@@ -344,6 +428,12 @@ Feature: Table searches with equal rounded weights at an intersection
             |   | 8   |
             | 7 | 0.3 |
             | 8 | 0   |
+        When I request a travel distance matrix I should get
+            |   | 8   |
+            | 7 | 0.3 |
+        When I request a travel distance matrix I should get
+            |   | 7 |
+            | 8 |   |
 
     # The road is 11 km long and goes north at latitude 80. There, the position of a
     # point in the Web Mercator projection is not in proportion to its distance on the
@@ -398,6 +488,12 @@ Feature: Table searches with equal rounded weights at an intersection
             |   | 7            |
             | 7 | 0            |
             | 8 | 0.25 +- 0.25 |
+        When I request a travel distance matrix I should get
+            |   | 7 |
+            | 8 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 8   |
+            | 7 | 0.2 |
 
     # b and f have identical coordinates but are distinct road positions. The
     # one-way road goes around the block between them without a junction there.
@@ -444,6 +540,28 @@ Feature: Table searches with equal rounded weights at an intersection
             | 4 | 0 | 390 +- 2 |
             | 5 |   | 0        |
             | 6 | 0 | 390 +- 2 |
+
+        # 1-to-1 requests list destination coordinate before source coordinate.
+        Given the query options
+            | bearings | 180,10;90,10 |
+        When I request a travel distance matrix I should get
+            |   | 5     |
+            | 4 | 390.4 |
+        When I request a travel time matrix I should get
+            |   | 5  |
+            | 4 | 39 |
+
+        Given the query options
+            | bearings | 90,10;180,10 |
+        When I request a travel distance matrix I should get
+            |   | 4 |
+            | 5 |   |
+
+        Given the query options
+            | bearings | 90,10;90,10 |
+        When I request a travel distance matrix I should get
+            |   | 6 |
+            | 4 | 0 |
 
     # The endpoints are at 180 and -180 longitude on the equator, so the wrapped
     # length is zero while the projection still yields ratio 1 at the end.
@@ -508,3 +626,61 @@ Feature: Table searches with equal rounded weights at an intersection
             |   | 7 |
             | 7 | 0 |
             | 8 |   |
+        When I request a travel distance matrix I should get
+            |   | 8   |
+            | 7 | 1.3 |
+        When I request a travel time matrix I should get
+            |   | 8   |
+            | 7 | 0.2 |
+        When I request a travel distance matrix I should get
+            |   | 7 |
+            | 8 |   |
+
+    # Isolated 2-node edge-based cycle 0 -> 1 -> 0: a single two-way road prq
+    # compresses r into two opposite edge-based nodes connected by dead-end
+    # U-turns at q and p. Bearings select only the eastbound node 0 at every
+    # snap, so 7 -> 8 goes directly while 8 -> 7 must traverse the full 2-node
+    # loop (including two 20 s testbot U-turn penalties).
+    Scenario: Two-node isolated loop component handles 1-to-1 same-edge direct and forced detour
+        Given the extract extra arguments "--small-component-size 1"
+        And the partition extra arguments "--small-component-size 1 --max-cell-sizes 2,4,8,16"
+        And the node locations
+            | node | lon     | lat     |
+            | p    | 0       | 0       |
+            | r    | 0.001   | 0.0005  |
+            | q    | 0.002   | 0       |
+            | 7    | 0.0009  | 0.00045 |
+            | 8    | 0.0011  | 0.00045 |
+            | 9    | 0.0009  | 0.00045 |
+        And the ways
+            | nodes | oneway |
+            | prq   | no     |
+        And the query options
+            | bearings | 90,35;90,35 |
+
+        When I request a travel distance matrix I should get
+            |   | 7     | 8    |
+            | 7 | 0     | 24.9 |
+            | 8 | 472.3 | 0    |
+        When I request a travel time matrix I should get
+            |   | 7    | 8   |
+            | 7 | 0    | 2.5 |
+            | 8 | 87.1 | 0   |
+        When I request a travel distance matrix I should get
+            |   | 8    |
+            | 7 | 24.9 |
+        When I request a travel distance matrix I should get
+            |   | 7     |
+            | 8 | 472.3 |
+        When I request a travel time matrix I should get
+            |   | 8   |
+            | 7 | 2.5 |
+        When I request a travel time matrix I should get
+            |   | 7    |
+            | 8 | 87.1 |
+        When I request a travel distance matrix I should get
+            |   | 9 |
+            | 7 | 0 |
+        When I request a travel time matrix I should get
+            |   | 9 |
+            | 7 | 0 |

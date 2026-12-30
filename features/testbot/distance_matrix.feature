@@ -38,6 +38,18 @@ Feature: Basic Distance Matrix
             | a | 100   | -1    | -1    |
             | c | -1    | 0     | 100   |
 
+        When I request a travel distance matrix I should get
+            |   | b   |
+            | a | 100 |
+
+        When I request a travel distance matrix I should get
+            |   | c |
+            | a |   |
+
+        When I request a travel distance matrix with flatbuffers I should get
+            |   | c  |
+            | a | -1 |
+
     Scenario: Testbot - FlatBuffers travel distance matrix preserves off-diagonal zeros
         Given the node locations
             | node | lon   | lat   |
@@ -58,6 +70,14 @@ Feature: Basic Distance Matrix
             |   | a | 1 |
             | a | 0 | 0 |
             | 1 | 0 | 0 |
+
+        When I request a travel distance matrix I should get
+            |   | 1 |
+            | a | 0 |
+
+        When I request a travel distance matrix with flatbuffers I should get
+            |   | 1 |
+            | a | 0 |
 
   Scenario: Testbot - Travel distance matrix of small grid
         Given the node map

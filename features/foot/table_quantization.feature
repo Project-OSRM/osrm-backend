@@ -47,3 +47,21 @@ Feature: Table searches preserve short road travel next to an open area
             | 1 | 0   | 6.6 |
             | 2 | 6.6 | 0   |
             | 3 | 0   | 6.6 |
+        When I request a travel distance matrix I should get
+            |   | 2   |
+            | 1 | 6.6 |
+        When I request a travel distance matrix I should get
+            |   | 1   |
+            | 2 | 6.6 |
+        When I request a travel time matrix I should get
+            |   | 2   |
+            | 1 | 4.6 |
+        When I request a travel time matrix I should get
+            |   | 1   |
+            | 2 | 4.6 |
+        When I request a travel distance matrix I should get
+            |   | 3 |
+            | 1 | 0 |
+        When I request a travel time matrix I should get
+            |   | 3 |
+            | 1 | 0 |

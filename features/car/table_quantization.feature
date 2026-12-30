@@ -45,6 +45,21 @@ Feature: Table routes between nearby points with equal rounded weights
             |   | 1   | 2   |
             | 1 | 0   | 0.2 |
             | 2 | 0.2 | 0   |
+        When I request a travel time matrix I should get
+            |   | 2          |
+            | 1 | <duration> |
+        When I request a travel time matrix I should get
+            |   | 1          |
+            | 2 | <duration> |
+        When I request a travel time matrix I should get
+            |   | 3 |
+            | 1 | 0 |
+        When I request a travel distance matrix I should get
+            |   | 2   |
+            | 1 | 0.2 |
+        When I request a travel distance matrix I should get
+            |   | 1   |
+            | 2 | 0.2 |
 
         Examples:
             | scale | duration |
@@ -98,6 +113,18 @@ Feature: Table routes between nearby points with equal rounded weights
             |   | 1 | 2   |
             | 1 | 0 | 0.2 |
             | 2 |   | 0   |
+        When I request a travel time matrix I should get
+            |   | 2   |
+            | 1 | 0.2 |
+        When I request a travel time matrix I should get
+            |   | 1 |
+            | 2 |   |
+        When I request a travel distance matrix I should get
+            |   | 2   |
+            | 1 | 0.2 |
+        When I request a travel distance matrix I should get
+            |   | 1 |
+            | 2 |   |
 
     # Drawn against the travel direction, so the searches run on reverse segments.
     Scenario: Equal rounded weights do not allow travel against a reversed one-way road
@@ -124,6 +151,18 @@ Feature: Table routes between nearby points with equal rounded weights
             |   | 1   | 2 |
             | 1 | 0   |   |
             | 2 | 0.2 | 0 |
+        When I request a travel time matrix I should get
+            |   | 1   |
+            | 2 | 0.2 |
+        When I request a travel time matrix I should get
+            |   | 2 |
+            | 1 |   |
+        When I request a travel distance matrix I should get
+            |   | 1   |
+            | 2 | 0.2 |
+        When I request a travel distance matrix I should get
+            |   | 2 |
+            | 1 |   |
 
     Scenario: Nearby points on a one-way loop take the reachable detour
         Given the node locations
@@ -152,6 +191,12 @@ Feature: Table routes between nearby points with equal rounded weights
             |   | 4          |
             | 4 | 0          |
             | 5 | 3900 +- 50 |
+        When I request a travel distance matrix I should get
+            |   | 5   |
+            | 4 | 0.2 |
+        When I request a travel distance matrix I should get
+            |   | 4      |
+            | 5 | 3903.6 |
 
     # The weight is the distance, so the signal at q adds duration but no weight.
     # 7 and 8 are both at q: 7 is before the signal and 8 is after it. The route
@@ -209,6 +254,27 @@ Feature: Table routes between nearby points with equal rounded weights
             | 8 |   | 0 |
             | 9 | 0 | 2 |
 
+        Given the query options
+            | bearings | 45,10;90,10 |
+        When I request a travel time matrix I should get
+            |   | 8 |
+            | 7 | 2 |
+        When I request a travel distance matrix I should get
+            |   | 8 |
+            | 7 | 0 |
+
+        Given the query options
+            | bearings | 90,10;45,10 |
+        When I request a travel time matrix I should get
+            |   | 7 |
+            | 8 |   |
+
+        Given the query options
+            | bearings | 90,10;90,10 |
+        When I request a travel time matrix I should get
+            |   | 9 |
+            | 7 | 0 |
+
     # The same road with oneway=-1, so traffic moves from r to p. Now 8 is before
     # the signal and 7 is after it. The route from 7 to 8 is not possible.
     Scenario: A traffic signal between two points at one node keeps their order on a reversed one-way road
@@ -223,6 +289,7 @@ Feature: Table routes between nearby points with equal rounded weights
             | r    | 0.001  | 0.001 |
             | 7    | 0      | 0     |
             | 8    | 0      | 0     |
+            | 9    | 0      | 0     |
         And the nodes
             | node | highway         |
             | q    | traffic_signals |
@@ -249,3 +316,27 @@ Feature: Table routes between nearby points with equal rounded weights
             |   | 8 |
             | 7 |   |
             | 8 | 0 |
+
+        Given the query options
+            | bearings | 270,10;225,10 |
+        When I request a travel time matrix I should get
+            |   | 7 |
+            | 8 | 2 |
+        When I request a travel distance matrix I should get
+            |   | 7 |
+            | 8 | 0 |
+
+        Given the query options
+            | bearings | 225,10;270,10 |
+        When I request a travel time matrix I should get
+            |   | 8 |
+            | 7 |   |
+        When I request a travel distance matrix I should get
+            |   | 8 |
+            | 7 |   |
+
+        Given the query options
+            | bearings | 270,10;270,10 |
+        When I request a travel time matrix I should get
+            |   | 9 |
+            | 7 | 0 |
