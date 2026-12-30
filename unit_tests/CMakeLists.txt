@@ -135,6 +135,7 @@ endif()
 
 target_compile_definitions(extractor-tests PRIVATE OSRM_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/unit_tests/fixtures")
 target_compile_definitions(extractor-tests PRIVATE OSRM_PROFILES_DIR="${CMAKE_SOURCE_DIR}/profiles")
+target_compile_definitions(server-tests PRIVATE OSRM_OPENAPI_CASES="${CMAKE_SOURCE_DIR}/unit_tests/fixtures/openapi_parameter_cases.json")
 target_compile_definitions(library-tests PRIVATE OSRM_TEST_DATA_DIR="${TEST_DATA_DIR}")
 target_compile_definitions(library-extract-tests PRIVATE OSRM_TEST_DATA_DIR="${TEST_DATA_DIR}")
 target_compile_definitions(library-contract-tests PRIVATE OSRM_TEST_DATA_DIR="${TEST_DATA_DIR}")

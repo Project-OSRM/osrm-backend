@@ -21,8 +21,14 @@ mkdir -p build/docs
 node scripts/extract_cpp_jsdoc.js src/nodejs/node_osrm.cpp > build/docs/jsdoc-extract.js
 npx documentation build build/docs/jsdoc-extract.js --markdown-toc=false -f md -o docs/nodejs/api.md
 
+# Generate the OpenAPI spec (and the parser test cases) from the C++ sources
+node scripts/build_openapi.js
+
 # Build static site with VitePress
 DOCS_BASE="${DOCS_BASE}" npx vitepress build docs
+
+# Serve the OpenAPI spec next to the page that renders it (docs/openapi.md)
+cp docs/openapi.yaml docs/.vitepress/dist/openapi.yaml
 
 # Copy the built site contents to build/docs (site root directly under build/docs)
 cp -a docs/.vitepress/dist/. build/docs/
