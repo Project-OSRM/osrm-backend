@@ -8,6 +8,7 @@
 //     grammars in include/server/api/*_grammar.hpp (starting at each service's root_rule)
 //   - JSON POST keys and accepted value shapes (src/server/api/json_parameters_parser.cpp)
 //   - server limits and their defaults (src/tools/routed.cpp, program_options default_value)
+//   - the zoom levels of the tile service (include/engine/api/tile_parameters.hpp)
 // What comes from docs/openapi/descriptions.yaml: prose, examples and which limit applies where.
 //
 // It also writes unit_tests/fixtures/openapi_parameter_cases.json, which the server-tests use to feed
@@ -808,7 +809,14 @@ function buildModel() {
     if (root.tile) {
       const tile = resolve(declAst(root.tile), root.tile.ns);
       const adapt = /BOOST_FUSION_ADAPT_STRUCT\(\s*osrm::engine::api::TileParameters\s*,([^)]*)\)/.exec(read(root.tile.file));
-      svc.tile = { node: tile, fields: adapt[1].split(',').map((s) => s.trim()) };
+      // zoom limits from TileParameters::IsValid
+      const zoom = /\bz\s*<\s*(\d+)\s*&&\s*z\s*>=\s*(\d+)\s*;/.exec(stripComments(read('include/engine/api/tile_parameters.hpp')));
+      if (!zoom) die('cannot find the zoom limits in TileParameters::IsValid');
+      svc.tile = {
+        node: tile,
+        fields: adapt[1].split(',').map((s) => s.trim()),
+        ranges: { z: { minimum: Number(zoom[2]), maximum: Number(zoom[1]) - 1 } },
+      };
       continue;
     }
     svc.get = analyzeRootRule(root);
@@ -931,6 +939,36 @@ function describe(desc, svcName, name) {
   return { ...base, ...override };
 }
 
+// Whether a value satisfies the subset of JSON schema that this generator emits.
+function matchesSchema(schema, value) {
+  if (schema.anyOf) return schema.anyOf.some((s) => matchesSchema(s, value));
+  if (schema.enum && !schema.enum.includes(value)) return false;
+  switch (schema.type) {
+  case 'null':
+    return value === null;
+  case 'boolean':
+    return typeof value === 'boolean';
+  case 'integer':
+  case 'number':
+    return typeof value === 'number' && (schema.type === 'number' || Number.isInteger(value)) && value >= (schema.minimum ?? -Infinity);
+  case 'string':
+    return typeof value === 'string' && (!schema.pattern || new RegExp(schema.pattern).test(value));
+  case 'array':
+    return Array.isArray(value) && value.every((v) => matchesSchema(schema.items, v));
+  default:
+    return die(`cannot validate a value of type ${schema.type}`);
+  }
+}
+
+// The default for one method: `default` is a plain value, or { get, post } where the URL and the
+// JSON body spell it differently (a missing method has no value that spells out the default).
+function defaultFor(text, method, schema, where) {
+  const value = text.default !== null && typeof text.default === 'object' ? text.default[method] : text.default;
+  if (value === undefined) return {};
+  if (!matchesSchema(schema, value)) fail(`${DESCRIPTIONS_FILE}: default ${JSON.stringify(value)} of ${where} does not match its schema`);
+  return { default: value };
+}
+
 function buildSpec(model, desc) {
   const port = model.routed.get('port');
   const ip = model.routed.get('ip');
@@ -964,15 +1002,24 @@ function buildSpec(model, desc) {
       message: { type: 'string', description: 'Human readable description of the error.' },
     },
   };
+  const flatbuffersContent = {
+    'application/x-flatbuffers;schema=osrm.engine.api.fbresult': { schema: { type: 'string', contentMediaType: 'application/octet-stream' } },
+  };
+  const jsonError = { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } };
   spec.components.responses.Error = {
+    description:
+      'The request was rejected. See `code` and `message`. A request for the `flatbuffers` format gets engine errors such as `NoSegment` as FlatBuffers; errors found while parsing the request are always JSON.',
+    content: { ...jsonError, ...flatbuffersContent },
+  };
+  spec.components.responses.JsonError = {
     description: 'The request was rejected. See `code` and `message`.',
-    content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+    content: jsonError,
   };
   const okResponse = {
     description: 'Successful response. The response objects are documented in the HTTP API page; their schemas are not part of this specification yet.',
     content: {
       'application/json': { schema: { type: 'object', properties: { code: { const: 'Ok' } } } },
-      'application/x-flatbuffers;schema=osrm.engine.api.fbresult': { schema: { type: 'string', contentMediaType: 'application/octet-stream' } },
+      ...flatbuffersContent,
     },
   };
 
@@ -1012,7 +1059,7 @@ function buildSpec(model, desc) {
         else if (item.t === 'prim') {
           const name = svc.tile.fields[field++];
           template += `{${name}}`;
-          params.push({ name, in: 'path', required: true, description: desc.tile[name], schema: valueSchema(item), example: desc.tile.example[name] });
+          params.push({ name, in: 'path', required: true, description: desc.tile[name], schema: { ...valueSchema(item), ...svc.tile.ranges[name] }, example: desc.tile.example[name] });
         } else die('unexpected tile grammar element');
       }
       spec.paths[`${prefix}/${template}`] = {
@@ -1024,7 +1071,7 @@ function buildSpec(model, desc) {
           parameters: [{ $ref: '#/components/parameters/profile' }, ...params],
           responses: {
             200: { description: 'A Mapbox Vector Tile (protobuf).', content: { 'application/x-protobuf': { schema: { type: 'string', contentMediaType: 'application/octet-stream' } } } },
-            400: { $ref: '#/components/responses/Error' },
+            400: { $ref: '#/components/responses/JsonError' },
           },
         },
       };
@@ -1060,7 +1107,7 @@ function buildSpec(model, desc) {
         example: typedExample(valueSchema(node), text.example.get),
         ...(limits.length ? { 'x-osrm-config': limits } : {}),
       };
-      if (text.default !== undefined) param.schema = { ...param.schema, default: text.default };
+      param.schema = { ...param.schema, ...defaultFor(text, 'get', param.schema, `${svc.name}.${name} (get)`) };
       addVariant(name, param, svc.name);
       refs.push(name);
     }
@@ -1093,7 +1140,7 @@ function buildSpec(model, desc) {
         properties[name] = {
           ...info.schema,
           description: describeWithLimits(text.description, limits),
-          ...(text.default !== undefined ? { default: text.default } : {}),
+          ...defaultFor(text, 'post', info.schema, `${svc.name}.${name} (post)`),
           examples: name === 'coordinates' ? [d.example.post.coordinates, desc.path.coordinates.examples.polyline] : [text.example.post],
           ...(limits.length ? { 'x-osrm-config': limits } : {}),
         };

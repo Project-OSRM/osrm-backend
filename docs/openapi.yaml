@@ -49,8 +49,9 @@ tags:
     description: |-
       Solves the travelling salesman problem: exactly (dynamic programming) for up to 15
       waypoints, and with a heuristic (farthest insertion improved by 2-opt) above that, where the
-      result is an approximation. All input coordinates must be connected. Not every combination of `roundtrip`, `source` and
-      `destination` is supported: `roundtrip=false` needs `source=first` or `destination=last`.
+      result is an approximation. All input coordinates must be connected. Not every combination of
+      `roundtrip`, `source` and `destination` is supported: `roundtrip=false` needs `source=first`
+      or `destination=last`.
   - name: match
     description: |-
       Matches GPS points to the road network in the most plausible way. The trace may be split
@@ -115,9 +116,9 @@ paths:
         - $ref: "#/components/parameters/overview"
         - $ref: "#/components/parameters/radiuses.route-table-nearest-trip"
         - $ref: "#/components/parameters/skip_waypoints"
-        - $ref: "#/components/parameters/snapping"
+        - $ref: "#/components/parameters/snapping.route-table-trip"
         - $ref: "#/components/parameters/steps"
-        - $ref: "#/components/parameters/waypoints"
+        - $ref: "#/components/parameters/waypoints.route-match"
       responses:
         "200":
           description: Successful response. The response objects are documented in the HTTP API page; their schemas are not part of this specification yet.
@@ -239,7 +240,7 @@ paths:
         - $ref: "#/components/parameters/radiuses.route-table-nearest-trip"
         - $ref: "#/components/parameters/scale_factor"
         - $ref: "#/components/parameters/skip_waypoints"
-        - $ref: "#/components/parameters/snapping"
+        - $ref: "#/components/parameters/snapping.route-table-trip"
         - $ref: "#/components/parameters/sources"
       responses:
         "200":
@@ -357,7 +358,7 @@ paths:
         - $ref: "#/components/parameters/number"
         - $ref: "#/components/parameters/radiuses.route-table-nearest-trip"
         - $ref: "#/components/parameters/skip_waypoints"
-        - $ref: "#/components/parameters/snapping"
+        - $ref: "#/components/parameters/snapping.nearest"
       responses:
         "200":
           description: Successful response. The response objects are documented in the HTTP API page; their schemas are not part of this specification yet.
@@ -433,8 +434,9 @@ paths:
       description: |-
         Solves the travelling salesman problem: exactly (dynamic programming) for up to 15
         waypoints, and with a heuristic (farthest insertion improved by 2-opt) above that, where the
-        result is an approximation. All input coordinates must be connected. Not every combination of `roundtrip`, `source` and
-        `destination` is supported: `roundtrip=false` needs `source=first` or `destination=last`.
+        result is an approximation. All input coordinates must be connected. Not every combination of
+        `roundtrip`, `source` and `destination` is supported: `roundtrip=false` needs `source=first`
+        or `destination=last`.
 
         Example: `GET /trip/v1/driving/13.388860,52.517037;13.397634,52.529407;13.428555,52.523219;13.418555,52.523215?source=first&destination=last`
 
@@ -479,10 +481,10 @@ paths:
         - $ref: "#/components/parameters/radiuses.route-table-nearest-trip"
         - $ref: "#/components/parameters/roundtrip"
         - $ref: "#/components/parameters/skip_waypoints"
-        - $ref: "#/components/parameters/snapping"
+        - $ref: "#/components/parameters/snapping.route-table-trip"
         - $ref: "#/components/parameters/source"
         - $ref: "#/components/parameters/steps"
-        - $ref: "#/components/parameters/waypoints"
+        - $ref: "#/components/parameters/waypoints.trip"
       responses:
         "200":
           description: Successful response. The response objects are documented in the HTTP API page; their schemas are not part of this specification yet.
@@ -557,11 +559,11 @@ paths:
         - $ref: "#/components/parameters/overview"
         - $ref: "#/components/parameters/radiuses.match"
         - $ref: "#/components/parameters/skip_waypoints"
-        - $ref: "#/components/parameters/snapping"
+        - $ref: "#/components/parameters/snapping.match"
         - $ref: "#/components/parameters/steps"
         - $ref: "#/components/parameters/tidy"
         - $ref: "#/components/parameters/timestamps"
-        - $ref: "#/components/parameters/waypoints"
+        - $ref: "#/components/parameters/waypoints.route-match"
       responses:
         "200":
           description: Successful response. The response objects are documented in the HTTP API page; their schemas are not part of this specification yet.
@@ -646,7 +648,7 @@ paths:
         - name: x
           in: path
           required: true
-          description: Tile column.
+          description: Tile column, less than 2^z.
           schema:
             type: integer
             minimum: 0
@@ -654,7 +656,7 @@ paths:
         - name: y
           in: path
           required: true
-          description: Tile row.
+          description: Tile row, less than 2^z.
           schema:
             type: integer
             minimum: 0
@@ -662,10 +664,11 @@ paths:
         - name: z
           in: path
           required: true
-          description: Zoom level.
+          description: Zoom level. Other levels are rejected with `InvalidOptions`.
           schema:
             type: integer
-            minimum: 0
+            minimum: 12
+            maximum: 19
           example: 13
       responses:
         "200":
@@ -676,7 +679,7 @@ paths:
                 type: string
                 contentMediaType: application/octet-stream
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: "#/components/responses/JsonError"
 components:
   parameters:
     alternatives:
@@ -726,7 +729,7 @@ components:
                   - weight
                   - datasources
                   - speed
-        default: false
+        default: "false"
       example: duration,distance
     annotations.table:
       name: annotations
@@ -816,8 +819,9 @@ components:
       in: query
       required: false
       description: |-
-        Indices of the coordinates to use as destinations, separated by `;`. The default `all`
-        uses every coordinate. The list may be shorter than the list of coordinates.
+        Indices of the coordinates to use as destinations. By default every coordinate is used
+        (`all` in a URL; leave the key out of a JSON body). The list may be shorter than the list of
+        coordinates.
       schema:
         anyOf:
           - type: string
@@ -1010,8 +1014,9 @@ components:
       in: query
       required: false
       description: |-
-        Limits the search to the given radius in meters, one element per coordinate. `unlimited`
-        (or an empty element) uses the server default (see `--default-radius`).
+        Limits the search to the given radius in meters, one element per coordinate. `unlimited` or
+        an empty element (`null` in a JSON body) removes the limit for that coordinate. Only if the
+        whole option is omitted does the server's `--default-radius` apply.
 
         Server option `--default-radius`: Default radius size for queries. Default: unlimited.
       schema:
@@ -1060,7 +1065,33 @@ components:
         type: boolean
         default: false
       example: true
-    snapping:
+    snapping.match:
+      name: snapping
+      in: query
+      required: false
+      description: "Accepted, but has no effect: `match` always considers any edge in the graph."
+      schema:
+        type: string
+        enum:
+          - default
+          - any
+        default: default
+      example: any
+    snapping.nearest:
+      name: snapping
+      in: query
+      required: false
+      description: |-
+        Accepted, but has no effect: `nearest` always avoids edges marked `is_startpoint=false` by
+        the profile.
+      schema:
+        type: string
+        enum:
+          - default
+          - any
+        default: default
+      example: any
+    snapping.route-table-trip:
       name: snapping
       in: query
       required: false
@@ -1091,8 +1122,8 @@ components:
       in: query
       required: false
       description: |-
-        Indices of the coordinates to use as sources, separated by `;`. The default `all` uses
-        every coordinate. The list may be shorter than the list of coordinates.
+        Indices of the coordinates to use as sources. By default every coordinate is used (`all` in a
+        URL; leave the key out of a JSON body). The list may be shorter than the list of coordinates.
       schema:
         anyOf:
           - type: string
@@ -1143,7 +1174,7 @@ components:
             type: integer
             minimum: 0
       example: 1424684612;1424684616
-    waypoints:
+    waypoints.route-match:
       name: waypoints
       in: query
       required: false
@@ -1151,6 +1182,21 @@ components:
         Indices of the input coordinates to treat as waypoints in the response; the others are
         treated as via points. By default all coordinates are waypoints. Must include the first and
         last coordinate.
+      schema:
+        type: string
+        pattern: ^(?:[0-9]+)(?:;(?:[0-9]+))*$
+        x-osrm-list:
+          separator: ;
+          emptyItems: false
+          items:
+            type: integer
+            minimum: 0
+      example: 0;1
+    waypoints.trip:
+      name: waypoints
+      in: query
+      required: false
+      description: "Accepted, but has no effect: every input coordinate is a waypoint of the trip."
       schema:
         type: string
         pattern: ^(?:[0-9]+)(?:;(?:[0-9]+))*$
@@ -1184,8 +1230,8 @@ components:
             - type: integer
               minimum: 0
           description: |-
-            Accepted by the JSON parser because `match` shares the route options parser, but not by
-            the `GET` grammar for `match`.
+            Has no effect. Accepted by the JSON parser because `match` shares the route options
+            parser, but not by the `GET` grammar for `match`.
           default: false
           examples:
             - 2
@@ -1251,8 +1297,8 @@ components:
               enum:
                 - default
           description: |-
-            Accepted by the JSON parser because `match` shares the route options parser, but not by
-            the `GET` grammar for `match`.
+            Has no effect. Accepted by the JSON parser because `match` shares the route options
+            parser, but not by the `GET` grammar for `match`.
           default: default
           examples:
             - true
@@ -1395,9 +1441,7 @@ components:
           enum:
             - default
             - any
-          description: |-
-            `default` snapping avoids edges marked `is_startpoint=false` by the profile; `any` snaps to
-            any edge in the graph.
+          description: "Accepted, but has no effect: `match` always considers any edge in the graph."
           default: default
           examples:
             - any
@@ -1579,8 +1623,9 @@ components:
                 enum:
                   - unlimited
           description: |-
-            Limits the search to the given radius in meters, one element per coordinate. `unlimited`
-            (or an empty element) uses the server default (see `--default-radius`).
+            Limits the search to the given radius in meters, one element per coordinate. `unlimited` or
+            an empty element (`null` in a JSON body) removes the limit for that coordinate. Only if the
+            whole option is omitted does the server's `--default-radius` apply.
 
             Server option `--default-radius`: Default radius size for queries. Default: unlimited.
           examples:
@@ -1602,8 +1647,8 @@ components:
             - default
             - any
           description: |-
-            `default` snapping avoids edges marked `is_startpoint=false` by the profile; `any` snaps to
-            any edge in the graph.
+            Accepted, but has no effect: `nearest` always avoids edges marked `is_startpoint=false` by
+            the profile.
           default: default
           examples:
             - any
@@ -1803,8 +1848,9 @@ components:
                 enum:
                   - unlimited
           description: |-
-            Limits the search to the given radius in meters, one element per coordinate. `unlimited`
-            (or an empty element) uses the server default (see `--default-radius`).
+            Limits the search to the given radius in meters, one element per coordinate. `unlimited` or
+            an empty element (`null` in a JSON body) removes the limit for that coordinate. Only if the
+            whole option is omitted does the server's `--default-radius` apply.
 
             Server option `--default-radius`: Default radius size for queries. Default: unlimited.
           examples:
@@ -1873,7 +1919,8 @@ components:
                   - duration
                   - distance
           description: Which tables to return.
-          default: duration
+          default:
+            - duration
           examples:
             - - duration
               - distance
@@ -1947,9 +1994,9 @@ components:
             type: integer
             minimum: 0
           description: |-
-            Indices of the coordinates to use as destinations, separated by `;`. The default `all`
-            uses every coordinate. The list may be shorter than the list of coordinates.
-          default: all
+            Indices of the coordinates to use as destinations. By default every coordinate is used
+            (`all` in a URL; leave the key out of a JSON body). The list may be shorter than the list of
+            coordinates.
           examples:
             - - 1
               - 2
@@ -2020,8 +2067,9 @@ components:
                 enum:
                   - unlimited
           description: |-
-            Limits the search to the given radius in meters, one element per coordinate. `unlimited`
-            (or an empty element) uses the server default (see `--default-radius`).
+            Limits the search to the given radius in meters, one element per coordinate. `unlimited` or
+            an empty element (`null` in a JSON body) removes the limit for that coordinate. Only if the
+            whole option is omitted does the server's `--default-radius` apply.
 
             Server option `--default-radius`: Default radius size for queries. Default: unlimited.
           examples:
@@ -2062,9 +2110,8 @@ components:
             type: integer
             minimum: 0
           description: |-
-            Indices of the coordinates to use as sources, separated by `;`. The default `all` uses
-            every coordinate. The list may be shorter than the list of coordinates.
-          default: all
+            Indices of the coordinates to use as sources. By default every coordinate is used (`all` in a
+            URL; leave the key out of a JSON body). The list may be shorter than the list of coordinates.
           examples:
             - - 0
       examples:
@@ -2082,6 +2129,16 @@ components:
             - distance
   responses:
     Error:
+      description: The request was rejected. See `code` and `message`. A request for the `flatbuffers` format gets engine errors such as `NoSegment` as FlatBuffers; errors found while parsing the request are always JSON.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+        application/x-flatbuffers;schema=osrm.engine.api.fbresult:
+          schema:
+            type: string
+            contentMediaType: application/octet-stream
+    JsonError:
       description: The request was rejected. See `code` and `message`.
       content:
         application/json:

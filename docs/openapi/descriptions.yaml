@@ -96,8 +96,9 @@ services:
     description: |
       Solves the travelling salesman problem: exactly (dynamic programming) for up to 15
       waypoints, and with a heuristic (farthest insertion improved by 2-opt) above that, where the
-      result is an approximation. All input coordinates must be connected. Not every combination of `roundtrip`, `source` and
-      `destination` is supported: `roundtrip=false` needs `source=first` or `destination=last`.
+      result is an approximation. All input coordinates must be connected. Not every combination of
+      `roundtrip`, `source` and `destination` is supported: `roundtrip=false` needs `source=first`
+      or `destination=last`.
     example:
       get: 13.388860,52.517037;13.397634,52.529407;13.428555,52.523219;13.418555,52.523215?source=first&destination=last
   tile:
@@ -108,14 +109,15 @@ services:
       slippy map tile naming scheme.
 
 tile:
-  x: Tile column.
-  y: Tile row.
-  z: Zoom level.
+  x: Tile column, less than 2^z.
+  y: Tile row, less than 2^z.
+  z: Zoom level. Other levels are rejected with `InvalidOptions`.
   example: {x: 1310, y: 3166, z: 13}
 
 # Options, keyed by the name used in the URL and the JSON body. `example.get` is the URL value,
 # `example.post` the JSON value; give one for each method the option exists in. `default` is the
-# value used when the option is omitted.
+# value used when the option is omitted; give `default.get` and `default.post` if the URL and the JSON
+# body spell it differently, and leave one out if no value of that method spells out the default.
 parameters:
   alternatives:
     description: |
@@ -127,7 +129,7 @@ parameters:
     description: |
       Return additional metadata for each coordinate along the route geometry. `true` returns all
       annotations, otherwise list the ones you want.
-    default: false
+    default: {get: "false", post: false}
     example: {get: "duration,distance", post: [duration, distance]}
   approaches:
     description: |
@@ -152,9 +154,10 @@ parameters:
     example: {get: last}
   destinations:
     description: |
-      Indices of the coordinates to use as destinations, separated by `;`. The default `all`
-      uses every coordinate. The list may be shorter than the list of coordinates.
-    default: all
+      Indices of the coordinates to use as destinations. By default every coordinate is used
+      (`all` in a URL; leave the key out of a JSON body). The list may be shorter than the list of
+      coordinates.
+    default: {get: all}
     example: {get: "1;2", post: [1, 2]}
   exclude:
     description: |
@@ -209,8 +212,9 @@ parameters:
     example: {get: full, post: full}
   radiuses:
     description: |
-      Limits the search to the given radius in meters, one element per coordinate. `unlimited`
-      (or an empty element) uses the server default (see `--default-radius`).
+      Limits the search to the given radius in meters, one element per coordinate. `unlimited` or
+      an empty element (`null` in a JSON body) removes the limit for that coordinate. Only if the
+      whole option is omitted does the server's `--default-radius` apply.
     example: {get: "50;unlimited", post: [50, unlimited]}
   roundtrip:
     description: The returned route is a round trip, returning to the first location.
@@ -239,9 +243,9 @@ parameters:
     example: {get: first}
   sources:
     description: |
-      Indices of the coordinates to use as sources, separated by `;`. The default `all` uses
-      every coordinate. The list may be shorter than the list of coordinates.
-    default: all
+      Indices of the coordinates to use as sources. By default every coordinate is used (`all` in a
+      URL; leave the key out of a JSON body). The list may be shorter than the list of coordinates.
+    default: {get: all}
     example: {get: "0", post: [0]}
   steps:
     description: Return route steps for each route leg.
@@ -269,8 +273,20 @@ overrides:
   table:
     annotations:
       description: Which tables to return.
-      default: duration
+      default: {get: duration, post: [duration]}
+  nearest:
+    snapping:
+      description: |
+        Accepted, but has no effect: `nearest` always avoids edges marked `is_startpoint=false` by
+        the profile.
+  trip:
+    waypoints:
+      description: |
+        Accepted, but has no effect: every input coordinate is a waypoint of the trip.
   match:
+    snapping:
+      description: |
+        Accepted, but has no effect: `match` always considers any edge in the graph.
     radiuses:
       description: |
         Standard deviation of the GPS precision in meters, one element per coordinate. Use the
@@ -279,12 +295,12 @@ overrides:
         of 5 m). Larger values consider more candidates and penalize distant candidates less.
     alternatives:
       description: |
-        Accepted by the JSON parser because `match` shares the route options parser, but not by
-        the `GET` grammar for `match`.
+        Has no effect. Accepted by the JSON parser because `match` shares the route options
+        parser, but not by the `GET` grammar for `match`.
     continue_straight:
       description: |
-        Accepted by the JSON parser because `match` shares the route options parser, but not by
-        the `GET` grammar for `match`.
+        Has no effect. Accepted by the JSON parser because `match` shares the route options
+        parser, but not by the `GET` grammar for `match`.
 
 # Which osrm-routed options limit which parameter. Defaults and help text are read from
 # src/tools/routed.cpp; every `--max-*` option and `--default-radius` must appear here.
