@@ -11,7 +11,9 @@ bool requiresForwardForce(const PhantomNode &source, const PhantomNode &target)
     // - Source is "downstream" of target in the direction of the edge.
     return source.IsValidForwardSource() && target.IsValidForwardTarget() &&
            source.forward_segment_id.id == target.forward_segment_id.id &&
-           source.GetForwardWeightPlusOffset() > target.GetForwardWeightPlusOffset();
+           (source.GetForwardWeightPlusOffset() > target.GetForwardWeightPlusOffset() ||
+            (source.GetForwardWeightPlusOffset() == target.GetForwardWeightPlusOffset() &&
+             source.isDownstreamOf(target, true)));
 }
 
 bool requiresBackwardForce(const PhantomNode &source, const PhantomNode &target)
@@ -22,7 +24,9 @@ bool requiresBackwardForce(const PhantomNode &source, const PhantomNode &target)
     // - Source is "downstream" of target in the direction of the edge.
     return source.IsValidReverseSource() && target.IsValidReverseTarget() &&
            source.reverse_segment_id.id == target.reverse_segment_id.id &&
-           source.GetReverseWeightPlusOffset() > target.GetReverseWeightPlusOffset();
+           (source.GetReverseWeightPlusOffset() > target.GetReverseWeightPlusOffset() ||
+            (source.GetReverseWeightPlusOffset() == target.GetReverseWeightPlusOffset() &&
+             source.isDownstreamOf(target, false)));
 }
 
 std::vector<NodeID> getForwardForceNodes(const PhantomEndpointCandidates &endpoint_candidates)

@@ -50,7 +50,8 @@ void alternativeRoutingStep(const DataFacade<Algorithm> &facade,
                             EdgeWeight *upper_bound_to_shortest_path_weight,
                             std::vector<NodeID> &search_space_intersection,
                             std::vector<SearchSpaceEdge> &search_space,
-                            const EdgeWeight min_edge_offset)
+                            const EdgeWeight min_edge_offset,
+                            const std::vector<NodeID> &force_step_nodes)
 {
     QueryHeap &forward_heap = DIRECTION == FORWARD_DIRECTION ? heap1 : heap2;
     QueryHeap &reverse_heap = DIRECTION == FORWARD_DIRECTION ? heap2 : heap1;
@@ -73,11 +74,13 @@ void alternativeRoutingStep(const DataFacade<Algorithm> &facade,
     const auto reverseHeapNode = reverse_heap.GetHeapNodeIfWasInserted(heapNode.node);
     if (reverseHeapNode)
     {
-        search_space_intersection.emplace_back(heapNode.node);
+        const bool force_step = shouldForceStep(force_step_nodes, heapNode, *reverseHeapNode);
+        if (!force_step)
+            search_space_intersection.emplace_back(heapNode.node);
         const EdgeWeight new_weight = reverseHeapNode->weight + heapNode.weight;
         if (new_weight < *upper_bound_to_shortest_path_weight)
         {
-            if (new_weight >= EdgeWeight{0})
+            if (new_weight >= EdgeWeight{0} && !force_step)
             {
                 *middle_node = heapNode.node;
                 *upper_bound_to_shortest_path_weight = new_weight;
@@ -87,12 +90,11 @@ void alternativeRoutingStep(const DataFacade<Algorithm> &facade,
                 // check whether there is a loop present at the node
                 const auto loop_weight =
                     std::get<0>(getLoopMetric<EdgeWeight>(facade, heapNode.node));
-                const EdgeWeight new_weight_with_loop = new_weight + loop_weight;
                 if (loop_weight != INVALID_EDGE_WEIGHT &&
-                    new_weight_with_loop <= *upper_bound_to_shortest_path_weight)
+                    new_weight + loop_weight <= *upper_bound_to_shortest_path_weight)
                 {
                     *middle_node = heapNode.node;
-                    *upper_bound_to_shortest_path_weight = loop_weight;
+                    *upper_bound_to_shortest_path_weight = new_weight + loop_weight;
                 }
             }
         }
@@ -583,6 +585,7 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
     EdgeWeight upper_bound_to_shortest_path_weight = INVALID_EDGE_WEIGHT;
     NodeID middle_node = SPECIAL_NODEID;
 
+    const auto force_step_nodes = getForceStepNodes(endpoint_candidates);
     insertNodesInHeaps(forward_heap1, reverse_heap1, endpoint_candidates);
     // get offset to account for offsets on phantom nodes on compressed edges
     EdgeWeight min_edge_offset =
@@ -603,7 +606,8 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
                                                       &upper_bound_to_shortest_path_weight,
                                                       via_node_candidate_list,
                                                       forward_search_space,
-                                                      min_edge_offset);
+                                                      min_edge_offset,
+                                                      force_step_nodes);
         }
         if (0 < reverse_heap1.Size())
         {
@@ -614,7 +618,8 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
                                                       &upper_bound_to_shortest_path_weight,
                                                       via_node_candidate_list,
                                                       reverse_search_space,
-                                                      min_edge_offset);
+                                                      min_edge_offset,
+                                                      force_step_nodes);
         }
     }
 

@@ -29,6 +29,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define OSRM_ENGINE_PHANTOM_NODE_H
 
 #include <cstdint>
+#include <tuple>
 #include <vector>
 
 #include "extractor/travel_mode.hpp"
@@ -243,6 +244,16 @@ struct PhantomNode
           is_valid_reverse_source{is_valid_reverse_source},
           is_valid_reverse_target{is_valid_reverse_target}, bearing{bearing}
     {
+    }
+
+    // Both points must be on the same directed edge. Rounded weights can tie.
+    bool isDownstreamOf(const PhantomNode &target, const bool forward) const
+    {
+        if (forward)
+            return std::tie(forward_order_segment, order_ratio) >
+                   std::tie(target.forward_order_segment, target.order_ratio);
+        return std::tie(reverse_order_segment, order_ratio) <
+               std::tie(target.reverse_order_segment, target.order_ratio);
     }
 
     SegmentID forward_segment_id;
