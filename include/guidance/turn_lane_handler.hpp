@@ -90,7 +90,7 @@ class TurnLaneHandler
     // Find out which scenario we have to handle
     TurnLaneScenario deduceScenario(const NodeID at,
                                     const EdgeID via_edge,
-                                    const Intersection &intersection,
+                                    Intersection &intersection,
                                     // Output Parameters to reduce repeated creation
                                     LaneDescriptionID &lane_description_id,
                                     LaneDataVector &lane_data,
