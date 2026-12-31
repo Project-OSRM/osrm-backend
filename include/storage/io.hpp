@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -69,6 +70,15 @@ class FileReader
             std::cout << ex.what() << std::endl;
             throw;
         }
+    }
+
+    bool ReadLine(std::string &line)
+    {
+        if (std::getline(input_stream, line))
+            return true;
+        if (input_stream.bad() || !input_stream.eof())
+            throw util::exception("Failed to read " + filepath.string());
+        return false;
     }
 
     /* Read one line */
