@@ -68,6 +68,18 @@ Feature: Basic Duration Matrix
             | a | 10    | -1    | -1    |
             | c | -1    | 0     | 10    |
 
+        When I request a travel time matrix I should get
+            |   | b  |
+            | a | 10 |
+
+        When I request a travel time matrix I should get
+            |   | c |
+            | a |   |
+
+        When I request a travel time matrix with flatbuffers I should get
+            |   | c  |
+            | a | -1 |
+
     Scenario: Testbot - FlatBuffers travel time matrix preserves off-diagonal zeros
         Given the node locations
             | node | lon   | lat   |
@@ -88,6 +100,14 @@ Feature: Basic Duration Matrix
             |   | a | 1 |
             | a | 0 | 0 |
             | 1 | 0 | 0 |
+
+        When I request a travel time matrix I should get
+            |   | 1 |
+            | a | 0 |
+
+        When I request a travel time matrix with flatbuffers I should get
+            |   | 1 |
+            | a | 0 |
 
     @ch
     Scenario: Testbot - Travel time matrix of minimal network with toll exclude

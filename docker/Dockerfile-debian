@@ -94,16 +94,10 @@ RUN --mount=type=cache,target=/root/.ccache \
         -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && \
     ninja -j${NPROC} install && \
     ccache -s && \
-    # Copy the TBB shared lib out of vcpkg so the runstage image can load it
-    # without bringing in the whole vcpkg tree. Boost, expat, bzip2, lua, etc.
-    #all link statically under the x64-linux triplet, so only TBB needs
-    # runtime shipping. In manifest mode vcpkg installs per-build under
-    # build/vcpkg_installed/<triplet>/, not $VCPKG_ROOT/installed/.
-    mkdir -p /opt/vcpkg-runtime-libs && \
-    find vcpkg_installed -name 'libtbb*.so*' -exec cp -a {} /opt/vcpkg-runtime-libs/ \; && \
     cd ../profiles && \
     cp -r * /opt && \
-    strip /usr/local/bin/* && \
+    # Debug and assertions builds keep their symbols, so that they can be debugged.
+    if [ "${BUILD_TYPE}" = "Release" ]; then strip /usr/local/bin/*; fi && \
     rm -rf /src
 
 
@@ -111,17 +105,12 @@ RUN --mount=type=cache,target=/root/.ccache \
 # Only the content below ends up in the image, this helps remove /src and vcpkg from the image.
 FROM debian:trixie-slim AS runstage
 
-COPY --from=builder /usr/local /usr/local
+# The vcpkg dependencies, TBB included, are linked statically, so the binaries only need
+# libstdc++ and libgcc_s, which the base image already has. The static libraries, headers and
+# pkg-config file that "ninja install" puts under /usr/local aren't needed at runtime.
+COPY --from=builder /usr/local/bin /usr/local/bin
+COPY --from=builder /usr/local/share/osrm /usr/local/share/osrm
 COPY --from=builder /opt /opt
-COPY --from=builder /opt/vcpkg-runtime-libs/ /usr/local/lib/
-
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends --no-install-suggests \
-        libgcc-s1 \
-        libstdc++6 && \
-    rm -rf /var/lib/apt/lists/* && \
-# Add /usr/local/lib to ldconfig so TBB (and any other shared vcpkg libs) load
-    ldconfig /usr/local/lib
 
 RUN /usr/local/bin/osrm-extract --help && \
     /usr/local/bin/osrm-routed --help && \

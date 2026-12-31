@@ -29,8 +29,9 @@ var osrm = new OSRM('network.osrm');
     *   `options.dataset_name` **[String][3]?** Connects to the persistent shared memory datastore defined by `--dataset_name` option when running `osrm-datastore`.
         This requires you to run `osrm-datastore --dataset_name` prior to creating an `OSRM` object.
     *   `options.memory_file` **[String][3]?** **DEPRECATED**
-        Old behaviour: Path to a file on disk to store the memory using mmap.  Current behaviour: setting this value is the same as setting `mmap_memory: true`.
+        For file-backed datasets, a nonempty `memory_file` enables direct memory mapping. The supplied filename is ignored.
     *   `options.mmap_memory` **[Boolean][4]?** Map on-disk files to virtual memory addresses (mmap), rather than loading into RAM.
+        Setting this to `true` requires `options.path` and is incompatible with `options.dataset_name` or `options.shared_memory: true`.
     *   `options.path` **[String][3]?** The path to the `.osrm` files. This is mutually exclusive with setting {options.shared\_memory} to true.
     *   `options.disable_feature_dataset` **[Array][5]?** Disables a feature dataset from being loaded into memory if not needed. Options: `ROUTE_STEPS`, `ROUTE_GEOMETRY`.
     *   `options.max_locations_trip` **[Number][6]?** Max. locations supported in trip query (default: unlimited).
@@ -302,6 +303,8 @@ Right now, the following combinations are possible:
     *   `options.geometries` **[String][3]** Returned route geometry format (influences overview and per step). Can also be `geojson`. (optional, default `polyline`)
     *   `options.overview` **[String][3]** Add overview geometry either `full`, `simplified`, `false` or `by_legs`. (optional, default `simplified`)
     *   `options.roundtrip` **[Boolean][4]** Return route is a roundtrip. (optional, default `true`)
+    *   `options.continue_straight` **[Boolean][4]** Choose a stop order that allows the same travel direction on arrival and departure. (optional, default `false`)
+    *   `options.skip_unreachable` **[Boolean][4]** With `continue_straight`, skip provably blocked stops while keeping fixed endpoints. (optional, default `false`)
     *   `options.source` **[String][3]** Return route starts at `any` or `first` coordinate. (optional, default `any`)
     *   `options.destination` **[String][3]** Return route ends at `any` or `last` coordinate. (optional, default `any`)
     *   `options.approaches` **[Array][5]?** Restrict the direction on the road network at a waypoint, relative to the input coordinate. Can be `null` (unrestricted, default), `curb` or `opposite`.
@@ -334,6 +337,8 @@ Each Waypoint object has the following additional properties,
 1\) `trips_index`: index to trips of the sub-trip the point was matched to, and
 2\) `waypoint_index`: index of the point in the trip.
 **`trips`**: an array of [`Route`][10] objects that assemble the trace.
+When OSRM identifies blocked stops, `error.blocked_stop_indices` lists their zero-based input indices.
+On a partial trip, `result.blocked_stop_indices` lists the skipped stops and their waypoints are `null`.
 
 ## Configuration
 

@@ -157,6 +157,34 @@ Intersection::const_iterator findBestMatchForReverse(const TurnLaneType::Mask ne
         });
 }
 
+bool correctStraightTurn(Intersection &intersection, const LaneDataVector &lane_data)
+{
+    // Both roads and lane groups are ordered from right to left. Shared lanes are ambiguous.
+    if (intersection.size() != 3 || intersection[0].entry_allowed ||
+        !intersection[1].entry_allowed || !intersection[2].entry_allowed || lane_data.size() != 2 ||
+        lane_data[0].tag != TurnLaneType::right || lane_data[1].tag != TurnLaneType::left ||
+        lane_data[0].to >= lane_data[1].from)
+        return false;
+
+    auto &right = intersection[1].instruction;
+    auto &left = intersection[2].instruction;
+    const auto is_straight = [](const TurnInstruction instruction)
+    {
+        return (instruction.type == TurnType::NewName || instruction.type == TurnType::Turn) &&
+               instruction.direction_modifier == DirectionModifier::Straight;
+    };
+
+    // Keep the turn that agrees with the arrows and resolve only the other exit.
+    if (is_straight(left) && right == TurnInstruction{TurnType::Turn, DirectionModifier::Right})
+        left = {TurnType::Turn, DirectionModifier::Left};
+    else if (is_straight(right) && left == TurnInstruction{TurnType::Turn, DirectionModifier::Left})
+        right = {TurnType::Turn, DirectionModifier::Right};
+    else
+        return false;
+
+    return true;
+}
+
 // a match is trivial if all turns can be associated with their best match in a valid way and the
 // matches occur in order
 bool canMatchTrivially(const Intersection &intersection, const LaneDataVector &lane_data)

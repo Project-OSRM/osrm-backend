@@ -587,6 +587,23 @@ Feature: Basic Map Matching
             | trace | code         |
             | abde  | InvalidValue |
 
+    Scenario: Matching rejects a lone waypoint that tidying would remove
+        Given the node map
+            """
+            a---b
+            """
+        And the ways
+            | nodes |
+            | ab    |
+
+        Given the query options
+            | tidy      | true |
+            | waypoints | 1    |
+
+        When I match I should get
+            | trace | code         |
+            | aaa   | InvalidValue |
+
     Scenario: Testbot - Map matching with outlier that has no candidate and waypoint parameter
         Given a grid size of 100 meters
         Given the node map

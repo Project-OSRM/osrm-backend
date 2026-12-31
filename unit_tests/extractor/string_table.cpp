@@ -104,6 +104,40 @@ BOOST_AUTO_TEST_CASE(check_string_table_nofill)
     // CALLGRIND_STOP_INSTRUMENTATION;
 }
 
+BOOST_AUTO_TEST_CASE(destination_signs)
+{
+    const DestinationSign sign{
+        "A1: Newport, KY, Dayton", "Newport, KY; Dayton", "A1", "I 75", "Louisville"};
+    const auto packed = sign.pack();
+    const std::vector<std::size_t> offsets{
+        0, 0, packed.size(), packed.size(), packed.size(), packed.size()};
+    StringTable table{StringTable::IndexedData(offsets.begin(), offsets.end(), packed.begin())};
+    BOOST_CHECK_EQUAL(table.GetDestinationsForID(0), sign.display);
+    const auto stored = table.GetDestinationSignForID(0);
+    BOOST_CHECK_EQUAL(stored.names, sign.names);
+    BOOST_CHECK_EQUAL(stored.refs, sign.refs);
+    BOOST_CHECK_EQUAL(stored.refs_to, sign.refs_to);
+    BOOST_CHECK_EQUAL(stored.names_to, sign.names_to);
+
+    const auto names = DestinationSign::split(" ; Newport, KY; ; Dayton ;");
+    BOOST_REQUIRE_EQUAL(names.size(), 2);
+    BOOST_CHECK_EQUAL(names[0], "Newport, KY");
+    BOOST_CHECK_EQUAL(names[1], "Dayton");
+}
+
+BOOST_AUTO_TEST_CASE(display_only_destinations)
+{
+    // A profile may provide just the legacy text. Guessing its parts would be ambiguous.
+    const DestinationSign sign{"CA 87 South", {}, {}, {}};
+    const auto packed = sign.pack();
+    BOOST_CHECK_EQUAL(packed, sign.display);
+    const auto stored = DestinationSign::unpack(packed);
+    BOOST_CHECK_EQUAL(stored.display, sign.display);
+    BOOST_CHECK(stored.names.empty());
+    BOOST_CHECK(stored.refs.empty());
+    BOOST_CHECK(stored.refs_to.empty());
+}
+
 BOOST_AUTO_TEST_CASE(check_invalid_ids)
 {
     StringTable string_table;

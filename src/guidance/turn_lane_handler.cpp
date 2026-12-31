@@ -140,7 +140,7 @@ TurnLaneHandler::assignTurnLanes(const NodeID at, const EdgeID via_edge, Interse
 // Find out which scenario we have to handle
 TurnLaneScenario TurnLaneHandler::deduceScenario(const NodeID at,
                                                  const EdgeID via_edge,
-                                                 const Intersection &intersection,
+                                                 Intersection &intersection,
                                                  // Output Variables
                                                  LaneDescriptionID &lane_description_id,
                                                  LaneDataVector &lane_data,
@@ -291,9 +291,8 @@ TurnLaneScenario TurnLaneHandler::deduceScenario(const NodeID at,
         is_missing_valid_u_turn && !hasTag(TurnLaneType::none, lane_data))
         lane_data.push_back({TurnLaneType::uturn, lane_data.back().to, lane_data.back().to});
 
-    bool is_simple = isSimpleIntersection(lane_data, intersection);
-
-    if (is_simple)
+    if (isSimpleIntersection(lane_data, intersection) ||
+        correctStraightTurn(intersection, lane_data))
         return TurnLaneScenario::SIMPLE;
 
     // In case of intersections that don't offer all turns right away, we have to account for

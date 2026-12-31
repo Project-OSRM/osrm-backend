@@ -27,7 +27,8 @@ static const std::unordered_map<std::string, RouteParameters::OverviewType> over
     {"simplified", RouteParameters::OverviewType::Simplified},
     {std::string(), RouteParameters::OverviewType::Simplified},
     {"full", RouteParameters::OverviewType::Full},
-    {"false", RouteParameters::OverviewType::False}};
+    {"false", RouteParameters::OverviewType::False},
+    {"by_legs", RouteParameters::OverviewType::ByLegs}};
 
 static const std::unordered_map<std::string, RouteParameters::AnnotationsType>
     route_annotations_map{{"none", RouteParameters::AnnotationsType::None},

@@ -27,7 +27,31 @@
 
 #include <stdexcept>
 
+#include <chrono>
+#include <future>
+#include <memory>
+
 namespace nb = nanobind;
+
+namespace
+{
+struct TableTestSignals
+{
+    std::promise<void> snapshot_taken;
+    std::promise<void> mutation_done;
+};
+
+// Only the next Table call on the arming thread participates.
+thread_local std::weak_ptr<TableTestSignals> table_test_signals;
+
+void WaitForTestSignal(std::promise<void> &signal, const char *message)
+{
+    if (signal.get_future().wait_for(std::chrono::seconds(10)) != std::future_status::ready)
+    {
+        throw std::runtime_error(message);
+    }
+}
+} // namespace
 
 NB_MODULE(osrm_ext, m)
 {
@@ -58,6 +82,22 @@ NB_MODULE(osrm_ext, m)
     init_MatchParameters(m);
     init_TripParameters(m);
     init_TileParameters(m);
+
+    m.def("_arm_table_test",
+          []()
+          {
+              auto signals = std::make_shared<TableTestSignals>();
+              table_test_signals = signals;
+              return nb::make_tuple(
+                  nb::cpp_function(
+                      [signals]()
+                      {
+                          nb::gil_scoped_release release;
+                          WaitForTestSignal(signals->snapshot_taken,
+                                            "Timed out waiting for Table test snapshot");
+                      }),
+                  nb::cpp_function([signals]() { signals->mutation_done.set_value(); }));
+          });
 
     nb::class_<OSRM>(m, "OSRM", nb::is_final())
         .def(nb::init<EngineConfig &>(),
@@ -119,8 +159,13 @@ NB_MODULE(osrm_ext, m)
                     throw std::runtime_error("Invalid Match Parameters");
                 }
 
+                const auto query = params;
                 json::Object result;
-                osrm::engine::Status status = t->Match(params, result);
+                osrm::engine::Status status;
+                {
+                    nb::gil_scoped_release release;
+                    status = t->Match(query, result);
+                }
                 osrm_nb_util::check_status(status, result);
 
                 return result;
@@ -143,8 +188,13 @@ NB_MODULE(osrm_ext, m)
                     throw std::runtime_error("Invalid Nearest Parameters");
                 }
 
+                const auto query = params;
                 json::Object result;
-                osrm::engine::Status status = t->Nearest(params, result);
+                osrm::engine::Status status;
+                {
+                    nb::gil_scoped_release release;
+                    status = t->Nearest(query, result);
+                }
                 osrm_nb_util::check_status(status, result);
 
                 return result;
@@ -167,8 +217,13 @@ NB_MODULE(osrm_ext, m)
                     throw std::runtime_error("Invalid Route Parameters");
                 }
 
+                const auto query = params;
                 json::Object result;
-                osrm::engine::Status status = t->Route(params, result);
+                osrm::engine::Status status;
+                {
+                    nb::gil_scoped_release release;
+                    status = t->Route(query, result);
+                }
                 osrm_nb_util::check_status(status, result);
 
                 return result;
@@ -191,8 +246,20 @@ NB_MODULE(osrm_ext, m)
                     throw std::runtime_error("Invalid Table Parameters");
                 }
 
+                const auto query = params;
                 json::Object result;
-                osrm::engine::Status status = t->Table(params, result);
+                osrm::engine::Status status;
+                {
+                    nb::gil_scoped_release release;
+                    if (auto signals = table_test_signals.lock())
+                    {
+                        table_test_signals.reset();
+                        signals->snapshot_taken.set_value();
+                        WaitForTestSignal(signals->mutation_done,
+                                          "Timed out waiting for Table test mutation");
+                    }
+                    status = t->Table(query, result);
+                }
                 osrm_nb_util::check_status(status, result);
 
                 return result;
@@ -216,8 +283,12 @@ NB_MODULE(osrm_ext, m)
                     throw std::runtime_error("Invalid Tile Parameters");
                 }
 
+                const auto query = params;
                 std::string result;
-                t->Tile(params, result);
+                {
+                    nb::gil_scoped_release release;
+                    t->Tile(query, result);
+                }
                 nb::object obj = nb::bytes(result.c_str(), result.size());
 
                 return obj;
@@ -241,8 +312,13 @@ NB_MODULE(osrm_ext, m)
                     throw std::runtime_error("Invalid Trip Parameters");
                 }
 
+                const auto query = params;
                 json::Object result;
-                osrm::engine::Status status = t->Trip(params, result);
+                osrm::engine::Status status;
+                {
+                    nb::gil_scoped_release release;
+                    status = t->Trip(query, result);
+                }
                 osrm_nb_util::check_status(status, result);
 
                 return result;

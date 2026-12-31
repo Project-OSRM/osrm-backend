@@ -412,3 +412,47 @@ Feature: Weight tests
         When I route I should get
             | waypoints | route     | distance | weights  | times    |
             | a,b       | acdb,acdb | 78.3m    | 11.742,0 | 56.4s,0s |
+
+    Scenario: Step weights -- U-turn at the start of the route
+        Given the profile file
+        """
+        local functions = require('testbot')
+        functions.setup_testbot = functions.setup
+        functions.process_way_testbot = functions.process_way
+
+        functions.setup = function()
+          local profile = functions.setup_testbot()
+          profile.properties.weight_name = 'steps'
+          return profile
+        end
+
+        functions.process_way = function(profile, way, result)
+          functions.process_way_testbot(profile, way, result)
+          result.forward_rate = 10
+          result.backward_rate = 10
+        end
+
+        functions.process_turn = function(profile, turn)
+          if turn.is_u_turn then
+            turn.duration = 20
+            turn.weight = 5
+          end
+        end
+
+        return functions
+        """
+        And a grid size of 100 meters
+        And the node map
+            """
+            a - - b - 2 - c
+            """
+        And the ways
+            | nodes |
+            | ab    |
+            | bc    |
+
+        # Heading west at the dead end `a`, the route has to start with a U-turn.
+        # Its weight and duration belong to the depart step.
+        When I route I should get
+            | waypoints | bearings     | route    | weight | weights | times      |
+            | a,2       | 270,10 90,10 | ab,bc,bc | 55     | 35,20,0 | 50s,20s,0s |

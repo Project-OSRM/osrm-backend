@@ -11,6 +11,8 @@
 #include "osrm/osrm.hpp"
 #include "osrm/status.hpp"
 
+#include <optional>
+
 osrm::Status run_trip_json(const osrm::OSRM &osrm,
                            const osrm::TripParameters &params,
                            osrm::json::Object &json_result,
@@ -520,6 +522,39 @@ BOOST_AUTO_TEST_CASE(test_roundtrip_response_fb_serialization)
         const auto pos = waypoint->waypoint_index();
         BOOST_CHECK(trip < trips->size());
         BOOST_CHECK(pos < waypoints->size());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(test_blocked_stop_indices_in_flatbuffers)
+{
+    auto engine = getOSRM(OSRM_TEST_DATA_DIR "/ch/monaco.osrm");
+    const auto stops = get_locations_in_big_component();
+    osrm::TripParameters params;
+    // Restrict the snap to a disconnected stretch of La Provençale.
+    params.coordinates = {stops[0], {Longitude{7.4}, Latitude{43.754}}, stops[1]};
+    params.radiuses = {std::nullopt, 35., std::nullopt};
+    params.continue_straight = true;
+    params.source = osrm::TripParameters::SourceType::First;
+    params.destination = osrm::TripParameters::DestinationType::Last;
+    for (const bool skip : {false, true})
+    {
+        params.skip_unreachable = skip;
+        osrm::engine::api::ResultT result = flatbuffers::FlatBufferBuilder();
+        const auto status = engine.Trip(params, result);
+        BOOST_REQUIRE(status == (skip ? osrm::Status::Ok : osrm::Status::Error));
+        const auto &buffer = std::get<flatbuffers::FlatBufferBuilder>(result);
+        const auto fb = osrm::engine::api::fbresult::GetFBResult(buffer.GetBufferPointer());
+        BOOST_REQUIRE(fb->blocked_stop_indices());
+        BOOST_REQUIRE_EQUAL(fb->blocked_stop_indices()->size(), 1);
+        BOOST_CHECK_EQUAL(fb->blocked_stop_indices()->Get(0), 1);
+        BOOST_CHECK_EQUAL(fb->error(), !skip);
+        if (skip)
+        {
+            BOOST_REQUIRE(fb->waypoints());
+            BOOST_REQUIRE_EQUAL(fb->waypoints()->size(), 3);
+            BOOST_CHECK(!fb->waypoints()->Get(1)->location());
+            BOOST_CHECK_EQUAL(fb->waypoints()->Get(2)->waypoint_index(), 1);
+        }
     }
 }
 

@@ -3,6 +3,7 @@
 
 #include "contractor/serialization.hpp"
 #include "guidance/query_turn_data.hpp"
+#include "storage/trip_components.hpp"
 
 #include <unordered_map>
 
@@ -34,7 +35,8 @@ template <typename ContractedMetricT>
 inline void writeGraph(const std::filesystem::path &path,
                        const std::unordered_map<std::string, ContractedMetricT> &metrics,
                        const std::uint32_t connectivity_checksum,
-                       const guidance::QueryTurnData *turns = nullptr)
+                       const guidance::QueryTurnData *turns = nullptr,
+                       std::span<const std::vector<NodeID>> trip_components = {})
 {
     static_assert(std::is_same<ContractedMetric, ContractedMetricT>::value ||
                       std::is_same<ContractedMetricView, ContractedMetricT>::value,
@@ -51,6 +53,7 @@ inline void writeGraph(const std::filesystem::path &path,
     }
     if (turns)
         turns->write(writer, "/ch");
+    storage::writeTripComponents(writer, "/ch", trip_components);
 }
 } // namespace osrm::contractor::files
 

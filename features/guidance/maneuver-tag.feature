@@ -45,6 +45,34 @@ Feature: Maneuver tag support
             | i,e       | C Street,B Street,B Street          | depart,fork slight right,arrive          |
             | i,a       | C Street,A Street,A Street          | depart,turn right,arrive                 |
 
+    Scenario Outline: Override a turn with type=<type> and <key>=fork
+        Given the node map
+            """
+            a---b---c
+                |
+                d
+            """
+        And the ways
+            | nodes | name     |
+            | ab    | A Street |
+            | bc    | B Street |
+            | db    | D Street |
+
+        And the relations
+            | type   | way:from | node:via | way:to | <key> | direction    |
+            | <type> | db       | b        | bc     | fork  | slight_right |
+
+        When I route I should get
+            | waypoints | route                      | turns                           |
+            | d,c       | D Street,B Street,B Street | depart,fork slight right,arrive |
+
+        Examples:
+            | type      | key       |
+            | maneuver  | maneuver  |
+            | maneuver  | manoeuvre |
+            | manoeuvre | maneuver  |
+            | manoeuvre | manoeuvre |
+
     Scenario: single via-way
       Given the node map
           """"

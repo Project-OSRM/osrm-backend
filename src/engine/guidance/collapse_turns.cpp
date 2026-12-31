@@ -663,12 +663,19 @@ collapseSegregatedTurnInstructions(RouteSteps steps,
             }
             else
             {
+                // A signed exit may cover only the median crossing of a divided road.
+                const bool keep_exits = !curr_step->exits.empty() && next_step->exits.empty() &&
+                                        haveSameName(*curr_step, *next_step);
+                auto exits = keep_exits ? curr_step->exits : std::string{};
+
                 // Collapse segregated turn
                 combineRouteSteps(*curr_step,
                                   *next_step,
                                   SegregatedTurnStrategy(*prev_step),
                                   TransferSignageStrategy(),
                                   NoModificationStrategy());
+                if (keep_exits)
+                    curr_step->exits = std::move(exits);
             }
 
             // Segregated step has been removed

@@ -19,10 +19,15 @@ vcpkg_from_github(
 
 # The C++ wrapper is the consumable surface; cpp/CMakeLists.txt reaches back up
 # to c/ for the w2c2-transpiled wasm it compiles alongside.
+set(gauche_options -DGAUCHE_BUILD_EXAMPLES=OFF)
+if(VCPKG_TARGET_IS_WINDOWS AND VCPKG_LIBRARY_LINKAGE STREQUAL "dynamic")
+    # MSVC needs exported symbols to generate the DLL's import library.
+    list(APPEND gauche_options -DCMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=ON)
+endif()
+
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}/cpp"
-    OPTIONS
-        -DGAUCHE_BUILD_EXAMPLES=OFF
+    OPTIONS ${gauche_options}
 )
 
 vcpkg_cmake_install()

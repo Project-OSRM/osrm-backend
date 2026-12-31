@@ -494,6 +494,8 @@ void Sol2ScriptingEnvironment::InitContext(LuaScriptingContext &context)
 
     context.state.new_usertype<ExtractionNode>(
         "ResultNode",
+        "junction_ref",
+        &ExtractionNode::junction_ref,
         // for API compatibility only
         "traffic_lights",
         sol::property(
@@ -577,6 +579,14 @@ void Sol2ScriptingEnvironment::InitContext(LuaScriptingContext &context)
         sol::property(&ExtractionWay::GetPronunciation, &ExtractionWay::SetPronunciation),
         "destinations",
         sol::property(&ExtractionWay::GetDestinations, &ExtractionWay::SetDestinations),
+        "destination_names",
+        sol::property(&ExtractionWay::GetDestinationNames, &ExtractionWay::SetDestinationNames),
+        "destination_refs",
+        sol::property(&ExtractionWay::GetDestinationRefs, &ExtractionWay::SetDestinationRefs),
+        "destination_refs_to",
+        sol::property(&ExtractionWay::GetDestinationRefsTo, &ExtractionWay::SetDestinationRefsTo),
+        "destination_names_to",
+        sol::property(&ExtractionWay::GetDestinationNamesTo, &ExtractionWay::SetDestinationNamesTo),
         "exits",
         sol::property(&ExtractionWay::GetExits, &ExtractionWay::SetExits),
         "turn_lanes_forward",
@@ -1212,7 +1222,13 @@ void Sol2ScriptingEnvironment::ProcessElements(
                 local_context.ProcessNode(node, result_node, m_relations_stash);
             }
             result_node.node = nullptr;
-            results.resulting_nodes.push_back({node, result_node});
+            if (!result_node.junction_ref.empty())
+            {
+                results.junction_refs.emplace_back(to_alias<OSMNodeID>(node.id()),
+                                                   std::move(result_node.junction_ref));
+                result_node.junction_ref.clear();
+            }
+            results.resulting_nodes.push_back(&node);
         }
         break;
         case osmium::item_type::way:
@@ -1241,6 +1257,10 @@ void Sol2ScriptingEnvironment::ProcessElements(
             else if (auto maneuvers = maneuver_override_parser.TryParse(relation))
             {
                 results.resulting_maneuver_overrides.push_back(std::move(*maneuvers));
+            }
+            else if (auto sign = parseDestinationSign(relation))
+            {
+                results.resulting_destination_signs.push_back(std::move(*sign));
             }
         }
         break;

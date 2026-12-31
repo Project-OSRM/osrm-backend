@@ -26,7 +26,8 @@ class TripPlugin final : public BasePlugin
     InternalRouteResult ComputeRoute(const RoutingAlgorithmsInterface &algorithms,
                                      std::vector<PhantomNodeCandidates> &candidates_list,
                                      const std::vector<NodeID> &trip,
-                                     const bool roundtrip) const;
+                                     const bool roundtrip,
+                                     const bool continue_straight) const;
 
   public:
     explicit TripPlugin(const int max_locations_trip_, std::optional<double> default_radius)

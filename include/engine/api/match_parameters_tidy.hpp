@@ -185,7 +185,8 @@ inline Result tidy(const MatchParameters &params, Thresholds cfg = {15., 5})
             // one of the coordinates meant to be used as a waypoint was marked for removal
             // update the original waypoint index to the new representative coordinate
             const auto last_idx = result.parameters.coordinates.size() - 1;
-            if (result.was_waypoint[i] && (result.parameters.waypoints.back() != last_idx))
+            if (result.was_waypoint[i] && (result.parameters.waypoints.empty() ||
+                                           result.parameters.waypoints.back() != last_idx))
             {
                 result.parameters.waypoints.push_back(last_idx);
             }

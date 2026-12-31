@@ -44,6 +44,13 @@ Feature: Foot - Tables and trips across a pedestrian area
             | m | 0    | 71.5 |
             | n | 71.5 | 0    |
 
+        When I request a travel distance matrix I should get
+            |   | n     |
+            | m | 100.1 |
+        When I request a travel time matrix I should get
+            |   | n    |
+            | m | 71.5 |
+
     Scenario: Foot - Distance table across an obstacle
         Given the node map
             """
@@ -104,6 +111,13 @@ Feature: Foot - Tables and trips across a pedestrian area
             | waypoints | trips | distance |
             | p,q,s     | psq   | 647m +-6 |
 
+        Given the query options
+            | continue_straight | true |
+
+        When I plan a trip I should get
+            | waypoints | status         | message                                                                |
+            | p,q,s     | NotImplemented | continue_straight is unavailable for waypoints snapped inside open areas. |
+
     # A pair with one end off the plaza.  Walking is symmetric, so the matrix has to be:
     # an asymmetric cell for a foot profile is the bug announcing itself.  Both cells are
     # 161.7 m, which is 50 m along way A and then 111.8 m straight across the plaza, and
@@ -139,3 +153,16 @@ Feature: Foot - Tables and trips across a pedestrian area
             |   | m     | e     |
             | m | 0     | 115.8 |
             | e | 115.8 | 0     |
+
+        When I request a travel distance matrix I should get
+            |   | e     |
+            | m | 161.7 |
+        When I request a travel distance matrix I should get
+            |   | m     |
+            | e | 161.7 |
+        When I request a travel time matrix I should get
+            |   | e     |
+            | m | 115.8 |
+        When I request a travel time matrix I should get
+            |   | m     |
+            | e | 115.8 |

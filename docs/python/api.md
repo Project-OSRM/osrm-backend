@@ -80,9 +80,9 @@ Inherits all [BaseParameters](#baseparameters).
 - **`alternatives`** `int` - Number of alternative routes to search for. Default: `0`.
 - **`annotations`** `list[str]` - Additional metadata: `"none"`, `"duration"`, `"nodes"`, `"distance"`, `"weight"`, `"datasources"`, `"speed"`, `"all"`. Default: `[]`.
 - **`geometries`** `str` - Geometry format: `"polyline"`, `"polyline6"`, `"geojson"`. Default: `"polyline"`.
-- **`overview`** `str` - Overview geometry: `"simplified"`, `"full"`, `"false"`. Default: `"simplified"`.
+- **`overview`** `str` - Overview geometry: `"simplified"`, `"full"`, `"false"`, `"by_legs"` (geometry in `legs[].geometry` for Route, Trip, and Match). Default: `"simplified"`.
 - **`continue_straight`** `bool | None` - Force route to continue straight at waypoints.
-- **`waypoints`** `list[int]` - Indices of coordinates to treat as waypoints. Must include first and last.
+- **`waypoints`** `list[int]` - Input coordinate indices that start or end route legs. Must include first and last. The response still lists all snapped coordinates (for example, with three coordinates, `waypoints=[0, 2]` gives one leg and three entries in `waypoints`); set `params.skip_waypoints = True` to omit that list.
 
 ## Table
 
@@ -174,6 +174,11 @@ Inherits all [RouteParameters](#routeparameters) and [BaseParameters](#baseparam
 - **`source`** `str` - `"any"` or `"first"`. Default: `"any"`.
 - **`destination`** `str` - `"any"` or `"last"`. Default: `"any"`.
 - **`roundtrip`** `bool` - Return to first location. Default: `True`.
+- **`skip_unreachable`** `bool` - With `continue_straight=True`, retry without provably blocked stops. Defaults to `False`.
+
+Set `continue_straight=True` to choose the stop order and travel direction together. The trip must continue in its arrival direction at each stop. The default allows reversals at stops.
+
+When OSRM can identify blocked stops, the `RuntimeError` raised for `NoTrips` has a `blocked_stop_indices` attribute with their zero-based input indices. With `skip_unreachable=True`, a partial trip includes `result["blocked_stop_indices"]` and a `None` entry in `result["waypoints"]` for each skipped stop. Fixed endpoints remain mandatory and at least two stops must remain.
 
 ## Tile
 
@@ -222,6 +227,8 @@ print(bearing.bearing, bearing.range)
 ### Object / Array
 
 Service results are returned as `Object` (dict-like) and `Array` (list-like) wrappers around OSRM's internal JSON types. They support `[]`, `len()`, `in`, and iteration.
+
+`Array` supports negative integer indexing and raises `IndexError` when out of range (`TypeError` for non-integer indices such as floats or slices). Nested `Object`/`Array` views and iterators (active or exhausted) borrow directly from the parent response and keep it alive until released. For arrays of scalar values, use `list(array)` to create an independent Python copy when you do not want to retain the full response (allowing the parent response to be released).
 
 ```python
 result = engine.Route(params)

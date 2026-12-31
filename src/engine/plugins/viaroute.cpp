@@ -10,6 +10,7 @@
 #include <cstdlib>
 
 #include <algorithm>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -142,11 +143,23 @@ Status ViaRoutePlugin::HandleRequest(const RoutingAlgorithmsInterface &algorithm
         {
             waypoints.push_back(&candidates);
         }
-        for (auto &route : routes.routes)
+        // Alternatives run between the same coordinates as the best route, so a geodesic
+        // across a plaza would overwrite each of them with the same line. Keep the best
+        // route only rather than return copies of it.
+        const auto geodesic_taken =
+            area::useGeodesicWhereShorter(facade, routes.routes.front(), waypoints);
+        if (geodesic_taken)
         {
-            if (route.is_valid())
+            routes.routes.resize(1);
+        }
+        else
+        {
+            for (auto &route : routes.routes | std::views::drop(1))
             {
-                area::useGeodesicWhereShorter(facade, route, waypoints);
+                if (route.is_valid())
+                {
+                    area::useGeodesicWhereShorter(facade, route, waypoints);
+                }
             }
         }
 

@@ -1,7 +1,7 @@
 # OSRM HTTP server
 
-The built-in HTTP server is a basic HTTP/1.0 server that supports a 'keep-alive' extension. Persistent connections are limited to 512 requests per
-connection and allow no more than 5 seconds between requests.
+The built-in HTTP server is a basic HTTP/1.1 server that also accepts HTTP/1.0 requests. Persistent connections are limited to 512 requests per
+connection and, by default, allow no more than 5 seconds between requests.
 
 ## General options
 
@@ -564,6 +564,8 @@ In addition to the [general options](#general-options) the following options are
 |Option      |Values                                          |Description                                                                |
 |------------|------------------------------------------------|---------------------------------------------------------------------------|
 |roundtrip   |`true` (default), `false`                       |Returned route is a roundtrip (route returns to first location)            |
+|continue_straight |`true`, `false` (default) |With `true`, choose the stop order and travel direction at each stop together, requiring the same direction on arrival and departure. |
+|skip_unreachable |`true`, `false` (default) |With `continue_straight=true`, retry without stops that OSRM can prove are blocked. Fixed endpoints remain mandatory. |
 |source      |`any` (default), `first`                        |Returned route starts at `any` or `first` coordinate                       |
 |destination |`any` (default), `last`                         |Returned route ends at `any` or `last` coordinate                          |
 |steps       |`true`, `false` (default)                       |Returned route instructions for each trip                                  |
@@ -604,6 +606,11 @@ curl 'http://router.project-osrm.org/trip/v1/driving/13.388860,52.517037;13.3976
 curl 'http://router.project-osrm.org/trip/v1/driving/13.388860,52.517037;13.397634,52.529407;13.428555,52.523219;13.418555,52.523215?source=first&destination=last'
 ```
 
+When `continue_straight=true`, the exact solver is used for up to 15 directional states, including a virtual state for an open trip. Larger requests use a heuristic. A round trip uses the same direction when it leaves and returns to its first stop.
+For round trips, OSRM selects a feasible starting tour from precomputed directed road components before optimizing the stop order. Prepare the dataset with `osrm-contract` for CH or `osrm-customize` for MLD to generate these components.
+The mode supports road snaps. A waypoint snapped inside an open area returns `NotImplemented`.
+The number of road states may be up to twice the configured trip size limit. Round trips also cap the total at eight times the number of input coordinates. With an unlimited trip size setting, the limit is twice the number of input coordinates. Requests above the state limit return `TooBig`.
+
 #### Response
 
 - `code`: if the request was successful `Ok` otherwise see the service dependent and general status codes.
@@ -611,13 +618,20 @@ curl 'http://router.project-osrm.org/trip/v1/driving/13.388860,52.517037;13.3976
   - `trips_index`: Index to `trips` of the sub-trip the point was matched to.
   - `waypoint_index`: Index of the point in the trip.
 - `trips`: An array of `Route` objects that assemble the trace.
+- `blocked_stop_indices`: Zero-based indices in the original coordinate list. On `NoTrips`, these identify stops that OSRM can prove are blocked. On `Ok`, they identify every stop skipped. The field is absent if there are no such indices.
+
+By default, every stop is required. With `continue_straight=true&skip_unreachable=true`, OSRM can return a partial trip. For example, if the second of four stops is blocked, the response includes `"blocked_stop_indices": [1]` and `waypoints[1]` is `null` (an empty waypoint in FlatBuffers). The other waypoints keep their input positions and their `waypoint_index` values describe the shorter trip. The indices are returned even with `skip_waypoints=true`.
+
+OSRM never skips a fixed `source=first` or `destination=last`. At least two stops must remain. If the remaining stops cannot be routed, the response is still `NoTrips`. A solver failure alone never causes a stop to be skipped. Coordinates that cannot be snapped still return `NoSegment`. Setting `skip_unreachable=true` without `continue_straight=true` returns `InvalidOptions`.
 
 In case of error the following `code`s are supported in addition to the general ones:
 
 | Type              | Description         |
 |-------------------|---------------------|
-| `NoTrips`         | No trips found because input coordinates are not connected.|
-| `NotImplemented`  | This request is not supported |
+| `NoTrips`         | No trip found. Coordinates may be disconnected or compatible directions may be unavailable. For an open trip, the direction-aware heuristic may have missed a feasible tour. |
+| `NotImplemented`  | This request is not supported. For a direction-aware round trip on an older dataset, rerun `osrm-contract` or `osrm-customize`. |
+
+With `continue_straight=true`, the `NoTrips` message includes zero-based input stop indices when a stop is provably blocked. Round trips use the precomputed directed road components to detect that no seed is possible before computing the duration matrix. Open trips can also return early when the available stop directions or the directed components rule out the trip. The remaining open trips use the directional duration graph for diagnostics. When no specific stop can be identified, the message stays generic.
 
 All other properties might be undefined.
 
@@ -822,7 +836,12 @@ step.
 - `name`: The name of the way along which travel proceeds.
 - `ref`: A reference number or code for the way. Optionally included, if ref data is available for the given way.
 - `pronunciation`: A string containing an [IPA](https://en.wikipedia.org/wiki/International_Phonetic_Alphabet) phonetic transcription indicating how to pronounce the name in the `name` property. This property is omitted if pronunciation data is unavailable for the step.
-- `destinations`: The destinations of the way. Will be `undefined` if there are no destinations.
+- `destinations` is the combined sign text, for example `"VA 123: Chain Bridge, McLean"`. It is omitted when no display text is available. A matching `type=destination_sign` relation takes precedence over way tags for the indicated approach and exit. On other approaches the way tags still apply.
+- `destination_names` lists the signed place or street names, for example `["Chain Bridge", "McLean"]`. A name containing a comma, such as `"Newport, KY"`, stays a single entry.
+- `destination_refs` lists route references signed for the road directly ahead, for example `["VA 123"]`. The step's own `ref` is independent.
+- `destination_refs_to` lists route references signed as reachable via the road ahead, for example `["I 495"]` on a sign reading “To I 495”.
+- `destination_names_to` lists destinations signed as reachable indirectly. Empty destination arrays are omitted.
+- `follow_signs` is an optional integer at the first fork in a group. It counts consecutive steps including the current one. For example, `"follow_signs": 2` and `"destinations": "Terminal 2"` let a client announce “Follow signs to Terminal 2” for this fork and the next. Both maneuvers remain available. A group stays within one leg and travel mode, with no intermediate intersections and gaps of at most 100 metres. Each fork must have a single matching sign that distinguishes the selected branch from the other legal branches. Absent hints have value zero in FlatBuffers.
 - `exits`: The exit numbers or names of the way. Will be `undefined` if there are no exit numbers or names.
 - `mode`: A string signifying the mode of transportation.
 - `maneuver`: A `StepManeuver` object representing the maneuver.
@@ -976,9 +995,14 @@ A `Lane` represents a turn lane at the corresponding turn location.
 An intersection gives a full representation of any cross-way the path passes by. For every step, the very first intersection (`intersections[0]`) corresponds to the
 location of the StepManeuver. Further intersections are listed for every cross-way until the next turn instruction.
 
+Each intersection reports travel along the route to the next intersection in the list. The last one covers the rest of the step.
+The distances and durations add up to the step totals, subject to rounding. An arrival normally has zero distance and duration, but can include a short final segment when its turn instruction was suppressed.
+
 **Properties**
 
 - `location`: A `[longitude, latitude]` pair describing the location of the turn.
+- `distance` gives the distance traveled in meters along this part of the route.
+- `duration` gives the estimated travel time in seconds, including any turn penalty at the end of this part of the route.
 - `bearings`: A list of bearing values (e.g. [0,90,180,270]) that are available at the intersection. The bearings describe all available roads at the intersection.  Values are between 0-359 (0=true north)
 - `classes`: An array of strings signifying the classes (as specified in the profile) of the road exiting the intersection.
 - `entry`: A list of entry flags, corresponding in a 1:1 relationship to the bearings. A value of `true` indicates that the respective road could be entered on a valid route.
@@ -995,6 +1019,8 @@ location of the StepManeuver. Further intersections are listed for every cross-w
 ```json
 {
     "location":[13.394718,52.543096],
+    "distance":222.6,
+    "duration":12.3,
     "in":0,
     "out":2,
     "bearings":[60,150,240,330],

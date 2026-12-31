@@ -103,6 +103,34 @@ Feature: Car - Custom profile callbacks
             | from | to | route         |
             | a    | b  | custom,custom |
 
+    Scenario: A custom profile can change the display text without losing the sign fields
+        Given the profile file
+        """
+        local functions = require('car')
+        local process_way = functions.process_way
+        functions.process_way = function(profile, way, result, relations)
+          process_way(profile, way, result, relations)
+          if result.destination_refs_to ~= '' then
+            result.destinations = result.destination_refs .. ' to ' .. result.destination_refs_to
+                                  .. ' via ' .. result.destination_names
+          end
+        end
+        return functions
+        """
+        And the node map
+        """
+        a b
+        c d
+        """
+        And the ways
+            | nodes | highway | oneway | destination | destination:ref | destination:ref:to |
+            | ab    | primary | yes    | Downtown    | A1              | A2                 |
+            | cd    | primary | yes    |             |                 |                    |
+        When I check destination signs in JSON and FlatBuffers
+            | from | to | destinations          | destination_names | destination_refs | destination_refs_to |
+            | a    | b  | A1 to A2 via Downtown | ["Downtown"]      | ["A1"]           | ["A2"]              |
+            | c    | d  |                       |                   |                  |                     |
+
     Scenario Outline: A filter with no required keys uses the original callback
         Given the profile file
         """

@@ -649,10 +649,22 @@ class RouteAPI : public BaseAPI
         }
 
         flatbuffers::Offset<flatbuffers::String> destinations_string;
-        if (!step.destinations.empty())
+        if (!step.destinations.display.empty())
         {
-            destinations_string = builder.CreateString(step.destinations);
+            destinations_string = builder.CreateString(step.destinations.display);
         }
+        const auto make_destinations = [&builder](std::string_view list)
+            -> flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<flatbuffers::String>>>
+        {
+            const auto values = extractor::DestinationSign::split(list);
+            if (values.empty())
+                return {};
+            return builder.CreateVectorOfStrings(values);
+        };
+        const auto destination_names = make_destinations(step.destinations.names);
+        const auto destination_refs = make_destinations(step.destinations.refs);
+        const auto destination_refs_to = make_destinations(step.destinations.refs_to);
+        const auto destination_names_to = make_destinations(step.destinations.names_to);
 
         flatbuffers::Offset<flatbuffers::String> exists_string;
         if (!step.exits.empty())
@@ -711,6 +723,11 @@ class RouteAPI : public BaseAPI
         stepBuilder.add_ref(ref_string);
         stepBuilder.add_pronunciation(pronunciation_string);
         stepBuilder.add_destinations(destinations_string);
+        stepBuilder.add_destination_names(destination_names);
+        stepBuilder.add_destination_refs(destination_refs);
+        stepBuilder.add_destination_refs_to(destination_refs_to);
+        stepBuilder.add_destination_names_to(destination_names_to);
+        stepBuilder.add_follow_signs(step.follow_signs);
         stepBuilder.add_exits(exists_string);
         stepBuilder.add_rotary_name(rotary_name_string);
         stepBuilder.add_rotary_pronunciation(rotary_pronunciation_string);
@@ -775,6 +792,8 @@ class RouteAPI : public BaseAPI
                 intersectionBuilder.add_in_bearing(intersection.in);
                 intersectionBuilder.add_out_bearing(intersection.out);
                 intersectionBuilder.add_lanes(lanes_vector);
+                intersectionBuilder.add_distance(intersection.distance);
+                intersectionBuilder.add_duration(intersection.duration);
                 return intersectionBuilder.Finish();
             });
         return fb_result.CreateVector(intersections);
@@ -1023,8 +1042,8 @@ class RouteAPI : public BaseAPI
                                                          reversed_source,
                                                          reversed_target);
 
-                    // Apply maneuver overrides before any other post
-                    // processing is performed
+                    // Use the original crossings before applying explicit overrides.
+                    guidance::correctDividedTurns(BaseAPI::facade, steps);
                     guidance::applyOverrides(BaseAPI::facade, steps, leg_geometry);
 
                     // Collapse segregated steps before others
@@ -1073,6 +1092,7 @@ class RouteAPI : public BaseAPI
                                                                   leg_geometry,
                                                                   phantoms.source_phantom,
                                                                   phantoms.target_phantom);
+                    guidance::groupSignedForks(leg.steps);
                     leg_geometry = guidance::resyncGeometry(std::move(leg_geometry), leg.steps);
                 }
             }

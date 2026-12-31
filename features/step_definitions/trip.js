@@ -44,6 +44,18 @@ When(/^I plan a trip I should get$/, async function (table) {
           got.message = json.message;
         }
 
+        if (headers.has('blocked_stop_indices')) {
+          got.blocked_stop_indices = JSON.stringify(json.blocked_stop_indices) ?? '';
+        }
+
+        if (headers.has('waypoint_indices')) {
+          got.waypoint_indices = JSON.stringify(json.waypoints?.map(w => w === null ? null : w.waypoint_index)) ?? '';
+        }
+
+        if (headers.has('legs')) {
+          got.legs = String(json.trips[0].legs.length);
+        }
+
         if (headers.has('data_version')) {
           got.data_version = json.data_version || '';
         }
@@ -77,7 +89,7 @@ When(/^I plan a trip I should get$/, async function (table) {
             // works for both single and multiple disconnected trips.
             if (json.waypoints && json.waypoints.length > 0) {
               const sortedWaypoints = json.waypoints
-                .slice()
+                .filter(waypoint => waypoint !== null)
                 .sort((a, b) => {
                   if (a.trips_index !== b.trips_index) {
                     return a.trips_index - b.trips_index;

@@ -25,6 +25,7 @@
 #include <tbb/parallel_sort.h>
 
 #include <algorithm>
+#include <functional>
 #include <limits>
 
 namespace
@@ -428,7 +429,7 @@ void ExtractionContainers::PrepareData(ScriptingEnvironment &scripting_environme
                                        RecordSpool<NodeBasedEdge> &prepared_edges)
 {
     const auto restriction_ways = IdentifyRestrictionWays();
-    const auto maneuver_override_ways = IdentifyManeuverOverrideWays();
+    const auto guidance_ways = IdentifyGuidanceWays();
     scripting_environment.m_obstacle_map.preProcess(used_node_id_list, way_node_id_offsets);
 
     ways_list.clear();
@@ -443,7 +444,22 @@ void ExtractionContainers::PrepareData(ScriptingEnvironment &scripting_environme
     EdgeVector().swap(all_edges_list);
     scripting_environment.m_obstacle_map.fixupNodes(used_node_id_list);
 
-    PrepareManeuverOverrides(maneuver_override_ways);
+    PrepareManeuverOverrides(guidance_ways);
+    std::unordered_map<std::string, StringViewID> sign_ids;
+    for (const auto &sign : input_destination_signs)
+    {
+        const auto text = sign.pack();
+        const auto [it, inserted] = sign_ids.try_emplace(text, name_offsets.size() - 1);
+        if (inserted)
+        {
+            // Reserve a normal name-table record with only the destination populated.
+            name_offsets.push_back(name_char_data.size());
+            name_char_data.insert(name_char_data.end(), text.begin(), text.end());
+            name_offsets.insert(name_offsets.end(), 4, name_char_data.size());
+        }
+        resolveDestinationSign(
+            sign, guidance_ways, used_node_id_list, it->second, destination_signs);
+    }
     PrepareRestrictions(restriction_ways);
     WriteCharData(name_file_name);
 }
@@ -622,6 +638,50 @@ void ExtractionContainers::PrepareNodes(NodeLocationIndex *locations)
     util::Log() << "Processed " << max_internal_node_id << " nodes";
 }
 
+void ExtractionContainers::collectJunctionExits(bool forward)
+{
+    // At each of the two OSM edge sorts, look up only explicitly numbered nodes.
+    // The node-based graph will tell us whether the branch is unambiguous.
+    const auto endpoint = [forward](const InternalExtractorEdge &edge)
+    { return forward ? edge.result.osm_source_id : edge.result.osm_target_id; };
+    for (const auto &[id, ref] : junction_refs)
+    {
+        const auto via =
+            mapExternalToInternalNodeID(used_node_id_list.begin(), used_node_id_list.end(), id);
+        if (via == SPECIAL_NODEID)
+            continue;
+
+        const auto edges = std::ranges::equal_range(all_edges_list, id, std::less<>{}, endpoint);
+        for (const auto &edge : edges)
+        {
+            const auto &flags = edge.result.flags;
+            if (!(forward ? flags.forward : flags.backward))
+                continue;
+            if (flags.road_classification.IsMotorwayClass())
+                continue;
+
+            const auto annotation = edge.result.annotation_data;
+            const auto original = all_edges_annotation_data_list[annotation].string_view_id;
+            // An explicit junction:ref on the way takes precedence.
+            if (name_offsets[original + 4] != name_offsets[original + 5])
+                continue;
+
+            // Copy name, destination, pronunciation and ref before appending the exit.
+            const auto signage = boost::numeric_cast<StringViewID>(name_offsets.size() - 1);
+            const auto start = name_offsets[original];
+            const auto length = name_offsets[original + 4] - start;
+            const auto offset = name_char_data.size();
+            name_char_data.resize(offset + length);
+            std::copy_n(name_char_data.begin() + start, length, name_char_data.begin() + offset);
+            for (unsigned field = 1; field <= 4; ++field)
+                name_offsets.push_back(offset + (name_offsets[original + field] - start));
+            name_char_data.insert(name_char_data.end(), ref.begin(), ref.end());
+            name_offsets.push_back(name_char_data.size());
+            junction_exits.push_back({via, annotation, signage});
+        }
+    }
+}
+
 void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environment,
                                         RecordSpool<NodeBasedEdge> &prepared_edges)
 {
@@ -631,6 +691,7 @@ void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environm
         log << "Sorting edges by start    ... " << std::flush;
         TIMER_START(sort_edges_by_start);
         tbb::parallel_sort(all_edges_list.begin(), all_edges_list.end(), CmpEdgeByOSMStartID());
+        collectJunctionExits(true);
         TIMER_STOP(sort_edges_by_start);
         log << "ok, after " << TIMER_SEC(sort_edges_by_start) << "s";
     }
@@ -703,6 +764,7 @@ void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environm
         log << "Sorting edges by target   ... " << std::flush;
         TIMER_START(sort_edges_by_target);
         tbb::parallel_sort(all_edges_list.begin(), all_edges_list.end(), CmpEdgeByOSMTargetID());
+        collectJunctionExits(false);
         TIMER_STOP(sort_edges_by_target);
         log << "ok, after " << TIMER_SEC(sort_edges_by_target) << "s";
     }
@@ -944,7 +1006,7 @@ void ExtractionContainers::PrepareEdges(ScriptingEnvironment &scripting_environm
     }
 }
 
-ExtractionContainers::ReferencedWays ExtractionContainers::IdentifyManeuverOverrideWays()
+ExtractionContainers::ReferencedWays ExtractionContainers::IdentifyGuidanceWays()
 {
     ReferencedWays maneuver_override_ways;
 
@@ -974,6 +1036,14 @@ ExtractionContainers::ReferencedWays ExtractionContainers::IdentifyManeuverOverr
     // by the maneuver overrides
     std::for_each(
         external_maneuver_overrides_list.begin(), external_maneuver_overrides_list.end(), mark_ids);
+    for (const auto &sign : input_destination_signs)
+    {
+        if (sign.To.Way != SPECIAL_OSM_WAYID)
+            maneuver_override_ways.try_emplace(sign.To.Way);
+        for (const auto &from : sign.From)
+            if (from.Way != SPECIAL_OSM_WAYID)
+                maneuver_override_ways.try_emplace(from.Way);
+    }
 
     const auto set_ids = [&](size_t way_list_idx, auto const &way_id)
     {

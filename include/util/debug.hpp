@@ -53,7 +53,7 @@ inline std::ostream &operator<<(std::ostream &out, const RouteStep &step)
         out << ")";
     }
     out << "] name[" << step.name_id << "]: " << step.name << " Ref: " << step.ref
-        << " Pronunciation: " << step.pronunciation << "Destination: " << step.destinations
+        << " Pronunciation: " << step.pronunciation << "Destination: " << step.destinations.display
         << "Exits: " << step.exits << "}";
 
     return out;
