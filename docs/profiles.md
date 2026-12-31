@@ -433,6 +433,9 @@ name                                    | String   | Name of the way
 ref                                     | String   | Road number (equal to set `forward_ref` and `backward_ref` with one value)
 forward_ref                             | String   | Road number in forward way direction
 backward_ref                            | String   | Road number in backward way direction
+destination_names                       | String   | Semicolon-separated destination names, falling back to signed street names
+destination_refs                        | String   | Semicolon-separated route references for roads directly ahead
+destination_refs_to                     | String   | Semicolon-separated route references for roads reached indirectly
 destinations                            | String   | The road's destinations
 exits                                   | String   | The way's exit numbers or names
 pronunciation                           | String   | Name pronunciation

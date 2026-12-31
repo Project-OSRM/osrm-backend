@@ -1,6 +1,7 @@
 #ifndef ROUTE_STEP_HPP
 #define ROUTE_STEP_HPP
 
+#include "extractor/destination_sign.hpp"
 #include "extractor/travel_mode.hpp"
 #include "engine/guidance/step_maneuver.hpp"
 #include "util/coordinate.hpp"
@@ -63,7 +64,7 @@ struct RouteStep
     std::string name;
     std::string ref;
     std::string pronunciation;
-    std::string destinations;
+    extractor::DestinationSign destinations;
     std::string exits;
     std::string rotary_name;
     std::string rotary_pronunciation;
@@ -117,7 +118,7 @@ inline void RouteStep::Invalidate()
     name.clear();
     ref.clear();
     pronunciation.clear();
-    destinations.clear();
+    destinations = {};
     exits.clear();
     rotary_name.clear();
     rotary_pronunciation.clear();

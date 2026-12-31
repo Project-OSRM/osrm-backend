@@ -505,6 +505,12 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
         return m_string_table->GetDestinationsForID(id);
     }
 
+    extractor::DestinationSign GetDestinationSignForID(const StringViewID id) const override final
+    {
+        CHECK_DATASET_DISABLED(m_string_table, DATASET_STRING_DATA);
+        return m_string_table->GetDestinationSignForID(id);
+    }
+
     std::string_view GetExitsForID(const StringViewID id) const override final
     {
         CHECK_DATASET_DISABLED(m_string_table, DATASET_STRING_DATA);

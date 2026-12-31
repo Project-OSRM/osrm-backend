@@ -1,9 +1,47 @@
 // Step definitions for testing basic routing API functionality
+import assert from 'node:assert/strict';
 import { When, Given } from '@cucumber/cucumber';
+import flatbuffers from 'flatbuffers';
+import { osrm } from '../support/fbresult.js';
 
 
 When(/^I route I should get$/, async function (table) {
   await this.WhenIRouteIShouldGet(table);
+});
+
+When(/^I check destination signs in JSON and FlatBuffers$/, async function (table) {
+  await this.reprocessAndLoadData();
+  for (const row of table.hashes()) {
+    const nodes = [row.from, row.to].map(name => this.findNodeByName(name));
+    const request = output => new Promise((resolve, reject) => {
+      this.requestRoute(nodes, [], [], { output }, (err, res, body) => {
+        if (err) return reject(err);
+        resolve(body);
+      });
+    });
+    const steps = JSON.parse(await request('json')).routes[0].legs[0].steps;
+    const bytes = Buffer.from(await request('flatbuffers'), 'latin1');
+    const result = osrm.engine.api.fbresult.FBResult.getRootAsFBResult(new flatbuffers.ByteBuffer(bytes));
+    const leg = result.routes(0).legs(0);
+    assert.equal(leg.stepsLength(), steps.length);
+    assert.equal(steps.length, 2);
+    steps.forEach((step, i) => {
+      const fb = leg.steps(i);
+      const context = `${row.from} to ${row.to}, step ${i}`;
+      assert.equal(step.destinations, row.destinations || undefined, context);
+      assert.equal(fb.destinations(), row.destinations || null, context);
+      for (const [key, field] of [
+        ['destination_names', 'destinationNames'],
+        ['destination_refs', 'destinationRefs'],
+        ['destination_refs_to', 'destinationRefsTo'],
+      ]) {
+        const expected = row[key] ? JSON.parse(row[key]) : undefined;
+        assert.deepEqual(step[key], expected, `${context}, ${key}`);
+        const values = Array.from({ length: fb[`${field}Length`]() }, (_, j) => fb[field](j));
+        assert.deepEqual(values, expected || [], `${context}, ${field}`);
+      }
+    });
+  }
 });
 
 // Runs routing test multiple times for performance testing

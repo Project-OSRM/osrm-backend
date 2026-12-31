@@ -437,22 +437,47 @@
         {
             "key": "destination:street",
             "object_types": [ "way" ],
-            "description": "Destination of road for navigation instructions, supplements name."
+            "description": "Signed street names used when destination names are missing."
+        },
+        {
+            "key": "destination:street:forward",
+            "object_types": [ "way" ],
+            "description": "Signed street names in the forward direction."
+        },
+        {
+            "key": "destination:street:backward",
+            "object_types": [ "way" ],
+            "description": "Signed street names in the backward direction."
         },
         {
             "key": "destination:ref",
             "object_types": [ "way" ],
-            "description": "Destination of road for navigation instructions, supplements name."
+            "description": "Signed route references for roads directly ahead."
         },
         {
             "key": "destination:ref:forward",
             "object_types": [ "way" ],
-            "description": "Destination and direction of road for oneways for navigation instructions, supplements name."
+            "description": "Signed route references for roads directly ahead in the forward direction."
         },
         {
             "key": "destination:ref:backward",
             "object_types": [ "way" ],
-            "description": "Destination and direction of road for oneways for navigation instructions, supplements name."
+            "description": "Signed route references for roads directly ahead in the backward direction."
+        },
+        {
+            "key": "destination:ref:to",
+            "object_types": [ "way" ],
+            "description": "Signed route references for roads reached indirectly."
+        },
+        {
+            "key": "destination:ref:to:forward",
+            "object_types": [ "way" ],
+            "description": "Signed route references for roads reached indirectly in the forward direction."
+        },
+        {
+            "key": "destination:ref:to:backward",
+            "object_types": [ "way" ],
+            "description": "Signed route references for roads reached indirectly in the backward direction."
         },
         {
             "key": "junction:ref",

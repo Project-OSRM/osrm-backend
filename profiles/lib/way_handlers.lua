@@ -129,7 +129,7 @@ end
 -- handle destination tags
 function WayHandlers.destinations(profile,way,result,data)
   if data.is_forward_oneway or data.is_reverse_oneway then
-    local destination = get_destination(way, data.is_forward_oneway)
+    local destination = get_destination(way, data.is_forward_oneway, result)
     result.destinations = canonicalizeStringList(destination, ",")
   end
 end

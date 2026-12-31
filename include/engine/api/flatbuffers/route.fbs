@@ -89,6 +89,9 @@ table Step {
     rotary_name: string;
     rotary_pronunciation: string;
     driving_side: bool; //Where true stands for the left side.
+    destination_names: [string];
+    destination_refs: [string];
+    destination_refs_to: [string];
 }
 
 table Leg {

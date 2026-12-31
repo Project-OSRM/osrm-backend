@@ -122,7 +122,7 @@ inline std::vector<RouteStep> assembleSteps(const datafacade::BaseDataFacade &fa
                 const auto name = facade.GetNameForID(step_name_id);
                 const auto ref = facade.GetRefForID(step_name_id);
                 const auto pronunciation = facade.GetPronunciationForID(step_name_id);
-                const auto destinations = facade.GetDestinationsForID(step_name_id);
+                const auto destinations = facade.GetDestinationSignForID(step_name_id);
                 const auto exits = facade.GetExitsForID(step_name_id);
                 const auto distance = leg_geometry.segment_distances[segment_index];
                 // intersections contain the classes of exiting road
@@ -140,7 +140,7 @@ inline std::vector<RouteStep> assembleSteps(const datafacade::BaseDataFacade &fa
                                           std::string(name),
                                           std::string(ref),
                                           std::string(pronunciation),
-                                          std::string(destinations),
+                                          destinations,
                                           std::string(exits),
                                           NO_ROTARY_NAME,
                                           NO_ROTARY_NAME,
@@ -247,7 +247,7 @@ inline std::vector<RouteStep> assembleSteps(const datafacade::BaseDataFacade &fa
                                   std::string(facade.GetNameForID(step_name_id)),
                                   std::string(facade.GetRefForID(step_name_id)),
                                   std::string(facade.GetPronunciationForID(step_name_id)),
-                                  std::string(facade.GetDestinationsForID(step_name_id)),
+                                  facade.GetDestinationSignForID(step_name_id),
                                   std::string(facade.GetExitsForID(step_name_id)),
                                   NO_ROTARY_NAME,
                                   NO_ROTARY_NAME,
@@ -300,7 +300,7 @@ inline std::vector<RouteStep> assembleSteps(const datafacade::BaseDataFacade &fa
                                   std::string(facade.GetNameForID(source_name_id)),
                                   std::string(facade.GetRefForID(source_name_id)),
                                   std::string(facade.GetPronunciationForID(source_name_id)),
-                                  std::string(facade.GetDestinationsForID(source_name_id)),
+                                  facade.GetDestinationSignForID(source_name_id),
                                   std::string(facade.GetExitsForID(source_name_id)),
                                   NO_ROTARY_NAME,
                                   NO_ROTARY_NAME,
@@ -343,7 +343,7 @@ inline std::vector<RouteStep> assembleSteps(const datafacade::BaseDataFacade &fa
                               std::string(facade.GetNameForID(target_name_id)),
                               std::string(facade.GetRefForID(target_name_id)),
                               std::string(facade.GetPronunciationForID(target_name_id)),
-                              std::string(facade.GetDestinationsForID(target_name_id)),
+                              facade.GetDestinationSignForID(target_name_id),
                               std::string(facade.GetExitsForID(target_name_id)),
                               NO_ROTARY_NAME,
                               NO_ROTARY_NAME,

@@ -10,6 +10,7 @@
 
 #include "extractor/area_routing_data.hpp"
 #include "extractor/class_data.hpp"
+#include "extractor/destination_sign.hpp"
 #include "extractor/edge_based_node_segment.hpp"
 #include "extractor/maneuver_override.hpp"
 #include "extractor/query_node.hpp"
@@ -181,6 +182,9 @@ class BaseDataFacade
     virtual std::string_view GetPronunciationForID(const StringViewID id) const = 0;
 
     virtual std::string_view GetDestinationsForID(const StringViewID id) const = 0;
+
+    virtual extractor::DestinationSign GetDestinationSignForID(const StringViewID id) const
+    { return {GetDestinationsForID(id), {}, {}, {}}; }
 
     virtual std::string_view GetExitsForID(const StringViewID id) const = 0;
 
