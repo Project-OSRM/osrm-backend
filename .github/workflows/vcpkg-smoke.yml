@@ -49,6 +49,8 @@ jobs:
           - { os: macos-26,        triplet: arm64-osx }
           - { os: windows-2025,    triplet: x64-windows-static-md }
           - { os: windows-2025,    triplet: x64-windows }
+          - { os: windows-11-arm,  triplet: arm64-windows-static-md }
+          - { os: windows-11-arm,  triplet: arm64-windows }
     runs-on: ${{ matrix.os }}
     env:
       VCPKG_INSTALLED_DIR: ${{ github.workspace }}/vcpkg_installed
@@ -91,11 +93,11 @@ jobs:
           VCPKG_DEFAULT_TRIPLET: ${{ matrix.triplet }}
 
       - name: Link against shared gauche in Debug and Release
-        if: matrix.triplet == 'x64-windows'
+        if: matrix.triplet == 'x64-windows' || matrix.triplet == 'arm64-windows'
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           cmake -S scripts/ci/gauche-smoke -B build-gauche-smoke `
-            "-Dgauche_DIR=$env:VCPKG_INSTALLED_DIR/x64-windows/share/gauche"
+            "-Dgauche_DIR=$env:VCPKG_INSTALLED_DIR/${{ matrix.triplet }}/share/gauche"
           cmake --build build-gauche-smoke --config Debug
           cmake --build build-gauche-smoke --config Release

@@ -3,7 +3,7 @@
 ## Installing for production
 
 Pre-built wheels are published to PyPI for Linux (x86\_64 and aarch64),
-macOS (arm64), and Windows (amd64). They use the CPython 3.12 stable ABI
+macOS (arm64), and Windows (amd64 and arm64). They use the CPython 3.12 stable ABI
 (`cp312-abi3`) and therefore install on Python 3.12+:
 
 ```bash
@@ -85,6 +85,8 @@ $env:VCPKG_ROOT = "$PWD\vcpkg"
 ```
 
 Pass the toolchain to CMake at build time via `CMAKE_ARGS` (see below).
+The examples use the x64 triplet and wheel tag; on Windows ARM64 use
+`arm64-windows-static-md` and `win_arm64` instead.
 
 ## Building locally
 
@@ -359,8 +361,8 @@ After the run finishes, check:
 
 - Tag `v<version>` exists and the GitHub Release is published.
 - [pypi.org/project/osrm-bindings](https://pypi.org/project/osrm-bindings/) shows
-  the new version with an sdist and four platform wheels (manylinux x86_64,
-  manylinux aarch64, macOS arm64, win_amd64).
+  the new version with an sdist and five platform wheels (manylinux x86_64,
+  manylinux aarch64, macOS arm64, win_amd64, win_arm64).
 - [npmjs.com/package/@project-osrm/osrm](https://www.npmjs.com/package/@project-osrm/osrm)
   shows the matching version.
 

@@ -344,6 +344,7 @@ jobs:
             'osrm_bindings-*-manylinux*_aarch64.whl' \
             'osrm_bindings-*-macosx_*_arm64.whl' \
             'osrm_bindings-*-win_amd64.whl' \
+            'osrm_bindings-*-win_arm64.whl' \
             'osrm_bindings-*.tar.gz'; do
             if ! compgen -G "dist/$pattern" > /dev/null; then
               echo "✗ missing artifact matching $pattern"
