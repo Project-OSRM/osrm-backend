@@ -657,10 +657,16 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
         }
     }
 
+    const auto weight_limit = from_alias<double>(primary.Weight) * (1 + VIAPATH_EPSILON);
+    unsigned meetings_within_limit = 0;
     std::vector<NodeID> preselected_node_list;
     for (const NodeID node : via_node_candidate_list)
     {
-        if (node == primary.Middle)
+        const EdgeWeight approximated_weight =
+            forward_heap1.GetKey(node) + reverse_heap1.GetKey(node);
+        // Exact via weights may equal the limit, even though preselection is strict.
+        meetings_within_limit += from_alias<double>(approximated_weight) <= weight_limit;
+        if (node == primary.Middle || from_alias<double>(approximated_weight) >= weight_limit)
             continue;
         const auto fwd_iterator = approximated_forward_sharing.find(node);
         const EdgeWeight fwd_sharing = (fwd_iterator != approximated_forward_sharing.end())
@@ -672,17 +678,13 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
                                            : EdgeWeight{0};
 
         const EdgeWeight approximated_sharing = fwd_sharing + rev_sharing;
-        const EdgeWeight approximated_weight =
-            forward_heap1.GetKey(node) + reverse_heap1.GetKey(node);
-        const bool weight_passes = (from_alias<double>(approximated_weight) <
-                                    from_alias<double>(primary.Weight) * (1 + VIAPATH_EPSILON));
         const bool sharing_passes = (from_alias<double>(approximated_sharing) <=
                                      from_alias<double>(primary.Weight) * VIAPATH_GAMMA);
         const bool stretch_passes =
             from_alias<double>(approximated_weight - approximated_sharing) <
             ((1. + VIAPATH_EPSILON) * from_alias<double>(primary.Weight - approximated_sharing));
 
-        if (weight_passes && sharing_passes && stretch_passes)
+        if (sharing_passes && stretch_passes)
         {
             preselected_node_list.emplace_back(node);
         }
@@ -693,6 +695,24 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
     // prioritizing via nodes for deep inspection
     for (const NodeID node : preselected_node_list)
     {
+        const bool forced = std::find(force_step_nodes.begin(), force_step_nodes.end(), node) !=
+                            force_step_nodes.end();
+        if (forced)
+        {
+            // An interior meeting on the way to this target already gives the
+            // via search a non-negative first leg and a direct second leg.
+            if (primary.Middle != SPECIAL_NODEID && primary.Nodes.back() == node &&
+                primary.Weight >= reverse_heap1.GetKey(node))
+                continue;
+
+            // A negative source offset makes the direct first leg invalid.
+            // The reverse search from this via must meet elsewhere or use a self-loop.
+            if (meetings_within_limit == 1 && forward_heap1.GetKey(node) < EdgeWeight{0} &&
+                facade.FindSmallestEdge(
+                    node, node, [](const auto &data) { return data.backward; }) == SPECIAL_EDGEID)
+                continue;
+        }
+
         EdgeWeight weight_of_via_path = {0}, sharing_of_via_path = {0};
         computeWeightAndSharingOfViaPath(engine_working_data,
                                          facade,
@@ -706,13 +726,10 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &engi
         // A forced endpoint can also be a via for a different loop.
         // Its seed labels alone give an invalid shortcut, and a tie at
         // this endpoint can rediscover the primary path.
-        if (weight_of_via_path <= primary.Weight &&
-            std::find(force_step_nodes.begin(), force_step_nodes.end(), node) !=
-                force_step_nodes.end())
+        if (forced && weight_of_via_path <= primary.Weight)
             continue;
         if (sharing_of_via_path <= maximum_allowed_sharing &&
-            from_alias<double>(weight_of_via_path) <=
-                from_alias<double>(primary.Weight) * (1 + VIAPATH_EPSILON))
+            from_alias<double>(weight_of_via_path) <= weight_limit)
         {
             ranked_candidates_list.emplace_back(node, weight_of_via_path, sharing_of_via_path);
         }
