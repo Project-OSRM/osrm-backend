@@ -307,7 +307,7 @@
         {"key": "surface", "value": "fine_gravel"},
         {"key": "surface", "value": "paving_stones"},
         {"key": "surface", "value": "metal"},
-        {"key": "surface", "value": "bricks"},
+        {"key": "surface", "value": "bricks", "description": "Limits bicycle speed on brick paving"},
         {"key": "surface", "value": "grass"},
         {"key": "surface", "value": "wood"},
         {"key": "surface", "value": "sett"},

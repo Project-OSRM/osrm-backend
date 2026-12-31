@@ -33,6 +33,13 @@ Feature: Bike - Surfaces
             | cycleway | woodchips             | 240 s   |
             | cycleway | sett                  | 80 s    |
 
+    Scenario: Bicycle - Brick paving has the same speed cap as paving stones
+        Then routability should be
+            | highway     | surface       | material | bothw   |
+            | residential | asphalt       |          | 15 km/h |
+            | residential | bricks        |          | 10 km/h |
+            | residential | paving_stones | brick    | 10 km/h |
+
     Scenario: Bicycle - Concrete lanes cap a faster configured cycling speed
         Given the profile file "bicycle" initialized with
         """
