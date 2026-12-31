@@ -113,3 +113,18 @@ Feature: Alternative route
         When I route I should get
             | from | to | route                | alternative |
             | 2    | 1  | za,ab,bc,cd,dz,za,za |             |
+
+    Scenario: A one-way road with no way back
+        Given the node map
+            """
+            a 2 1 b
+            """
+        And the ways
+            | nodes | oneway |
+            | ab    | yes    |
+        And the query options
+            | alternatives | true |
+        When I route I should get
+            | from | to | code    | alternative |
+            | 1    | 2  | NoRoute |             |
+            | 2    | 1  | Ok      |             |
