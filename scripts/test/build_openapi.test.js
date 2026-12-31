@@ -14,7 +14,7 @@ const JSON_PARSER = 'src/server/api/json_parameters_parser.cpp';
 const NEAREST_GRAMMAR = 'include/server/api/nearest_parameter_grammar.hpp';
 const NEAREST_PARAMETERS = 'include/engine/api/nearest_parameters.hpp';
 const DESCRIPTIONS = 'docs/openapi/descriptions.yaml';
-const COPIED = ['include/server', 'include/engine', 'src/server', 'src/engine', 'src/tools', 'src/util/coordinate.cpp', 'docs/openapi', 'docs/openapi.yaml', 'unit_tests/fixtures/openapi_parameter_cases.json'];
+const COPIED = ['include/server', 'include/engine', 'src/server', 'src/engine', 'src/tools', 'src/util/coordinate.cpp', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'README.md', 'docs/http.md', 'docs/openapi', 'docs/openapi.yaml', 'unit_tests/fixtures/openapi_parameter_cases.json'];
 
 let tree;
 
@@ -114,9 +114,27 @@ test('a new rule in IsValid() that is not understood is reported', () => {
 });
 
 test('a changed constant changes the text', () => {
-  replace('include/engine/trip/trip_noon_bean.hpp', 'DP_MAX_FEASIBLE = 15', 'DP_MAX_FEASIBLE = 12');
+  replace('include/engine/routing_algorithms/map_matching.hpp', 'DEFAULT_GPS_PRECISION = 5', 'DEFAULT_GPS_PRECISION = 6');
   assert.equal(generate().status, 0);
-  assert.match(readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8'), /12 waypoints/);
+  assert.match(readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8'), /18 m \(a precision of 6 m\)/);
+});
+
+test('a changed constant is reported in every document that repeats it', () => {
+  replace('include/engine/trip/trip_noon_bean.hpp', 'DP_MAX_FEASIBLE = 15', 'DP_MAX_FEASIBLE = 12');
+  replace('src/engine/routing_algorithms/map_matching.cpp', 'MAX_BROKEN_STATES = 10', 'MAX_BROKEN_STATES = 8');
+  const { status, stderr } = generate('--check');
+  assert.equal(status, 1);
+  for (const file of ['README.md', 'docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp']) {
+    assert.ok(stderr.includes(`${file}: "15 waypoints" is out of date, DP_MAX_FEASIBLE is 12`), `${file}\n${stderr}`);
+  }
+  for (const file of ['docs/http.md', 'src/nodejs/node_osrm.cpp']) {
+    assert.ok(stderr.includes(`${file}: "10 times the median time between points" is out of date, MAX_BROKEN_STATES is 8`), stderr);
+  }
+});
+
+test('error codes are found however the code is written', () => {
+  const spec = readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8');
+  for (const code of ['InternalError', 'InvalidUrl', 'NoSegment', 'NoTrips']) assert.ok(spec.includes(`\`${code}\``), code);
 });
 
 test('a switch without a documented default is reported', () => {

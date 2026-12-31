@@ -81,7 +81,8 @@
     "features/**/*.js": [
       "node --check",
       "eslint --fix"
-    ]
+    ],
+    "{{include,src}/{server,engine}/**/*.{hpp,cpp},src/tools/routed.cpp,src/util/coordinate.cpp,src/nodejs/node_osrm.cpp,src/python/src/osrm_nb.cpp,README.md,docs/http.md,docs/openapi.yaml,docs/openapi/*,scripts/build_openapi.js}": "node scripts/build_openapi.js --check"
   },
   "publishConfig": {
     "access": "public"

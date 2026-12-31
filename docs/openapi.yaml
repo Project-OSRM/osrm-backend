@@ -126,7 +126,7 @@ paths:
         - $ref: "#/components/parameters/skip_waypoints"
         - $ref: "#/components/parameters/snapping.route-table-trip"
         - $ref: "#/components/parameters/steps"
-        - $ref: "#/components/parameters/waypoints.route-match"
+        - $ref: "#/components/parameters/waypoints.route"
       responses:
         "200":
           description: Successful response. The response objects are documented in the HTTP API page; their schemas are not part of this specification yet.
@@ -143,6 +143,8 @@ paths:
                 contentMediaType: application/octet-stream
         "400":
           $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
       x-osrm-config:
         - flag: --max-header-size
           default: 0
@@ -189,6 +191,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
       x-osrm-config:
         - flag: --max-request-body-size
           default: 0
@@ -268,6 +272,8 @@ paths:
                 contentMediaType: application/octet-stream
         "400":
           $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
       x-osrm-config:
         - flag: --max-header-size
           default: 0
@@ -316,6 +322,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
       x-osrm-config:
         - flag: --max-request-body-size
           default: 0
@@ -387,6 +395,8 @@ paths:
                 contentMediaType: application/octet-stream
         "400":
           $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
       x-osrm-config:
         - flag: --max-header-size
           default: 0
@@ -433,6 +443,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
       x-osrm-config:
         - flag: --max-request-body-size
           default: 0
@@ -522,6 +534,8 @@ paths:
                 contentMediaType: application/octet-stream
         "400":
           $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
       x-osrm-config:
         - flag: --max-header-size
           default: 0
@@ -587,7 +601,7 @@ paths:
         - $ref: "#/components/parameters/steps"
         - $ref: "#/components/parameters/tidy"
         - $ref: "#/components/parameters/timestamps"
-        - $ref: "#/components/parameters/waypoints.route-match"
+        - $ref: "#/components/parameters/waypoints.match"
       responses:
         "200":
           description: Successful response. The response objects are documented in the HTTP API page; their schemas are not part of this specification yet.
@@ -604,6 +618,8 @@ paths:
                 contentMediaType: application/octet-stream
         "400":
           $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
       x-osrm-config:
         - flag: --max-header-size
           default: 0
@@ -654,6 +670,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
       x-osrm-config:
         - flag: --max-request-body-size
           default: 0
@@ -707,6 +725,8 @@ paths:
                 contentMediaType: application/octet-stream
         "400":
           $ref: "#/components/responses/JsonError"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   parameters:
     alternatives:
@@ -1233,14 +1253,35 @@ components:
             minimum: 0
             maximum: 4294967295
       example: 1424684612;1424684616
-    waypoints.route-match:
+    waypoints.match:
       name: waypoints
       in: query
       required: false
       description: |-
-        Indices of the input coordinates to treat as waypoints in the response; the others are
-        treated as via points. By default all coordinates are waypoints. Must include the first and
-        last coordinate.
+        Indices of the input coordinates at which the legs of the returned matching start and end; the
+        others are via points within a leg. By default every coordinate starts or ends a leg. Must
+        include the first and last coordinate. The `tracepoints` array of the response still has an
+        entry for every coordinate; `waypoint_index` is `null` for the others. Fails with `NoMatch`
+        if the trace is split.
+      schema:
+        type: string
+        pattern: ^(?:[0-9]+)(?:;(?:[0-9]+))*$
+        x-osrm-list:
+          separator: ;
+          emptyItems: false
+          items:
+            type: integer
+            minimum: 0
+      example: 0;1
+    waypoints.route:
+      name: waypoints
+      in: query
+      required: false
+      description: |-
+        Indices of the input coordinates at which the legs of the returned route start and end; the
+        others are via points within a leg. By default every coordinate starts or ends a leg. Must
+        include the first and last coordinate. The `waypoints` array of the response still lists every
+        coordinate.
       schema:
         type: string
         pattern: ^(?:[0-9]+)(?:;(?:[0-9]+))*$
@@ -1274,7 +1315,7 @@ components:
       properties:
         code:
           type: string
-          description: Error code, one of `DisabledDataset`, `InvalidContentType`, `InvalidMethod`, `InvalidOptions`, `InvalidQuery`, `InvalidService`, `InvalidUrl`, `InvalidValue`, `InvalidVersion`, `NoMatch`, `NoRoute`, `NoSegment`, `NoTable`, `NoTrips`, `NotImplemented`, `TooBig`. Newer servers may add codes.
+          description: Error code, one of `DisabledDataset`, `InternalError`, `InvalidContentType`, `InvalidMethod`, `InvalidOptions`, `InvalidQuery`, `InvalidService`, `InvalidUrl`, `InvalidValue`, `InvalidVersion`, `NoMatch`, `NoRoute`, `NoSegment`, `NoTable`, `NoTrips`, `NotImplemented`, `TooBig`. Newer servers may add codes.
         message:
           type: string
           description: Human readable description of the error.
@@ -1550,9 +1591,11 @@ components:
             type: integer
             minimum: 0
           description: |-
-            Indices of the input coordinates to treat as waypoints in the response; the others are
-            treated as via points. By default all coordinates are waypoints. Must include the first and
-            last coordinate.
+            Indices of the input coordinates at which the legs of the returned matching start and end; the
+            others are via points within a leg. By default every coordinate starts or ends a leg. Must
+            include the first and last coordinate. The `tracepoints` array of the response still has an
+            entry for every coordinate; `waypoint_index` is `null` for the others. Fails with `NoMatch`
+            if the trace is split.
           examples:
             - - 0
               - 1
@@ -1997,9 +2040,10 @@ components:
             type: integer
             minimum: 0
           description: |-
-            Indices of the input coordinates to treat as waypoints in the response; the others are
-            treated as via points. By default all coordinates are waypoints. Must include the first and
-            last coordinate.
+            Indices of the input coordinates at which the legs of the returned route start and end; the
+            others are via points within a leg. By default every coordinate starts or ends a leg. Must
+            include the first and last coordinate. The `waypoints` array of the response still lists every
+            coordinate.
           examples:
             - - 0
               - 1
@@ -2261,6 +2305,12 @@ components:
           schema:
             type: string
             contentMediaType: application/octet-stream
+    InternalError:
+      description: The server failed to process the request (code `InternalError`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     JsonError:
       description: The request was rejected. See `code` and `message`.
       content:

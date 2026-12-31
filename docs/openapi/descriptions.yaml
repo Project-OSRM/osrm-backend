@@ -278,9 +278,10 @@ parameters:
     example: {get: "1424684612;1424684616", post: [1424684612, 1424684616]}
   waypoints:
     description: |
-      Indices of the input coordinates to treat as waypoints in the response; the others are
-      treated as via points. By default all coordinates are waypoints. Must include the first and
-      last coordinate.
+      Indices of the input coordinates at which the legs of the returned route start and end; the
+      others are via points within a leg. By default every coordinate starts or ends a leg. Must
+      include the first and last coordinate. The `waypoints` array of the response still lists every
+      coordinate.
     example: {get: "0;1", post: [0, 1]}
 
 # Per-service text that replaces the shared entry above.
@@ -304,6 +305,13 @@ overrides:
       description: |
         Accepted, but has no effect: every input coordinate is a waypoint of the trip.
   match:
+    waypoints:
+      description: |
+        Indices of the input coordinates at which the legs of the returned matching start and end; the
+        others are via points within a leg. By default every coordinate starts or ends a leg. Must
+        include the first and last coordinate. The `tracepoints` array of the response still has an
+        entry for every coordinate; `waypoint_index` is `null` for the others. Fails with `NoMatch`
+        if the trace is split.
     snapping:
       description: |
         Accepted, but has no effect: `match` always considers any edge in the graph.

@@ -394,6 +394,29 @@ function fillConstants(value, known) {
   return value;
 }
 
+// Constants that are also written out in documentation that is not generated from the spec.
+const DOCUMENTED_CONSTANTS = [
+  {
+    name: 'DP_MAX_FEASIBLE',
+    pattern: /(\d+) (?:waypoints|directional states)/g,
+    files: ['README.md', 'docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp'],
+  },
+  { name: 'MAX_BROKEN_STATES', pattern: /(\d+) times the median time between points/g, files: ['docs/http.md', 'src/nodejs/node_osrm.cpp'] },
+];
+
+function checkDocumentedConstants() {
+  for (const { name, pattern, files } of DOCUMENTED_CONSTANTS) {
+    const value = resolveConstant(name);
+    for (const file of files) {
+      // join wrapped comment lines and adjacent string literals
+      const text = read(file).replace(/"\s*\n\s*"/g, '').replace(/\n \* /g, ' ').replace(/\s+/g, ' ');
+      const found = [...text.matchAll(pattern)];
+      if (!found.length) fail(`${file}: no text matches ${pattern}; update DOCUMENTED_CONSTANTS in scripts/build_openapi.js`);
+      for (const m of found) if (Number(m[1]) !== value) fail(`${file}: "${m[0]}" is out of date, ${name} is ${value}`);
+    }
+  }
+}
+
 function listFiles(dir) {
   const out = [];
   for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
@@ -1130,7 +1153,8 @@ function loadErrorCodes() {
   const codes = new Set();
   for (const file of ['include/server', 'src/server', 'include/engine', 'src/engine'].flatMap(listFiles)) {
     const src = stripComments(read(file));
-    for (const m of src.matchAll(/\bError\(\s*"([A-Z]\w+)"|\["code"\]\s*=\s*"([A-Z]\w+)"/g)) codes.add(m[1] || m[2]);
+    // Error("X", ...), values["code"] = "X", emplace("code", "X") and a literal {\"code\": \"X\"}
+    for (const m of src.matchAll(/(?:\bError\(\s*|\["code"\]\s*=\s*|emplace\("code",\s*)"([A-Z]\w+)"|\\"code\\":\s*\\"([A-Z]\w+)\\"/g)) codes.add(m[1] || m[2]);
   }
   codes.delete('Ok');
   if (!codes.size) die('cannot find any error codes');
@@ -1354,6 +1378,7 @@ function buildSpec(model, desc) {
       'The request was rejected. See `code` and `message`. A request for the `flatbuffers` format gets engine errors such as `NoSegment` as FlatBuffers; errors found while parsing the request are always JSON.',
     content: { ...jsonError, ...flatbuffersContent },
   };
+  spec.components.responses.InternalError = { description: 'The server failed to process the request (code `InternalError`).', content: jsonError };
   spec.components.responses.JsonError = {
     description: 'The request was rejected. See `code` and `message`.',
     content: jsonError,
@@ -1415,6 +1440,7 @@ function buildSpec(model, desc) {
           responses: {
             200: { description: 'A Mapbox Vector Tile (protobuf).', content: { 'application/x-protobuf': { schema: { type: 'string', contentMediaType: 'application/octet-stream' } } } },
             400: { $ref: '#/components/responses/JsonError' },
+            500: { $ref: '#/components/responses/InternalError' },
           },
         },
       };
@@ -1468,7 +1494,7 @@ function buildSpec(model, desc) {
           getLimits,
         ),
         parameters: null, // filled below
-        responses: { 200: okResponse, 400: { $ref: '#/components/responses/Error' } },
+        responses: { 200: okResponse, 400: { $ref: '#/components/responses/Error' }, 500: { $ref: '#/components/responses/InternalError' } },
         ...(getLimits.length ? { 'x-osrm-config': getLimits } : {}),
       },
     };
@@ -1506,6 +1532,7 @@ function buildSpec(model, desc) {
             200: okResponse,
             400: { $ref: '#/components/responses/Error' },
             415: { description: 'The `Content-Type` is not `application/json`.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+            500: { $ref: '#/components/responses/InternalError' },
           },
           ...(postLimits.length ? { 'x-osrm-config': postLimits } : {}),
         },
@@ -1782,6 +1809,7 @@ function main() {
     const model = buildModel();
     const desc = fillConstants(YAML.parse(read(DESCRIPTIONS_FILE)), elementRanges(model));
     checkDescriptions(model, desc);
+    checkDocumentedConstants();
     if (errors.length === 0) {
       applyConstraints(model);
       spec = buildSpec(model, desc);
