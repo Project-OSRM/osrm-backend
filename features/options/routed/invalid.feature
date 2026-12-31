@@ -16,3 +16,13 @@ Feature: osrm-routed command line options: invalid options
         Then stderr should contain "over-the-rainbow.osrm"
         And stderr should contain "Required files are missing"
         And it should exit with an error
+
+    Scenario: osrm-routed - No worker threads
+        When I try to run "osrm-routed --threads 0 over-the-rainbow.osrm"
+        Then stderr should contain "--threads must be at least 1"
+        And it should exit with an error
+
+    Scenario: osrm-routed - Shutdown timeout of zero
+        When I try to run "osrm-routed --shutdown-timeout 0 over-the-rainbow.osrm"
+        Then stderr should contain "--shutdown-timeout must be a positive number of seconds"
+        And it should exit with an error

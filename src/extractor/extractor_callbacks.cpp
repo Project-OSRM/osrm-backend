@@ -1,4 +1,5 @@
 #include "extractor/extractor_callbacks.hpp"
+#include "extractor/destination_sign.hpp"
 #include "extractor/extraction_containers.hpp"
 #include "extractor/extraction_node.hpp"
 #include "extractor/extraction_way.hpp"
@@ -55,13 +56,10 @@ ExtractorCallbacks::ExtractorCallbacks(ExtractionContainers &extraction_containe
  *
  * warning: caller needs to take care of synchronization!
  */
-void ExtractorCallbacks::ProcessNode(const osmium::Node &input_node, const ExtractionNode &)
+void ExtractorCallbacks::ProcessNode(const osmium::Node &input_node)
 {
     const auto id = to_alias<OSMNodeID>(input_node.id());
-    external_memory.all_nodes_list.push_back(
-        QueryNode{util::toFixed(util::UnsafeFloatLongitude{input_node.location().lon()}),
-                  util::toFixed(util::UnsafeFloatLatitude{input_node.location().lat()}),
-                  id});
+    external_memory.all_nodes_list.push_back(makeQueryNode(id, input_node.location()));
 }
 
 void ExtractorCallbacks::ProcessRestriction(const InputTurnRestriction &restriction)
@@ -314,15 +312,18 @@ void ExtractorCallbacks::ProcessWay(const osmium::Way &input_way, const Extracti
     road_classification.SetNumberOfLanes(std::max(road_deduced_num_lanes, // len(turn:lanes)
                                                   road_classification.GetNumberOfLanes()));
 
-    const auto GetNameID = [this, &parsed_way](bool is_forward) -> StringViewID
+    const auto destinations = DestinationSign{parsed_way.destinations,
+                                              parsed_way.destination_names,
+                                              parsed_way.destination_refs,
+                                              parsed_way.destination_refs_to,
+                                              parsed_way.destination_names_to}
+                                  .pack();
+    const auto GetNameID = [this, &parsed_way, &destinations](bool is_forward) -> StringViewID
     {
         const std::string &ref = is_forward ? parsed_way.forward_ref : parsed_way.backward_ref;
         // Get the unique identifier for the street name, destination, and ref
-        const auto name_iterator = string_map.find(MapKey(parsed_way.name,
-                                                          parsed_way.destinations,
-                                                          ref,
-                                                          parsed_way.pronunciation,
-                                                          parsed_way.exits));
+        const auto name_iterator = string_map.find(
+            MapKey(parsed_way.name, destinations, ref, parsed_way.pronunciation, parsed_way.exits));
 
         StringViewID name_id = EMPTY_STRINGVIEWID;
         if (string_map.end() == name_iterator)
@@ -337,8 +338,8 @@ void ExtractorCallbacks::ProcessWay(const osmium::Way &input_way, const Extracti
                       std::back_inserter(external_memory.name_char_data));
             external_memory.name_offsets.push_back(external_memory.name_char_data.size());
 
-            std::copy(parsed_way.destinations.begin(),
-                      parsed_way.destinations.end(),
+            std::copy(destinations.begin(),
+                      destinations.end(),
                       std::back_inserter(external_memory.name_char_data));
             external_memory.name_offsets.push_back(external_memory.name_char_data.size());
 
@@ -355,11 +356,8 @@ void ExtractorCallbacks::ProcessWay(const osmium::Way &input_way, const Extracti
                       std::back_inserter(external_memory.name_char_data));
             external_memory.name_offsets.push_back(external_memory.name_char_data.size());
 
-            auto k = MapKey{parsed_way.name,
-                            parsed_way.destinations,
-                            ref,
-                            parsed_way.pronunciation,
-                            parsed_way.exits};
+            auto k = MapKey{
+                parsed_way.name, destinations, ref, parsed_way.pronunciation, parsed_way.exits};
             auto v = MapVal{name_id};
             string_map.emplace(std::move(k), v);
         }
@@ -423,7 +421,7 @@ void ExtractorCallbacks::ProcessWay(const osmium::Way &input_way, const Extracti
                                      parsed_way.highway_turn_classification,
                                      parsed_way.access_turn_classification}};
 
-                                external_memory.all_edges_list.push_back(InternalExtractorEdge(
+                                external_memory.appendEdge(InternalExtractorEdge(
                                     edge, forward_weight_data, forward_duration_data, {}));
                             });
     }
@@ -458,7 +456,7 @@ void ExtractorCallbacks::ProcessWay(const osmium::Way &input_way, const Extracti
                                      parsed_way.highway_turn_classification,
                                      parsed_way.access_turn_classification}};
 
-                                external_memory.all_edges_list.push_back(InternalExtractorEdge(
+                                external_memory.appendEdge(InternalExtractorEdge(
                                     edge, backward_weight_data, backward_duration_data, {}));
                             });
     }

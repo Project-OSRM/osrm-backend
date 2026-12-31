@@ -11,6 +11,7 @@
 
 #include "storage/shared_datatype.hpp"
 #include "storage/shared_memory_ownership.hpp"
+#include "storage/trip_components.hpp"
 #include "storage/view_factory.hpp"
 
 #include "util/exception.hpp"
@@ -20,7 +21,9 @@
 #include <boost/assert.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <memory>
 #include <string>
@@ -142,15 +145,19 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
 
     std::uint32_t m_check_sum;
     std::string_view m_data_timestamp;
-    util::vector_view<util::Coordinate> m_coordinate_list;
+    util::SpatialCoordinateView m_coordinate_list;
     extractor::PackedOSMIDsView m_osmnodeid_list;
     std::optional<util::vector_view<std::uint32_t>> m_lane_description_offsets;
     std::optional<util::vector_view<extractor::TurnLaneType::Mask>> m_lane_description_masks;
     util::vector_view<TurnPenalty> m_turn_weight_penalties;
     util::vector_view<TurnPenalty> m_turn_duration_penalties;
     extractor::SegmentDataView segment_data;
+    util::vector_view<unsigned> geometry_index;
+    util::SpatialNodeLookup geometry_nodes;
     extractor::EdgeBasedNodeDataView edge_based_node_data;
+    std::span<const NodeID> m_directed_trip_components;
     std::optional<osrm::guidance::TurnDataView> turn_data;
+    util::vector_view<osrm::guidance::TurnSign> m_turn_signs;
 
     std::optional<util::vector_view<util::guidance::LaneTupleIdPair>> m_lane_tuple_id_pairs;
 
@@ -190,7 +197,8 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
 
     void InitializeInternalPointers(const storage::SharedDataIndex &index,
                                     const std::string &metric_name,
-                                    const std::size_t exclude_index)
+                                    const std::size_t exclude_index,
+                                    bool ch = false)
     {
         // TODO: For multi-metric support we need to have separate exclude classes per metric
         (void)metric_name;
@@ -199,6 +207,10 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
             index.GetBlockPtr<extractor::ProfileProperties>("/common/properties");
 
         exclude_mask = m_profile_properties->excludable_classes[exclude_index];
+        const auto trip_block = storage::tripComponentBlock(ch ? "/ch" : "/mld", exclude_index);
+        if (index.HasBlock(trip_block))
+            m_directed_trip_components = {index.GetBlockPtr<NodeID>(trip_block),
+                                          index.GetBlockEntries(trip_block)};
 
         // We no longer use "/common/connectivity_checksum", as osrm.edges is an optional dataset.
         // Instead, we load the value from the MLD or CH graph, whichever is loaded.
@@ -232,9 +244,17 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
 
         edge_based_node_data = make_ebn_data_view(index, "/common/ebg_node_data");
 
-        if (isIndexed(index, "/common/turn_data"))
+        const std::string turn_prefix =
+            ch && index.HasBlock("/ch/turn_penalty/weight") ? "/ch" : "/common";
+        if (isIndexed(index, turn_prefix + "/turn_data"))
         {
-            turn_data = make_turn_data_view(index, "/common/turn_data");
+            turn_data = make_turn_data_view(index, turn_prefix + "/turn_data");
+        }
+
+        if (index.HasBlock("/common/turn_signs"))
+        {
+            m_turn_signs = {index.GetBlockPtr<osrm::guidance::TurnSign>("/common/turn_signs"),
+                            index.GetBlockEntries("/common/turn_signs")};
         }
 
         if (isIndexed(index, "/common/names"))
@@ -250,10 +270,23 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
             m_lane_tuple_id_pairs = make_lane_data_view(index, "/common/turn_lanes");
         }
 
-        m_turn_weight_penalties = make_turn_weight_view(index, "/common/turn_penalty");
-        m_turn_duration_penalties = make_turn_duration_view(index, "/common/turn_penalty");
+        m_turn_weight_penalties = make_turn_weight_view(index, turn_prefix + "/turn_penalty");
+        m_turn_duration_penalties = make_turn_duration_view(index, turn_prefix + "/turn_penalty");
 
-        segment_data = make_segment_data_view(index, "/common/segment_data");
+        const std::string geometry_name = "/common/segment_data";
+        segment_data = make_segment_data_view(index, geometry_name);
+        geometry_index = make_vector_view<unsigned>(index, geometry_name + "/index");
+        if (index.HasBlock(geometry_name + "/nodes_spatial/headers"))
+        {
+            geometry_nodes.packed =
+                make_spatial_delta_view(index, geometry_name + "/nodes_spatial");
+            geometry_nodes.packed.validate(geometry_index.back());
+        }
+        else
+        {
+            const auto nodes = make_vector_view<NodeID>(index, geometry_name + "/nodes");
+            geometry_nodes.plain = {nodes.data(), nodes.size()};
+        }
 
         m_datasources = index.GetBlockPtr<extractor::Datasources>("/common/data_sources_names");
 
@@ -273,9 +306,10 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     // allocator
     ContiguousInternalMemoryDataFacadeBase(std::shared_ptr<ContiguousBlockAllocator> allocator_,
                                            const std::string &metric_name,
-                                           const std::size_t exclude_index)
+                                           const std::size_t exclude_index,
+                                           bool ch = false)
         : allocator(std::move(allocator_))
-    { InitializeInternalPointers(allocator->GetIndex(), metric_name, exclude_index); }
+    { InitializeInternalPointers(allocator->GetIndex(), metric_name, exclude_index, ch); }
 
     // node and edge information access
     util::Coordinate GetCoordinateOfNode(const NodeID node_based_node_id) const override final
@@ -285,10 +319,13 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     { return m_osmnodeid_list[node_based_node_id]; }
 
     NodeForwardRange GetUncompressedForwardGeometry(const PackedGeometryID id) const override final
-    { return segment_data.GetForwardGeometry(id); }
+    {
+        return util::makeSpatialNodeRange(
+            geometry_nodes, geometry_index[id], geometry_index[id + 1]);
+    }
 
     NodeReverseRange GetUncompressedReverseGeometry(const PackedGeometryID id) const override final
-    { return segment_data.GetReverseGeometry(id); }
+    { return NodeReverseRange{GetUncompressedForwardGeometry(id)}; }
 
     DurationForwardRange
     GetUncompressedForwardDurations(const PackedGeometryID id) const override final
@@ -326,6 +363,23 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     {
         BOOST_ASSERT(m_turn_duration_penalties.size() > edge_based_edge_id);
         return m_turn_duration_penalties[edge_based_edge_id];
+    }
+
+    std::optional<osrm::guidance::TurnSign> GetTurnSign(NodeID from, NodeID to) const override final
+    {
+        if (m_turn_signs.empty())
+            return std::nullopt;
+        using Sign = osrm::guidance::TurnSign;
+        const auto key = std::pair{Sign::directedID(GetGeometryIndex(from)),
+                                   Sign::directedID(GetGeometryIndex(to))};
+        const auto it =
+            std::lower_bound(m_turn_signs.begin(),
+                             m_turn_signs.end(),
+                             key,
+                             [](const Sign &sign, auto value) { return sign.key() < value; });
+        if (it == m_turn_signs.end() || (*it).key() != key)
+            return std::nullopt;
+        return *it;
     }
 
     osrm::guidance::TurnInstruction
@@ -423,6 +477,9 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     ComponentID GetComponentID(const NodeID edge_based_node_id) const override final
     { return edge_based_node_data.GetComponentID(edge_based_node_id); }
 
+    std::span<const NodeID> GetDirectedTripComponents() const override final
+    { return m_directed_trip_components; }
+
     extractor::TravelMode GetTravelMode(const NodeID edge_based_node_id) const override final
     { return edge_based_node_data.GetTravelMode(edge_based_node_id); }
 
@@ -470,6 +527,12 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     {
         CHECK_DATASET_DISABLED(m_string_table, DATASET_STRING_DATA);
         return m_string_table->GetDestinationsForID(id);
+    }
+
+    extractor::DestinationSign GetDestinationSignForID(const StringViewID id) const override final
+    {
+        CHECK_DATASET_DISABLED(m_string_table, DATASET_STRING_DATA);
+        return m_string_table->GetDestinationSignForID(id);
     }
 
     std::string_view GetExitsForID(const StringViewID id) const override final
@@ -540,6 +603,12 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
 
         BOOST_ASSERT(HasLaneData(edge_based_edge_id));
         return m_lane_tuple_id_pairs->at(turn_data->GetLaneDataID(edge_based_edge_id));
+    }
+
+    LaneDescriptionID GetLaneDescriptionID(const NodeID edge_based_node_id) const override final
+    {
+        const auto id = edge_based_node_data.GetNode(edge_based_node_id).annotation_id;
+        return edge_based_node_data.GetAnnotation(id).lane_description_id;
     }
 
     extractor::TurnLaneDescription
@@ -614,7 +683,7 @@ class ContiguousInternalMemoryDataFacade<CH>
     ContiguousInternalMemoryDataFacade(const std::shared_ptr<ContiguousBlockAllocator> &allocator,
                                        const std::string &metric_name,
                                        const std::size_t exclude_index)
-        : ContiguousInternalMemoryDataFacadeBase(allocator, metric_name, exclude_index),
+        : ContiguousInternalMemoryDataFacadeBase(allocator, metric_name, exclude_index, true),
           ContiguousInternalMemoryAlgorithmDataFacade<CH>(allocator, metric_name, exclude_index)
     {
     }
@@ -631,6 +700,11 @@ template <> class ContiguousInternalMemoryAlgorithmDataFacade<MLD> : public Algo
     using GraphEdge = QueryGraph::EdgeArrayEntry;
 
     QueryGraph query_graph;
+
+    // Each exclusion and each loaded dataset has its own immutable facade.
+    inline static std::atomic<std::uint64_t> next_unpacking_cache_id{0};
+    const std::uint64_t m_unpacking_cache_id =
+        next_unpacking_cache_id.fetch_add(1, std::memory_order_relaxed);
 
     void InitializeInternalPointers(const storage::SharedDataIndex &index,
                                     const std::string &metric_name,
@@ -653,6 +727,8 @@ template <> class ContiguousInternalMemoryAlgorithmDataFacade<MLD> : public Algo
         const std::size_t exclude_index)
         : allocator(std::move(allocator_))
     { InitializeInternalPointers(allocator->GetIndex(), metric_name, exclude_index); }
+
+    std::uint64_t getUnpackingCacheId() const { return m_unpacking_cache_id; }
 
     const partitioner::MultiLevelPartitionView &GetMultiLevelPartition() const override
     { return mld_partition; }
@@ -692,7 +768,7 @@ template <> class ContiguousInternalMemoryAlgorithmDataFacade<MLD> : public Algo
     NodeID GetTarget(const EdgeID edge_based_edge_id) const override final
     { return query_graph.GetTarget(edge_based_edge_id); }
 
-    const EdgeData &GetEdgeData(const EdgeID edge_based_edge_id) const override final
+    EdgeData GetEdgeData(const EdgeID edge_based_edge_id) const override final
     { return query_graph.GetEdgeData(edge_based_edge_id); }
 
     EdgeRange GetBorderEdgeRange(const LevelID level,

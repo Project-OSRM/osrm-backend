@@ -43,7 +43,19 @@ void check_status(osrm::engine::Status status, osrm::util::json::Object &res)
     const std::string code = std::get<osrm::util::json::String>(res.values.at("code")).value;
     const std::string msg = std::get<osrm::util::json::String>(res.values.at("message")).value;
 
-    throw std::runtime_error(code + " - " + msg);
+    const auto message = code + " - " + msg;
+    const auto blocked = res.values.find("blocked_stop_indices");
+    if (blocked != res.values.end())
+    {
+        nb::list indices;
+        for (const auto &index : std::get<osrm::util::json::Array>(blocked->second).values)
+            indices.append(static_cast<unsigned>(std::get<osrm::util::json::Number>(index).value));
+        auto error = nb::borrow<nb::object>(PyExc_RuntimeError)(message);
+        error.attr("blocked_stop_indices") = indices;
+        PyErr_SetObject(PyExc_RuntimeError, error.ptr());
+        nb::raise_python_error();
+    }
+    throw std::runtime_error(message);
 }
 
 void populate_cfg_from_kwargs(const nb::kwargs &kwargs, EngineConfig &config)

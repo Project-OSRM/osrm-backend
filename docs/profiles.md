@@ -24,6 +24,13 @@ osrm-extract --profile profiles/foot.lua planet.osm.pbf --output /data/foot
 
 This avoids the need to create symbolic links to the input file.
 
+### Crossing tags
+
+The bundled profiles route the same way with legacy `crossing=*` tags and with
+`crossing:signals=*` and `crossing:markings=*`. Crossing-node behavior in the
+car and bicycle profiles is keyed on `highway=crossing`. Traffic light penalties
+use `highway=traffic_signals`.
+
 ## Processing flow
 It's important to understand that profiles are used when preprocessing the OSM data, NOT at query time when routes are computed.
 
@@ -58,6 +65,15 @@ The `process_turn` function processes every possible turn in the network, and se
 Profiles can also define a `process_segment` function to handle differences in speed along an OSM way, for example to handle elevation. As you can see, this is not currently used in the car profile.
 
 At the end of the file, a table is returned with references to the setup and processing functions the profile has defined.
+
+### Optional tag filters
+
+A profile can add `tag_filters` to its returned function table. Each entry is keyed by its `process_node` or `process_way` function. For example, `[process_way] = {any = {'highway', 'route'}}` skips the callback for ways that lack both keys. With an empty list, the callback receives its usual inputs. A filter may also specify a `callback` to process matching objects in place of the original function.
+
+Use a filter only when processing an object with none of the listed keys would have no effect. Keep the list in the Lua profile up to date when adding a tag that can affect an otherwise skipped object. Declare the setup and filtered function in the selected profile file. Imported profiles and replacement callbacks retain their regular behavior unless the selected profile declares its own filter for them.
+
+`way:snapshot_tags()` copies the way's tags into a Lua table for repeated reads. It includes every key, keeps empty values, and uses the first value for duplicate keys.
+
 
 ## Understanding speed, weight and rate
 When computing a route from A to B there can be different measures of what is the best route. That's why there's a need for different profiles.
@@ -160,6 +176,39 @@ Attribute       | Type    | Notes
 ----------------|---------|--------------------------------------------------------
 barrier         | Boolean | Is it an impassable barrier?
 traffic_lights  | Boolean | Is it a traffic light (incurs delay in `process_turn`)?
+junction_ref    | String  | A signed exit reference for the road branching off at this node.
+
+The car profile reads a single `ref` on a `highway=motorway_junction` node.
+It also recognizes a junction tagged with both `motorway_junction` and
+`traffic_signals`, in either order. A traffic signal by itself can have a
+reference identifying the signal, so its `ref` is ignored for exit guidance
+by default.
+
+The extractor uses the node reference only at a three-way junction where a
+motorway, trunk or primary road continues and one other road leads away.
+It applies the number in the exit direction only. A `junction:ref` on the way takes
+precedence. For multiple branches or multiple exit numbers, set
+`junction:ref` on each exit way.
+
+If local signage confirms that a particular traffic signal marks an exit,
+set `signal_exit_refs` in a custom car profile. The keys are numeric OSM
+node IDs and the values are the expected exit numbers as strings.
+For example, save this alongside `car.lua` and extract with the new profile.
+
+```lua
+local functions = require('car')
+local setup = functions.setup
+functions.setup = function()
+  local profile = setup()
+  profile.signal_exit_refs = { [254669330] = '12' }
+  return profile
+end
+return functions
+```
+
+The node must still be a traffic signal with that single `ref`. If the
+reference changes or disappears, the profile stops using it. The same
+junction and direction checks apply, and the signal delay is preserved.
 
 ### Obstacle
 A user type that represents an obstacle on the road or a place where you can turn
@@ -384,8 +433,12 @@ name                                    | String   | Name of the way
 ref                                     | String   | Road number (equal to set `forward_ref` and `backward_ref` with one value)
 forward_ref                             | String   | Road number in forward way direction
 backward_ref                            | String   | Road number in backward way direction
+destination_names                       | String   | Semicolon-separated destination names, falling back to signed street names
+destination_refs                        | String   | Semicolon-separated route references for roads directly ahead
+destination_refs_to                     | String   | Semicolon-separated route references for roads reached indirectly
+destination_names_to                    | String   | Semicolon-separated names of destinations reached indirectly
 destinations                            | String   | The road's destinations
-exits                                   | String   | The ramp's exit numbers or names
+exits                                   | String   | The way's exit numbers or names
 pronunciation                           | String   | Name pronunciation
 road_classification.motorway_class      | Boolean  | Guidance: way is a motorway
 road_classification.link_class          | Boolean  | Guidance: way is a slip/link road
@@ -400,7 +453,9 @@ Tag                   | Notes
 ----------------------|------------------------------
 `name`                | Primary name of the way
 `name:pronunciation`  | Pronunciation hint for text-to-speech
-`ref`                 | Road reference number (e.g., "A1", "I-95")
+`ref`                 | Road reference number (e.g., "A1", "I-95"). Applies to both directions unless overridden.
+`ref:forward`         | Overrides `ref` when traveling in the order of the way's nodes.
+`ref:backward`        | Overrides `ref` when traveling in the reverse order of the way's nodes.
 `junction:ref`        | Exit or junction reference number
 
 For unnamed sidewalks and sidepaths (where `highway=footway`, `highway=cycleway`, or `highway=path`), the function also supports fallback name tags when the way is marked as a sidepath:
@@ -449,6 +504,7 @@ angle                              | Read          | Float                     |
 number_of_roads                    | Read          | Integer                   | Number of ways at the intersection of the turn
 is_u_turn                          | Read          | Boolean                   | Is the turn a u-turn?
 has_traffic_light                  | Read          | Boolean                   | Is a traffic light present at this turn?
+has_turning_facility               | Read          | Boolean                   | Is this intersection tagged highway=turning_circle, turning_loop, or mini_roundabout? Does not override turn restrictions or one-way access.
 is_left_hand_driving               | Read          | Boolean                   | Is left-hand traffic?
 source_restricted                  | Read          | Boolean                   | Is it from a restricted access road? (See definition in `process_way`)
 source_mode                        | Read          | Enum                      | Travel mode before the turn. Defined in `include/extractor/travel_mode.hpp`
@@ -478,8 +534,30 @@ target_road                        | Read          | ExtractionTurnLeg         |
 roads_on_the_right                 | Read          | Vector&lt;ExtractionTurnLeg&gt; | Vector with information about other roads on the right of the turn that are also connected at the intersection
 roads_on_the_left                  | Read          | Vector&lt;ExtractionTurnLeg&gt; | Vector with information about other roads on the left of the turn that are also connected at the intersection. If turn is a u turn, this is empty.
 weight                             | Read/write    | Float                     | Penalty to be applied for this turn (routing weight)
-duration                           | Read/write    | Float                     | Penalty to be applied for this turn (duration in deciseconds)
+duration                           | Read/write    | Float                     | Penalty to be applied for this turn (duration in seconds)
 
+
+#### Speed and turn costs
+
+The car profile uses the effective speeds of the incoming and outgoing roads
+in km/h. It gives the incoming speed 40% of the weight and the outgoing speed
+60% because accelerating back up to speed takes longer than braking. Above
+65 km/h, the profile scales the angle penalty by this weighted speed divided
+by 65. At lower speeds it keeps the existing angle penalty. For example, a
+turn between two roads at 90 km/h costs about 38% more in the angle model.
+Delays for signals and oncoming traffic stay separate.
+
+With `routability` weighting, the same factor also increases the weight of a
+U-turn outside a tagged turning facility. This extra preference affects route
+choice only. It adds no time to the reported duration.
+
+#### Turning facilities
+
+The car profile uses `turning_facility_penalty` (5 seconds by default) instead
+of `properties.u_turn_penalty` (20 seconds) for U-turns at tagged turning
+facilities. Other applicable turn costs are still added. The
+`has_turning_facility` flag describes the intersection; it does not enable
+arbitrary U-turns or override explicit restrictions and one-way roads.
 
 #### from, via, and to
 Use these node IDs to retrieve obstacles. See: @ref ObstacleMap::get.

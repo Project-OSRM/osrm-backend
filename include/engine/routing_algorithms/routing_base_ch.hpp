@@ -41,10 +41,21 @@ bool stallAtNode(const DataFacade<Algorithm> &facade,
     return false;
 }
 
-template <bool DIRECTION>
+// A seed can finish a path from the opposite search. Keep it separate
+// from nonempty paths that return to the same node.
+template <typename Heap, typename Seeds> void takeSeeds(Heap &heap, Seeds &seeds)
+{
+    seeds.clear();
+    while (!heap.Empty())
+        seeds.push_back(heap.DeleteMinGetHeapNode());
+    heap.Clear();
+}
+
+template <bool DIRECTION, typename OnReturn>
 void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
                         const SearchEngineData<Algorithm>::QueryHeap::HeapNode &heapNode,
-                        SearchEngineData<Algorithm>::QueryHeap &heap)
+                        SearchEngineData<Algorithm>::QueryHeap &heap,
+                        const OnReturn &on_return)
 {
     for (const auto edge : facade.GetAdjacentEdgeRange(heapNode.node))
     {
@@ -71,8 +82,22 @@ void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
                 toHeapNode->weight = to_weight;
                 heap.DecreaseKey(*toHeapNode);
             }
+            else if (toHeapNode->data.parent == to)
+            {
+                // A path back to a seed can finish a route even when it
+                // cannot improve the seed's own label.
+                on_return(*toHeapNode, to_weight);
+            }
         }
     }
+}
+
+template <bool DIRECTION>
+void relaxOutgoingEdges(const DataFacade<Algorithm> &facade,
+                        const SearchEngineData<Algorithm>::QueryHeap::HeapNode &heapNode,
+                        SearchEngineData<Algorithm>::QueryHeap &heap)
+{
+    relaxOutgoingEdges<DIRECTION>(facade, heapNode, heap, [](const auto &, EdgeWeight) {});
 }
 
 /*

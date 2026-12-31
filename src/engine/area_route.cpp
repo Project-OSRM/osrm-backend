@@ -141,17 +141,18 @@ void report(const std::vector<PhantomNodeCandidates *> &waypoints,
 
 } // namespace
 
-void useGeodesicWhereShorter(const datafacade::BaseDataFacade &facade,
+bool useGeodesicWhereShorter(const datafacade::BaseDataFacade &facade,
                              InternalRouteResult &route,
                              const std::vector<PhantomNodeCandidates *> &waypoints)
 {
     if (!route.is_valid())
     {
-        return;
+        return false;
     }
 
     const auto multiplier = facade.GetWeightMultiplier();
     bool replaced = false;
+    bool geodesic_taken = false;
     for (std::size_t leg = 0; leg < route.leg_endpoints.size(); ++leg)
     {
         // where the traveller asked to be, which is what the phantoms carry
@@ -247,6 +248,7 @@ void useGeodesicWhereShorter(const datafacade::BaseDataFacade &facade,
         report(waypoints, leg, from);
         report(waypoints, leg + 1, to);
         replaced = true;
+        geodesic_taken = true;
     }
 
     // A leg the geodesic did not take over may still begin or end inside an area,
@@ -336,7 +338,7 @@ void useGeodesicWhereShorter(const datafacade::BaseDataFacade &facade,
 
     if (!replaced)
     {
-        return;
+        return false;
     }
 
     // the weight the search reported no longer describes these legs
@@ -350,6 +352,7 @@ void useGeodesicWhereShorter(const datafacade::BaseDataFacade &facade,
         route.shortest_path_weight =
             route.shortest_path_weight + route.leg_endpoints[leg].target_phantom.forward_weight;
     }
+    return geodesic_taken;
 }
 
 void useGeodesicInTable(const datafacade::BaseDataFacade &facade,

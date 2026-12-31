@@ -6,6 +6,7 @@ Measure = {}
 local inch_to_meters = 0.0254
 local feet_to_inches = 12
 local pound_to_kilograms = 0.45359237
+local short_ton_to_kilograms = 907.18474
 local miles_to_kilometers = 1.609
 
 -- Parse speed value as kilometers by hours.
@@ -45,6 +46,9 @@ function Measure.parse_value_kilograms(value)
   if n then
     if string.match(value, "lbs") then
       n = n * pound_to_kilograms
+    elseif string.match(value, "%d%s*st%s*$") then
+      -- short tons, as tagged in the United States
+      n = n * short_ton_to_kilograms
     elseif string.match(value, "kg") then
       -- n = n
     else -- Default, metric tons

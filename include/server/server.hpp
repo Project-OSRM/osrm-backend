@@ -17,8 +17,10 @@
 #include <sys/types.h>
 #endif
 
+#include <algorithm>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
-#include <future>
 #include <memory>
 #include <string>
 #include <thread>
@@ -57,7 +59,8 @@ class Server : public std::enable_shared_from_this<Server>
                     const std::uint64_t max_body_size)
         : thread_pool_size(thread_pool_size), keepalive_timeout(keepalive_timeout),
           max_header_size(max_header_size), max_body_size(max_body_size),
-          io_context(thread_pool_size), acceptor(boost::asio::make_strand(io_context))
+          io_context(thread_pool_size), work_guard(boost::asio::make_work_guard(io_context)),
+          accept_context(1), acceptor(accept_context)
     {
         boost::beast::error_code ec;
 
@@ -118,9 +121,11 @@ class Server : public std::enable_shared_from_this<Server>
         // Start accepting connections
         DoAccept();
 
-        // Create and run threads for the io_context
+        // Create and run threads for the io_context. The acceptor has a thread of its own, so
+        // that Stop() closes it even while every worker is busy with a request.
         std::vector<std::thread> threads;
-        threads.reserve(thread_pool_size);
+        threads.reserve(thread_pool_size + 1);
+        threads.emplace_back([this]() { accept_context.run(); });
         for (unsigned i = 0; i < thread_pool_size; ++i)
         {
             threads.emplace_back([this]() { io_context.run(); });
@@ -136,15 +141,23 @@ class Server : public std::enable_shared_from_this<Server>
         }
     }
 
+    // Stops accepting connections and closes the idle ones. Requests that are already being
+    // processed are answered with "Connection: close". Run() returns once all of them are done.
+    // Safe to call more than once and from any thread.
     void Stop()
     {
-        auto stop_promise = std::make_shared<std::promise<void>>();
-        auto stop_future = stop_promise->get_future();
+        // Set right away, so that requests that are being processed are answered with
+        // "Connection: close" and requests that have been read but not started are dropped,
+        // even when every worker is busy.
+        if (shutting_down.exchange(true))
+        {
+            return;
+        }
 
-        // Posting the close to the acceptors strand ensures
-        // we do not have a race condition with async_accept.
-        boost::asio::post(acceptor.get_executor(),
-                          [self = shared_from_this(), stop_promise]()
+        // The acceptor runs on its own thread. Posting to it avoids a race with async_accept
+        // and with the registration of new connections in OnAccept.
+        boost::asio::post(accept_context,
+                          [self = shared_from_this()]()
                           {
                               boost::beast::error_code ec;
                               (void)self->acceptor.close(ec);
@@ -152,13 +165,20 @@ class Server : public std::enable_shared_from_this<Server>
                               {
                                   util::Log(logDEBUG) << "Error closing acceptor: " << ec.message();
                               }
-                              // Stop the io_context
-                              self->io_context.stop();
-                              stop_promise->set_value();
-                          });
 
-        // The above function is async, this simply waits until it succeeded
-        stop_future.wait();
+                              for (const auto &weak_connection : self->connections)
+                              {
+                                  if (auto connection = weak_connection.lock())
+                                  {
+                                      connection->shutdown();
+                                  }
+                              }
+                              self->connections.clear();
+
+                              // Lets the workers return from Run() once the open connections
+                              // are done.
+                              self->work_guard.reset();
+                          });
     }
 
     void RegisterServiceHandler(std::unique_ptr<ServiceHandlerInterface> service_handler_)
@@ -181,6 +201,13 @@ class Server : public std::enable_shared_from_this<Server>
 
     void OnAccept(boost::beast::error_code ec, boost::asio::ip::tcp::socket socket)
     {
+        if (shutting_down)
+        {
+            // Accepted just before Stop() closed the acceptor; the socket is closed when it goes
+            // out of scope.
+            return;
+        }
+
         if (!ec)
         {
             // Create the connection and start it
@@ -188,7 +215,17 @@ class Server : public std::enable_shared_from_this<Server>
                                                            request_handler,
                                                            max_header_size,
                                                            max_body_size,
-                                                           keepalive_timeout);
+                                                           keepalive_timeout,
+                                                           shutting_down);
+
+            // Only accessed on the acceptor's thread, like in Stop(). Closed connections are
+            // pruned whenever the list has doubled, so this stays amortized constant time.
+            if (connections.size() >= next_prune_size)
+            {
+                std::erase_if(connections, [](const auto &weak) { return weak.expired(); });
+                next_prune_size = std::max<std::size_t>(64, 2 * connections.size());
+            }
+            connections.push_back(connection);
 
             connection->start();
         }
@@ -210,7 +247,14 @@ class Server : public std::enable_shared_from_this<Server>
     unsigned max_header_size;
     std::uint64_t max_body_size;
     boost::asio::io_context io_context;
+    // Keeps the workers running while the acceptor, which uses accept_context, waits for
+    // connections.
+    boost::asio::executor_work_guard<boost::asio::io_context::executor_type> work_guard;
+    boost::asio::io_context accept_context;
     boost::asio::ip::tcp::acceptor acceptor;
+    std::atomic<bool> shutting_down = false;
+    std::vector<std::weak_ptr<Connection>> connections;
+    std::size_t next_prune_size = 64;
 };
 
 } // namespace osrm::server

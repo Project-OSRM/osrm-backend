@@ -96,3 +96,34 @@ Feature: Exit Numbers and Names
             | waypoints | route                             | turns                               | exits    | destinations                                                               |
             | a,e       | Bayshore Freeway,Bayshore Freeway | depart,arrive                       | ,        | ,                                                                          |
             | a,f       | Bayshore Freeway,,                | depart,off ramp slight right,arrive | ,393,393 | ,Great America Parkway, Bowers Avenue,Great America Parkway, Bowers Avenue |
+
+    Scenario Outline: Exit number on the median crossing of a divided highway
+        Given the node map
+            """
+                    c f
+                    | |
+                    | |
+            g-------b-e
+                    | |
+                    | |
+                    a d
+            """
+
+        And the ways
+            | nodes | highway   | name     | oneway | junction:ref |
+            | cba   | trunk     | Main     | yes    |              |
+            | def   | trunk     | Main     | yes    |              |
+            | eb    | secondary | <median> | no     | 12           |
+            | bg    | secondary | Farragut | no     | <next>       |
+
+        When I route I should get
+            | waypoints | route                  | turns                        | exits   |
+            | d,g       | Main,Farragut,Farragut | depart,turn left,arrive      | <exits> |
+            | d,f       | Main,Main              | depart,arrive                | ,       |
+            | d,a       | Main,Main,Main         | depart,continue uturn,arrive | ,,      |
+
+        Examples:
+            | median   | next | exits    |
+            | Farragut |      | ,12,     |
+            | Farragut | 12B  | ,12B,12B |
+            | Crossway |      | ,,       |

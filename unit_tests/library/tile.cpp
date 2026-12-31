@@ -132,7 +132,7 @@ void validate_turn_layer(vtzero::layer layer)
                       layer.value_table().end(),
                       [](auto v) { return v.type() == vtzero::property_value_type::float_value; });
 
-    BOOST_CHECK_EQUAL(number_of_float_values, 90);
+    BOOST_CHECK_EQUAL(number_of_float_values, 97);
 }
 
 void validate_node_layer(vtzero::layer layer)

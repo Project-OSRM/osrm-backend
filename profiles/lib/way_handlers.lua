@@ -35,6 +35,8 @@ function WayHandlers.names(profile,way,result,data)
   local name = way:get_value_by_key("name")
   local pronunciation = way:get_value_by_key("name:pronunciation")
   local ref = way:get_value_by_key("ref")
+  local forward_ref = way:get_value_by_key("ref:forward")
+  local backward_ref = way:get_value_by_key("ref:backward")
   local exits = way:get_value_by_key("junction:ref")
 
   -- Set the name that will be used for instructions
@@ -61,6 +63,14 @@ function WayHandlers.names(profile,way,result,data)
 
   if ref then
     result.ref = canonicalizeStringList(ref, ";")
+  end
+
+  if forward_ref then
+    result.forward_ref = canonicalizeStringList(forward_ref, ";")
+  end
+
+  if backward_ref then
+    result.backward_ref = canonicalizeStringList(backward_ref, ";")
   end
 
   if pronunciation then
@@ -129,7 +139,7 @@ end
 -- handle destination tags
 function WayHandlers.destinations(profile,way,result,data)
   if data.is_forward_oneway or data.is_reverse_oneway then
-    local destination = get_destination(way, data.is_forward_oneway)
+    local destination = get_destination(way, data.is_forward_oneway, result)
     result.destinations = canonicalizeStringList(destination, ",")
   end
 end
@@ -160,8 +170,14 @@ function WayHandlers.movables(profile,way,result,data)
     if bridge_speed and bridge_speed > 0 then
       local capacity_car = way:get_value_by_key("capacity:car")
       if capacity_car ~= 0 then
-        result.forward_mode = profile.default_mode
-        result.backward_mode = profile.default_mode
+        -- keep a direction that an earlier handler made inaccessible,
+        -- e.g. by oneway, a directional access tag or a weight limit
+        if result.forward_mode ~= mode.inaccessible then
+          result.forward_mode = profile.default_mode
+        end
+        if result.backward_mode ~= mode.inaccessible then
+          result.backward_mode = profile.default_mode
+        end
         local duration  = way:get_value_by_key("duration")
         if duration and durationIsValid(duration) then
           result.duration = math.max( parseDuration(duration), 1 )
@@ -529,40 +545,82 @@ end
 -- handle maxheight tags
 function WayHandlers.handle_height(profile,way,result,data)
   local keys = Sequence { 'maxheight:physical', 'maxheight' }
-  local forward, backward = Tags.get_forward_backward_by_set(way,data,keys)
-  forward = Measure.get_max_height(forward,way)
-  backward = Measure.get_max_height(backward,way)
+  local forwards, backwards = Tags.get_forward_backward_list_from_set(way,data,keys)
 
-  if forward and forward < profile.vehicle_height then
-    result.forward_mode = mode.inaccessible
+  for _, height in ipairs(forwards or {}) do
+    height = Measure.get_max_height(height, way)
+    if height and height < profile.vehicle_height then
+      result.forward_mode = mode.inaccessible
+      break
+    end
   end
 
-  if backward and backward < profile.vehicle_height then
-    result.backward_mode = mode.inaccessible
+  for _, height in ipairs(backwards or {}) do
+    height = Measure.get_max_height(height, way)
+    if height and height < profile.vehicle_height then
+      result.backward_mode = mode.inaccessible
+      break
+    end
   end
 end
 
 -- handle maxwidth tags
 function WayHandlers.handle_width(profile,way,result,data)
-  local keys = Sequence { 'maxwidth:physical', 'maxwidth', 'width', 'est_width' }
-  local forward, backward = Tags.get_forward_backward_by_set(way,data,keys)
+  local keys = Sequence { 'maxwidth:physical', 'maxwidth'}
+  local forwards, backwards = Tags.get_forward_backward_list_from_set(way,data,keys)
   local narrow = way:get_value_by_key('narrow')
 
-  if ((forward and forward == 'narrow') or (narrow and narrow == 'yes')) and profile.vehicle_width > 2.2 then
-    result.forward_mode = mode.inaccessible
-  elseif forward then
-    forward = Measure.get_max_width(forward)
-    if forward and forward <= profile.vehicle_width then
-      result.forward_mode = mode.inaccessible
+  local forward_width, backward_width = Tags.get_forward_backward_by_key(way,data,'width')
+  local forward_est_width, backward_est_width = Tags.get_forward_backward_by_key(way,data,'est_width')
+  if forward_width or forward_est_width then
+    forwards = forwards or {}
+    table.insert(forwards, forward_width or forward_est_width)
+  end
+  if backward_width or backward_est_width then
+    backwards = backwards or {}
+    table.insert(backwards, backward_width or backward_est_width)
+  end
+
+  if narrow and narrow == 'yes' then
+    if not forwards then
+      forwards = { 'narrow' }
+    else
+      table.insert(forwards, 'narrow')
+    end
+    if not backwards then
+      backwards = { 'narrow' }
+    else
+      table.insert(backwards, 'narrow')
     end
   end
 
-  if ((backward and backward == 'narrow') or (narrow and narrow == 'yes')) and profile.vehicle_width > 2.2 then
-    result.backward_mode = mode.inaccessible
-  elseif backward then
-    backward = Measure.get_max_width(backward)
-    if backward and backward <= profile.vehicle_width then
-      result.backward_mode = mode.inaccessible
+  for _, width in ipairs(forwards or {}) do
+    if width == 'narrow' then
+      if 2.2 < profile.vehicle_width then
+        result.forward_mode = mode.inaccessible
+        break
+      end
+    else
+      width = Measure.get_max_width(width)
+      if width and width <= profile.vehicle_width then
+        result.forward_mode = mode.inaccessible
+        break
+      end
+    end
+  end
+
+  for _, width in ipairs(backwards or {}) do
+    if width == 'narrow' then
+      if 2.2 < profile.vehicle_width then
+        result.backward_mode = mode.inaccessible
+        break
+      end
+    else
+      width = Measure.get_max_width(width)
+      if width and width <= profile.vehicle_width then
+        result.backward_mode = mode.inaccessible
+        break
+      end
     end
   end
 end
@@ -570,15 +628,37 @@ end
 -- handle maxweight tags
 function WayHandlers.handle_weight(profile,way,result,data)
   local keys = Sequence { 'maxweightrating', 'maxweight' }
+  local forwards, backwards = Tags.get_forward_backward_list_from_set(way,data,keys)
+
+  for _, weight in ipairs(forwards or {}) do
+    weight = Measure.get_max_weight(weight)
+    if weight and weight < profile.vehicle_weight then
+      result.forward_mode = mode.inaccessible
+      break
+    end
+  end
+
+  for _, weight in ipairs(backwards or {}) do
+    weight = Measure.get_max_weight(weight)
+    if weight and weight < profile.vehicle_weight then
+      result.backward_mode = mode.inaccessible
+      break
+    end
+  end
+end
+
+-- handle maxaxleload tags
+function WayHandlers.handle_axle_load(profile,way,result,data)
+  local keys = Sequence { 'maxaxleload' }
   local forward, backward = Tags.get_forward_backward_by_set(way,data,keys)
   forward = Measure.get_max_weight(forward)
   backward = Measure.get_max_weight(backward)
 
-  if forward and forward < profile.vehicle_weight then
+  if forward and forward < profile.vehicle_axle_load then
     result.forward_mode = mode.inaccessible
   end
 
-  if backward and backward < profile.vehicle_weight then
+  if backward and backward < profile.vehicle_axle_load then
     result.backward_mode = mode.inaccessible
   end
 end

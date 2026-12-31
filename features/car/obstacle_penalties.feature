@@ -225,3 +225,26 @@ Feature: Car - Handle obstacle penalties
             | e    | a  | 9s +- 1  |      |
             | e    | d  | 1s +- 1  |      |
             | e    | c  | 4s +- 1  |      |
+
+    Scenario: Car - Traffic lights at numbered exits retain their direction and delay
+        Given the node map
+            """
+            a-b-c   d-e-f
+            """
+
+        And the ways
+            | nodes | highway |
+            | abc   | primary |
+            | def   | primary |
+
+        And the nodes
+            | node | highway                           | ref | traffic_signals:direction |
+            | b    | traffic_signals;motorway_junction | 12  | forward                   |
+            | e    | motorway_junction;traffic_signals | 13  | backward                  |
+
+        When I route I should get
+            | from | to | time |
+            | a    | c  | 13s  |
+            | c    | a  | 11s  |
+            | d    | f  | 11s  |
+            | f    | d  | 13s  |

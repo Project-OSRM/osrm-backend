@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <utility>
 
 namespace osrm::engine::guidance
@@ -47,7 +48,9 @@ void compressRange(const RouteStepIterator begin, const RouteStepIterator end)
 
 // this function handles a single roundabout between enter (which might be missing) to exit (which
 // might be missing as well)
-void processRoundaboutExits(const RouteStepIterator begin, const RouteStepIterator end)
+void processRoundaboutExits(const RouteStepIterator leg_begin,
+                            const RouteStepIterator begin,
+                            const RouteStepIterator end)
 {
     auto const last = end - 1;
     // If we do not exit the roundabout, there is no exit to report. All good here
@@ -80,8 +83,18 @@ void processRoundaboutExits(const RouteStepIterator begin, const RouteStepIterat
                leavesRoundabout(step.maneuver.instruction);
     };
 
-    // exit count
-    const auto exit = std::count_if(begin, end, passes_exit_or_leaves_roundabout);
+    bool dismount_exit = false;
+    if (last->mode == extractor::TRAVEL_MODE_PUSHING_BIKE)
+    {
+        const auto leg_rend = std::make_reverse_iterator(leg_begin);
+        const auto incoming = std::find_if(
+            std::make_reverse_iterator(last),
+            leg_rend,
+            [](const auto &step) { return step.mode != extractor::TRAVEL_MODE_INACCESSIBLE; });
+        dismount_exit = incoming != leg_rend && incoming->mode == extractor::TRAVEL_MODE_CYCLING;
+    }
+    const auto exit =
+        dismount_exit ? 0 : std::count_if(begin, end, passes_exit_or_leaves_roundabout);
 
     // removes all intermediate instructions, assigns names and exit numbers
     BOOST_ASSERT(leavesRoundabout(last->maneuver.instruction));
@@ -138,7 +151,8 @@ void processRoundaboutExits(const RouteStepIterator begin, const RouteStepIterat
 
 // roundabout groups are a sequence of roundabout instructions. This can contain enter/exit
 // instructions in between
-void processRoundaboutGroups(const std::pair<RouteStepIterator, RouteStepIterator> &range)
+void processRoundaboutGroups(const RouteStepIterator leg_begin,
+                             const std::pair<RouteStepIterator, RouteStepIterator> &range)
 {
     const auto leaves_roundabout = [](auto const &step)
     { return leavesRoundabout(step.maneuver.instruction); };
@@ -149,12 +163,12 @@ void processRoundaboutGroups(const std::pair<RouteStepIterator, RouteStepIterato
         auto exit = std::find_if(itr, range.second, leaves_roundabout);
         if (exit == range.second)
         {
-            processRoundaboutExits(itr, exit);
+            processRoundaboutExits(leg_begin, itr, exit);
             itr = exit;
         }
         else
         {
-            processRoundaboutExits(itr, exit + 1);
+            processRoundaboutExits(leg_begin, itr, exit + 1);
             itr = exit + 1;
         }
     }
@@ -210,7 +224,11 @@ std::vector<RouteStep> handleRoundabouts(std::vector<RouteStep> steps)
     };
 
     // for each range of instructions between begin/end of a roundabout assign
-    util::group_by(steps.begin(), steps.end(), is_on_roundabout, processRoundaboutGroups);
+    util::group_by(steps.begin(),
+                   steps.end(),
+                   is_on_roundabout,
+                   [leg_begin = steps.begin()](const auto &range)
+                   { processRoundaboutGroups(leg_begin, range); });
 
     BOOST_ASSERT(steps.front().intersections.size() >= 1);
     BOOST_ASSERT(steps.front().intersections.front().bearings.size() == 1);
@@ -252,98 +270,78 @@ void trimShortSegments(std::vector<RouteStep> &steps, LegGeometry &geometry)
     // To catch these cases correctly, we have to perform trimming prior to the post-processing
 
     BOOST_ASSERT(geometry.locations.size() >= steps.size());
-    // Look for distances under 1m
-    const bool zero_length_step = steps.front().distance <= 1 && steps.size() > 2;
-    const bool duplicated_coordinate = util::coordinate_calculation::greatCircleDistance(
-                                           geometry.locations[0], geometry.locations[1]) <= 1;
-    if (zero_length_step || duplicated_coordinate)
+    const bool short_step = steps.front().distance <= 1 && steps.size() > 2;
+    std::size_t offset = 0;
+    if (short_step)
+        offset = geometry.segment_offsets[1];
+    else if (util::coordinate_calculation::greatCircleDistance(geometry.locations[0],
+                                                               geometry.locations[1]) <= 1)
+        offset = 1;
+
+    const auto remaining_locations = geometry.locations.size() - offset;
+    if (offset > 0)
     {
-
-        // remove the initial distance value
-        geometry.segment_distances.erase(geometry.segment_distances.begin());
-
-        const auto offset = zero_length_step ? geometry.segment_offsets[1] : 1;
-        if (offset > 0)
+        // Keep the departure bearing on the outgoing road even if we retain the approach.
+        BOOST_ASSERT(remaining_locations >= 2);
+        auto bearing = steps.front().maneuver.bearing_after;
+        if (geometry.locations[offset] != geometry.locations[offset + 1])
         {
-            // fixup the coordinates/annotations/ids
+            bearing = std::round(util::coordinate_calculation::bearing(
+                geometry.locations[offset], geometry.locations[offset + 1]));
+        }
+
+        const bool keep_approach = short_step && steps.front().distance > 0;
+        if (short_step)
+        {
+            const auto &current_depart = steps.front();
+            auto &designated_depart = steps[1];
+
+            // Suppress the initial turn, but keep the distance and cost of reaching it.
+            designated_depart.distance += current_depart.distance;
+            designated_depart.duration += current_depart.duration;
+            designated_depart.weight += current_depart.weight;
+
+            geometry.segment_offsets.erase(geometry.segment_offsets.begin() + 1);
+            geometry.segment_distances.erase(geometry.segment_distances.begin());
+            geometry.segment_distances.front() = designated_depart.distance;
+
+            designated_depart.maneuver = current_depart.maneuver;
+            auto &first_intersection = designated_depart.intersections.front();
+            first_intersection.distance += current_depart.distance;
+            first_intersection.duration += current_depart.duration;
+            first_intersection.location = designated_depart.maneuver.location;
+            first_intersection.lanes = util::guidance::LaneTuple();
+            first_intersection.lane_description.clear();
+            first_intersection.entry = {true};
+            first_intersection.in = IntermediateIntersection::NO_INDEX;
+            first_intersection.out = 0;
+
+            steps.erase(steps.begin());
+        }
+
+        auto &first_step = steps.front();
+        if (keep_approach)
+            first_step.geometry_begin = 0;
+        else
+        {
             geometry.locations.erase(geometry.locations.begin(),
                                      geometry.locations.begin() + offset);
             geometry.annotations.erase(geometry.annotations.begin(),
                                        geometry.annotations.begin() + offset);
             geometry.node_ids.erase(geometry.node_ids.begin(), geometry.node_ids.begin() + offset);
+
+            for (std::size_t i = 1; i < geometry.segment_offsets.size(); ++i)
+                geometry.segment_offsets[i] -= offset;
+            first_step.geometry_begin = offset;
+            for (auto &step : steps)
+            {
+                step.geometry_begin -= offset;
+                step.geometry_end -= offset;
+            }
         }
 
-        auto const first_bearing = steps.front().maneuver.bearing_after;
-        // We have to adjust the first step both for its name and the bearings
-        if (zero_length_step)
-        {
-            // since we are not only checking for epsilon but for a full meter, we can have multiple
-            // coordinates here. Move all offsets to the front and reduce by one. (This is an
-            // inplace forward one and reduce by one)
-            std::transform(geometry.segment_offsets.begin() + 1,
-                           geometry.segment_offsets.end(),
-                           geometry.segment_offsets.begin(),
-                           [offset](const std::size_t val) { return val - offset; });
-
-            geometry.segment_offsets.pop_back();
-            const auto &current_depart = steps.front();
-            auto &designated_depart = *(steps.begin() + 1);
-
-            // FIXME this is required to be consistent with the route durations. The initial
-            // turn is not actually part of the route, though
-            designated_depart.duration += current_depart.duration;
-
-            // update initial turn direction/bearings. Due to the duplicated first coordinate,
-            // the initial bearing is invalid
-            designated_depart.maneuver.waypoint_type = WaypointType::Depart;
-            designated_depart.maneuver.bearing_before = 0;
-            designated_depart.maneuver.instruction = TurnInstruction::NO_TURN();
-            // we need to make this conform with the intersection format for the first intersection
-            auto &first_intersection = designated_depart.intersections.front();
-            designated_depart.intersections.front().lanes = util::guidance::LaneTuple();
-            designated_depart.intersections.front().lane_description.clear();
-            first_intersection.bearings = {first_intersection.bearings[first_intersection.out]};
-            first_intersection.entry = {true};
-            first_intersection.in = IntermediateIntersection::NO_INDEX;
-            first_intersection.out = 0;
-
-            // finally remove the initial (now duplicated move)
-            steps.erase(steps.begin());
-        }
-        else
-        {
-            // we need to make this at least 1 because we will substract 1
-            // from all offsets at the end of the loop.
-            steps.front().geometry_begin = 1;
-
-            // reduce all offsets by one (inplace)
-            std::transform(geometry.segment_offsets.begin(),
-                           geometry.segment_offsets.end(),
-                           geometry.segment_offsets.begin(),
-                           [](const std::size_t val) { return val - 1; });
-        }
-
-        // and update the leg geometry indices for the removed entry
-        std::for_each(steps.begin(),
-                      steps.end(),
-                      [offset](RouteStep &step)
-                      {
-                          step.geometry_begin -= offset;
-                          step.geometry_end -= offset;
-                      });
-
-        auto &first_step = steps.front();
-        auto bearing = first_bearing;
-        // we changed the geometry, we need to recalculate the bearing
-        if (geometry.locations[first_step.geometry_begin] !=
-            geometry.locations[first_step.geometry_begin + 1])
-        {
-            bearing = std::round(util::coordinate_calculation::bearing(
-                geometry.locations[first_step.geometry_begin],
-                geometry.locations[first_step.geometry_begin + 1]));
-        }
         first_step.maneuver.bearing_after = bearing;
-        first_step.intersections.front().bearings.front() = bearing;
+        first_step.intersections.front().bearings = {bearing};
     }
 
     BOOST_ASSERT(steps.front().intersections.size() >= 1);
@@ -356,8 +354,8 @@ void trimShortSegments(std::vector<RouteStep> &steps, LegGeometry &geometry)
     BOOST_ASSERT(steps.back().intersections.front().entry.size() == 1);
     BOOST_ASSERT(steps.back().maneuver.waypoint_type == WaypointType::Arrive);
 
-    // make sure we still have enough segments
-    if (steps.size() < 2 || geometry.locations.size() == 2)
+    // Leave at least two coordinates on the outgoing road, excluding any retained approach.
+    if (steps.size() < 2 || remaining_locations == 2)
         return;
 
     BOOST_ASSERT(geometry.locations.size() >= steps.size());

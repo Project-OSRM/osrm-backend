@@ -1,6 +1,8 @@
 #include "engine/routing_algorithms/routing_base_ch.hpp"
 #include "util/log.hpp"
 
+#include <boost/container/small_vector.hpp>
+
 namespace osrm::engine::routing_algorithms::ch
 {
 
@@ -71,18 +73,44 @@ void retrievePackedPathFromSingleManyToManyHeap(
     }
 }
 
-// assumes that heaps are already setup correctly.
-// ATTENTION: This only works if no additional offset is supplied next to the Phantom Node
-// Offsets.
-// In case additional offsets are supplied, you might have to force a routing step first.
-// A forced step might be necessary, if source and target are on the same segment.
-// If this is the case and the offsets of the respective direction are larger for the source
-// than the target
-// then a force step is required (e.g. source_phantom.forward_segment_id ==
-// target_phantom.forward_segment_id
-// && source_phantom.GetForwardWeightPlusOffset() > target_phantom.GetForwardWeightPlusOffset())
-// requires
-// a force step, if the heaps have been initialized with positive offsets.
+namespace
+{
+using QueryHeap = SearchEngineData<Algorithm>::QueryHeap;
+
+// An upward CH path may have its peak at either endpoint. Keep each initial
+// label available for meetings, separately from paths that return to it.
+struct Endpoints
+{
+    boost::container::small_vector<QueryHeap::HeapNode, 2> Seeds;
+    boost::container::small_vector<QueryHeap::HeapNode, 8> FirstSteps;
+
+    template <bool DIRECTION> void expand(const DataFacade<Algorithm> &facade, QueryHeap &heap)
+    {
+        takeSeeds(heap, Seeds);
+        for (const auto &seed : Seeds)
+            relaxOutgoingEdges<DIRECTION>(facade, seed, heap);
+
+        // A first step can itself be a self-loop. Root the search at its
+        // destination and keep the original parent for path reconstruction.
+        takeSeeds(heap, FirstSteps);
+        for (const auto &step : FirstSteps)
+            heap.Insert(step.node, step.weight, step.node);
+    }
+
+    void appendPath(const QueryHeap &heap, NodeID middle, std::vector<NodeID> &path) const
+    {
+        const auto start = path.size();
+        retrievePackedPathFromSingleHeap(heap, middle, path);
+        const auto root = path.size() == start ? middle : path.back();
+        const auto step = std::find_if(FirstSteps.begin(),
+                                       FirstSteps.end(),
+                                       [root](const auto &entry) { return entry.node == root; });
+        BOOST_ASSERT(step != FirstSteps.end());
+        path.push_back(step->data.parent);
+    }
+};
+} // namespace
+
 void search(SearchEngineData<Algorithm> & /*engine_working_data*/,
             const DataFacade<Algorithm> &facade,
             SearchEngineData<Algorithm>::QueryHeap &forward_heap,
@@ -101,60 +129,105 @@ void search(SearchEngineData<Algorithm> & /*engine_working_data*/,
     NodeID middle = SPECIAL_NODEID;
     weight = weight_upper_bound;
 
-    // get offset to account for offsets on phantom nodes on compressed edges
+    // Keep the original offset for termination even when we expand the seeds.
     const auto min_edge_offset = std::min<EdgeWeight>({0}, forward_heap.MinKey());
     BOOST_ASSERT(min_edge_offset <= EdgeWeight{0});
-    // we only every insert negative offsets for nodes in the forward heap
+    // Only the forward heap can have negative offsets.
     BOOST_ASSERT(reverse_heap.MinKey() >= EdgeWeight{0});
 
-    // run two-Target Dijkstra routing step.
-    while (0 < (forward_heap.Size() + reverse_heap.Size()))
+    const auto run_search = [&]
     {
-        if (!forward_heap.Empty())
+        while (!forward_heap.Empty() || !reverse_heap.Empty())
         {
-            routingStep<FORWARD_DIRECTION>(facade,
-                                           forward_heap,
-                                           reverse_heap,
-                                           middle,
-                                           weight,
-                                           min_edge_offset,
-                                           force_step_nodes);
+            if (!forward_heap.Empty())
+                routingStep<FORWARD_DIRECTION>(
+                    facade, forward_heap, reverse_heap, middle, weight, min_edge_offset, {});
+            if (!reverse_heap.Empty())
+                routingStep<REVERSE_DIRECTION>(
+                    facade, reverse_heap, forward_heap, middle, weight, min_edge_offset, {});
         }
-        if (!reverse_heap.Empty())
+    };
+
+    if (force_step_nodes.empty())
+    {
+        run_search();
+        if (weight_upper_bound <= weight || middle == SPECIAL_NODEID)
         {
-            routingStep<REVERSE_DIRECTION>(facade,
-                                           reverse_heap,
-                                           forward_heap,
-                                           middle,
-                                           weight,
-                                           min_edge_offset,
-                                           force_step_nodes);
+            weight = INVALID_EDGE_WEIGHT;
+            return;
         }
-    }
-
-    util::Log(logDEBUG) << "Search completed with middle node " << middle << " at weight "
-                        << weight;
-
-    // No path found for both target nodes?
-    if (weight_upper_bound <= weight || SPECIAL_NODEID == middle)
-    {
-        weight = INVALID_EDGE_WEIGHT;
-        return;
-    }
-
-    // Was a paths over one of the forward/reverse nodes not found?
-    BOOST_ASSERT_MSG((SPECIAL_NODEID != middle && INVALID_EDGE_WEIGHT != weight), "no path found");
-
-    // We have to detect and report self-loops this way because we cannot insert the
-    // same node twice into the heap with differing weights.
-    if (weight != forward_heap.GetKey(middle) + reverse_heap.GetKey(middle))
-    {
-        packed_leg.push_back(middle);
-        packed_leg.push_back(middle);
+        if (weight != forward_heap.GetKey(middle) + reverse_heap.GetKey(middle))
+        {
+            // A self-loop shortcut at the meeting node.
+            packed_leg.push_back(middle);
+            packed_leg.push_back(middle);
+        }
+        else
+            retrievePackedPathFromHeap(forward_heap, reverse_heap, middle, packed_leg);
     }
     else
     {
-        retrievePackedPathFromHeap(forward_heap, reverse_heap, middle, packed_leg);
+        Endpoints sources, targets;
+        sources.expand<FORWARD_DIRECTION>(facade, forward_heap);
+        targets.expand<REVERSE_DIRECTION>(facade, reverse_heap);
+
+        enum class Peak
+        {
+            Interior,
+            Source,
+            Target,
+            Direct
+        };
+        auto peak = Peak::Interior;
+        NodeID endpoint = SPECIAL_NODEID;
+        const auto consider = [&](NodeID node, EdgeWeight candidate, Peak where)
+        {
+            if (candidate >= EdgeWeight{0} && candidate < weight)
+            {
+                weight = candidate;
+                endpoint = node;
+                peak = where;
+            }
+        };
+        for (const auto &source : sources.Seeds)
+            for (const auto &target : targets.Seeds)
+                if (source.node == target.node &&
+                    !shouldForceStep(force_step_nodes, source, target))
+                    consider(source.node, source.weight + target.weight, Peak::Direct);
+
+        const auto check_endpoints = [&]
+        {
+            for (const auto &source : sources.Seeds)
+                if (const auto path = reverse_heap.GetHeapNodeIfWasInserted(source.node))
+                    consider(source.node, source.weight + path->weight, Peak::Source);
+            for (const auto &target : targets.Seeds)
+                if (const auto path = forward_heap.GetHeapNodeIfWasInserted(target.node))
+                    consider(target.node, target.weight + path->weight, Peak::Target);
+        };
+
+        // Bound the search with direct paths and single-edge turns. Longer
+        // paths can also peak at an endpoint, so check the final labels too.
+        check_endpoints();
+        const auto endpoint_bound = weight;
+        run_search();
+        if (weight < endpoint_bound)
+            peak = Peak::Interior;
+        check_endpoints();
+        if (peak != Peak::Interior)
+            middle = endpoint;
+
+        if (weight_upper_bound <= weight || middle == SPECIAL_NODEID)
+        {
+            weight = INVALID_EDGE_WEIGHT;
+            return;
+        }
+
+        if (peak == Peak::Interior || peak == Peak::Target)
+            sources.appendPath(forward_heap, middle, packed_leg);
+        std::reverse(packed_leg.begin(), packed_leg.end());
+        packed_leg.push_back(middle);
+        if (peak == Peak::Interior || peak == Peak::Source)
+            targets.appendPath(reverse_heap, middle, packed_leg);
     }
 
 #ifndef NDEBUG

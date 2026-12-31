@@ -1,12 +1,12 @@
 # Command-Line Tools
 
-OSRM ships six command-line tools that cover the full data pipeline, from raw
-OSM data to a running routing server. All tools share a set of common options
-described below, followed by per-tool reference sections.
+OSRM's command-line tools cover the full data pipeline, from raw OSM data to a
+running routing server. See [routing dataset format](dataset-format.md) for how
+OSRM stores and loads the files produced by preprocessing.
 
 ## Common Options
 
-These flags are accepted by every tool.
+The main preprocessing and routing tools accept these flags.
 
 | Flag | Short | Description |
 |------|-------|-------------|
@@ -85,8 +85,9 @@ osrm-partition <input.osrm> [options]
 
 ## osrm-customize
 
-Applies live traffic data (speed and turn-penalty files) to a partitioned MLD
-graph. Can be run repeatedly without re-partitioning when speeds change.
+Computes routing metrics for a partitioned MLD graph. Exclusion variants with
+identical matrices for a cell share the same stored values. Run customization
+again to apply speed and turn penalty updates without repartitioning.
 
 ```
 osrm-customize <input.osrm> [options]
@@ -121,6 +122,19 @@ osrm-contract <input.osrm> [options]
 
 ---
 
+## osrm-spatial-pack
+
+Creates a query-only copy of a prepared CH or MLD dataset in a new output directory. The copy orders node coordinates by Hilbert rank and delta encodes the coordinates, geometry node IDs, and road R-tree endpoints.
+
+```bash
+osrm-spatial-pack data.osrm serving
+osrm-routed --algorithm mld --mmap serving/data.osrm
+```
+
+Use `--algorithm ch` for CH data. A dataset with both graphs can serve either algorithm. Apply updates to the source dataset and repack it into a new directory to serve updated routes.
+
+The output directory must be new. An interrupted pack leaves an incomplete marker that prevents OSRM from loading the partial copy. The smallest extracts may grow because each packed archive member adds metadata.
+
 ## osrm-routed
 
 The HTTP server. Loads a prepared dataset and serves the OSRM HTTP API.
@@ -136,6 +150,7 @@ osrm-routed <base.osrm> [options]
 | `--ip <address>` | `-i` | `0.0.0.0` | IP address to listen on. |
 | `--port <n>` | `-p` | `5000` | TCP port to listen on. |
 | `--keepalive-timeout <s>` | `-k` | `5` | HTTP keep-alive timeout in seconds. |
+| `--shutdown-timeout <s>` | | `2` | After `SIGINT`, `SIGQUIT` or `SIGTERM`, the server stops accepting connections, closes idle ones and waits this many seconds for open requests to finish. Requests still running after that are aborted, and the exit code is 1. |
 | `--trial` | | | Start up fully, then exit immediately. Useful to validate a dataset without serving traffic. |
 
 ### Data loading

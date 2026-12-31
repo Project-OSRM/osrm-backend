@@ -45,7 +45,7 @@ class MockBaseDataFacade : public engine::datafacade::BaseDataFacade
     {
         static NodeID data[] = {0, 1, 2, 3};
         static extractor::SegmentDataView::SegmentNodeVector nodes(data, 4);
-        return NodeForwardRange{nodes.data(), nodes.size()};
+        return util::makeSpatialNodeRange({{nodes.data(), nodes.size()}, {}}, 0, nodes.size());
     }
     NodeReverseRange GetUncompressedReverseGeometry(const EdgeID id) const override
     { return NodeReverseRange(GetUncompressedForwardGeometry(id)); }
@@ -140,8 +140,10 @@ class MockBaseDataFacade : public engine::datafacade::BaseDataFacade
     bool HasLaneData(const EdgeID /*id*/) const override final { return true; };
     util::guidance::LaneTupleIdPair GetLaneData(const EdgeID /*id*/) const override final
     { return {{0, 0}, 0}; }
+    LaneDescriptionID GetLaneDescriptionID(const NodeID) const override
+    { return INVALID_LANE_DESCRIPTIONID; }
     extractor::TurnLaneDescription
-    GetTurnDescription(const LaneDescriptionID /*lane_description_id*/) const override final
+    GetTurnDescription(const LaneDescriptionID /*lane_description_id*/) const override
     { return {}; }
 
     util::guidance::BearingClass GetBearingClass(const NodeID /*node*/) const override

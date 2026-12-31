@@ -438,4 +438,45 @@ BOOST_AUTO_TEST_CASE(computeArea)
     BOOST_CHECK_CLOSE(0, computeArea({}), 1e-3);
 }
 
+BOOST_AUTO_TEST_CASE(distance_along_segment_antimeridian)
+{
+    using coordinate_calculation::distanceAlongSegment;
+    using coordinate_calculation::greatCircleDistance;
+
+    // Crossing the antimeridian at high latitude: offset must grow monotonically from 0 to length.
+    const Coordinate high_src{FloatLongitude{179.999999}, FloatLatitude{84.8}};
+    const Coordinate high_tgt{FloatLongitude{-179.999999}, FloatLatitude{85.0}};
+    const double high_length = greatCircleDistance(high_src, high_tgt);
+    BOOST_CHECK_EQUAL(distanceAlongSegment(high_src, high_tgt, 0.0), 0.0);
+    BOOST_CHECK_EQUAL(distanceAlongSegment(high_src, high_tgt, 1.0), high_length);
+
+    double previous = 0.0;
+    for (const double ratio : {0.0, 0.25, 0.5, 0.75, 0.9999, 0.99996, 1.0})
+    {
+        const double current = distanceAlongSegment(high_src, high_tgt, ratio);
+        BOOST_CHECK_GE(current, previous);
+        BOOST_CHECK_LE(current, high_length);
+        previous = current;
+    }
+
+    // Reversed crossing direction across the antimeridian.
+    previous = 0.0;
+    for (const double ratio : {0.0, 0.00004, 0.0001, 0.5, 1.0})
+    {
+        const double current = distanceAlongSegment(high_tgt, high_src, ratio);
+        BOOST_CHECK_GE(current, previous);
+        BOOST_CHECK_LE(current, high_length);
+        previous = current;
+    }
+
+    // Opposite antimeridian endpoints represent the same point (wrapped length is zero).
+    const Coordinate east{FloatLongitude{180.0}, FloatLatitude{0.0}};
+    const Coordinate west{FloatLongitude{-180.0}, FloatLatitude{0.0}};
+    BOOST_CHECK_EQUAL(greatCircleDistance(east, west), 0.0);
+    for (const double ratio : {0.0, 0.5, 1.0})
+    {
+        BOOST_CHECK_EQUAL(distanceAlongSegment(east, west, ratio), 0.0);
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

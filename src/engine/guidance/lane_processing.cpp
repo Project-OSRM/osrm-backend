@@ -1,8 +1,9 @@
-#include "util/for_each_pair.hpp"
-#include "util/group_by.hpp"
+#include "engine/guidance/lane_processing.hpp"
 
 #include "guidance/turn_instruction.hpp"
 #include "engine/guidance/collapsing_utility.hpp"
+#include "util/for_each_pair.hpp"
+#include "util/group_by.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -11,7 +12,83 @@
 
 namespace osrm::engine::guidance
 {
-using namespace osrm::guidance;
+namespace DirectionModifier = osrm::guidance::DirectionModifier;
+namespace TurnType = osrm::guidance::TurnType;
+using osrm::guidance::getTurnDirection;
+
+namespace
+{
+bool hasOpposingArrows(const extractor::TurnLaneDescription &lanes)
+{
+    namespace Lane = extractor::TurnLaneType;
+    if (lanes.empty() || lanes.front() != Lane::left || lanes.back() != Lane::right)
+        return false;
+
+    // An unmarked middle lane gives no indication of which exit it serves.
+    auto it =
+        std::find_if_not(lanes.begin(), lanes.end(), [](auto lane) { return lane == Lane::left; });
+    it = std::find_if_not(it, lanes.end(), [](auto lane) { return lane == Lane::none; });
+    return std::all_of(it, lanes.end(), [](auto lane) { return lane == Lane::right; });
+}
+
+// Walk back to the last decision, stopping at any intervening choice or new lane markings.
+RouteStepIterator findDividedTurnEntry(const datafacade::BaseDataFacade &facade,
+                                       const RouteStepIterator begin,
+                                       const RouteStepIterator exit)
+{
+    const auto max_distance = facade.GetMaxCollapseDistance();
+    auto distance = 0.;
+    bool crossed = false;
+    for (auto entry = exit; entry != begin;)
+    {
+        --entry;
+        distance += entry->distance;
+        if (!hasTurnType(*entry, TurnType::Suppressed) ||
+            !hasModifier(*entry, DirectionModifier::Straight) || !haveSameMode(*entry, *exit) ||
+            entry->distance > max_distance || distance > 2 * max_distance ||
+            !haveSameName(*entry, *std::prev(exit)) || hasLanes(*entry) ||
+            facade.GetLaneDescriptionID(entry->from_id) != INVALID_LANE_DESCRIPTIONID)
+            break;
+
+        const auto choices = numberOfAllowedTurns(*entry);
+        if (choices != 1)
+        {
+            if (crossed && choices == 2 && numberOfAvailableTurns(*entry) == 3 && entry != begin)
+                return entry;
+            break;
+        }
+        crossed |= numberOfAvailableTurns(*entry) > 2;
+    }
+    return exit;
+}
+} // namespace
+
+void correctDividedTurns(const datafacade::BaseDataFacade &facade, std::vector<RouteStep> &steps)
+{
+    for (auto exit = steps.begin(); exit != steps.end(); ++exit)
+    {
+        if (!hasTurnType(*exit, TurnType::Turn) ||
+            !hasModifier(*exit, DirectionModifier::Straight) || numberOfAllowedTurns(*exit) != 1 ||
+            numberOfAvailableTurns(*exit) != 3 || hasLanes(*exit))
+            continue;
+
+        const auto entry = findDividedTurnEntry(facade, steps.begin(), exit);
+        if (entry == exit)
+            continue;
+
+        // The preceding step ends on the edge carrying the original lane arrows.
+        const auto id = facade.GetLaneDescriptionID(std::prev(entry)->from_id);
+        if (id == INVALID_LANE_DESCRIPTIONID || !hasOpposingArrows(facade.GetTurnDescription(id)))
+            continue;
+
+        const auto direction = getTurnDirection(totalTurnAngle(*entry, *exit));
+        // A shallow sliproad may still fall in the straight bucket after bearing rounding.
+        const auto other = getStraightestIntersectingEdgeTurn(*entry);
+        if ((direction == DirectionModifier::Left && other > 0 && other < STRAIGHT_ANGLE) ||
+            (direction == DirectionModifier::Right && other > STRAIGHT_ANGLE && other < 360))
+            setModifier(*exit, direction);
+    }
+}
 
 std::vector<RouteStep> anticipateLaneChange(std::vector<RouteStep> steps,
                                             const double min_distance_needed_for_lane_change)

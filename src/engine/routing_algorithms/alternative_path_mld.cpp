@@ -49,6 +49,7 @@ struct Parameters
     // Alternative paths similarity requirement (sharing) based on cells.
     // At least 5% different than the shortest path.
     double kCellsAtMostSameBy = 0.95;
+    bool search_lower_levels = false;
 };
 
 // Represents a via middle node where forward (from s) and backward (from t)
@@ -76,6 +77,92 @@ struct WeightedViaNodeUnpackedPath
     UnpackedNodes nodes;
     UnpackedEdges edges;
 };
+
+constexpr std::size_t MAX_LOWER_LEVEL_CELLS = 3;
+constexpr std::size_t MAX_LOWER_LEVEL_SEARCH_STEPS = 4096;
+constexpr std::size_t MAX_LOWER_LEVEL_PATHS_TO_UNPACK = 16;
+
+struct LowerLevelCell
+{
+    EdgeWeight shortcut_weight;
+    LevelID level;
+    CellID id;
+};
+
+struct LowerLevelBudget
+{
+    std::size_t search_steps = MAX_LOWER_LEVEL_SEARCH_STEPS;
+    std::size_t paths_to_unpack = MAX_LOWER_LEVEL_PATHS_TO_UNPACK;
+};
+
+struct LowerLevelQuery
+{
+    const PhantomEndpointCandidates &endpoints;
+    const std::vector<LowerLevelCell> &cells;
+    LowerLevelBudget &budget;
+    EdgeWeight primary_weight;
+    bool descend_to_base;
+};
+
+using mld::getNodeQueryLevel;
+
+LevelID getNodeQueryLevel(const Partition &partition, NodeID node, const LowerLevelQuery &query)
+{
+    // Lower whole cells so both endpoints of any retained shortcut use the same query level.
+    for (const auto &cell : query.cells)
+    {
+        if (partition.GetCell(cell.level, node) == cell.id)
+            return query.descend_to_base ? LevelID{0} : static_cast<LevelID>(cell.level - 1);
+    }
+    return getNodeQueryLevel(partition, node, query.endpoints);
+}
+
+std::vector<LowerLevelCell> selectLowerLevelCells(const Partition &partition,
+                                                  const PhantomEndpointCandidates &endpoints,
+                                                  const PackedPath &shortest_path,
+                                                  const Heap &forward_heap,
+                                                  const Heap &reverse_heap)
+{
+    std::vector<LowerLevelCell> cells;
+    for (const auto &[source, target, is_shortcut] : shortest_path)
+    {
+        if (!is_shortcut)
+            continue;
+
+        const auto level = getNodeQueryLevel(partition, source, endpoints);
+        const auto id = partition.GetCell(level, source);
+        const auto *forward_node = forward_heap.GetHeapNodeIfWasInserted(target);
+        const auto weight = forward_node && forward_node->data.parent == source &&
+                                    forward_node->data.from_clique_arc
+                                ? forward_node->weight - forward_heap.GetKey(source)
+                                : reverse_heap.GetKey(source) - reverse_heap.GetKey(target);
+
+        const auto previous =
+            std::find_if(cells.begin(),
+                         cells.end(),
+                         [&](const auto &cell) { return cell.level == level && cell.id == id; });
+        if (previous != cells.end())
+        {
+            if (previous->shortcut_weight >= weight)
+                continue;
+            cells.erase(previous);
+        }
+        else if (cells.size() == MAX_LOWER_LEVEL_CELLS && cells.back().shortcut_weight >= weight)
+        {
+            continue;
+        }
+
+        const auto position = std::lower_bound(cells.begin(),
+                                               cells.end(),
+                                               weight,
+                                               [](const auto &cell, EdgeWeight candidate_weight)
+                                               { return cell.shortcut_weight > candidate_weight; });
+        cells.insert(position, {weight, level, id});
+        if (cells.size() > MAX_LOWER_LEVEL_CELLS)
+            cells.pop_back();
+    }
+    return cells;
+}
 
 // Scale the maximum allowed weight increase based on its magnitude:
 //  - Shortest path 10 minutes, alternative 13 minutes => Factor of 0.30 ok
@@ -136,6 +223,8 @@ Parameters parametersFromRequest(const PhantomEndpointCandidates &endpoint_candi
     const auto distance = util::coordinate_calculation::greatCircleDistance(
         candidatesSnappedLocation(endpoint_candidates.source_phantoms),
         candidatesSnappedLocation(endpoint_candidates.target_phantoms));
+    // Keep retries to local and regional requests.
+    parameters.search_lower_levels = distance < 100'000.;
 
     // 10km
     if (distance < 10000.)
@@ -546,13 +635,13 @@ RandIt filterAnnotatedRoutesByStretch(RandIt first,
 
 // Unpacks a range of WeightedViaNodePackedPaths into a range of WeightedViaNodeUnpackedPaths.
 // Note: destroys search engine heaps for recursive unpacking. Extract heap data you need before.
-template <typename InputIt, typename OutIt>
+template <typename InputIt, typename OutIt, typename Query>
 void unpackPackedPaths(InputIt first,
                        InputIt last,
                        OutIt out,
                        SearchEngineData<Algorithm> &search_engine_data,
                        const Facade &facade,
-                       const PhantomEndpointCandidates &endpoint_candidates)
+                       const Query &query)
 {
     util::static_assert_iter_category<InputIt, std::input_iterator_tag>();
     util::static_assert_iter_category<OutIt, std::output_iterator_tag>();
@@ -605,7 +694,7 @@ void unpackPackedPaths(InputIt first,
             }
             else
             { // an overlay graph edge
-                LevelID level = getNodeQueryLevel(partition, source, endpoint_candidates); // XXX
+                LevelID level = getNodeQueryLevel(partition, source, query);
                 CellID parent_cell_id = partition.GetCell(level, source);
                 BOOST_ASSERT(parent_cell_id == partition.GetCell(level, target));
 
@@ -654,11 +743,12 @@ void unpackPackedPaths(InputIt first,
 // Generates via candidate nodes from the overlap of the two search spaces from s and t.
 // Returns via node candidates in no particular order; they're not guaranteed to be unique.
 // Note: heaps are modified in-place, after the function returns they're valid and can be used.
-inline std::vector<WeightedViaNode>
-makeCandidateVias(SearchEngineData<Algorithm> &search_engine_data,
-                  const Facade &facade,
-                  const PhantomEndpointCandidates &endpoint_candidates,
-                  const Parameters &parameters)
+template <typename Query>
+std::vector<WeightedViaNode> makeCandidateVias(SearchEngineData<Algorithm> &search_engine_data,
+                                               const Facade &facade,
+                                               const PhantomEndpointCandidates &endpoint_candidates,
+                                               const Parameters &parameters,
+                                               const Query &query)
 {
     Heap &forward_heap = *search_engine_data.forward_heap_1;
     Heap &reverse_heap = *search_engine_data.reverse_heap_1;
@@ -691,6 +781,16 @@ makeCandidateVias(SearchEngineData<Algorithm> &search_engine_data,
     EdgeWeight forward_heap_min = forward_heap.MinKey();
     EdgeWeight reverse_heap_min = reverse_heap.MinKey();
     const auto force_step_nodes = getForceStepNodes(endpoint_candidates);
+    const auto can_step = [&]
+    {
+        if constexpr (std::is_same_v<Query, LowerLevelQuery>)
+        {
+            if (query.budget.search_steps == 0)
+                return false;
+            --query.budget.search_steps;
+        }
+        return true;
+    };
 
     while (forward_heap.Size() + reverse_heap.Size() > 0)
     {
@@ -710,13 +810,15 @@ makeCandidateVias(SearchEngineData<Algorithm> &search_engine_data,
 
         if (!forward_heap.Empty())
         {
+            if (!can_step())
+                return {};
             routingStep<FORWARD_DIRECTION>(facade,
                                            forward_heap,
                                            reverse_heap,
                                            overlap_via,
                                            overlap_weight,
                                            force_step_nodes,
-                                           endpoint_candidates);
+                                           query);
 
             if (!forward_heap.Empty())
                 forward_heap_min = forward_heap.MinKey();
@@ -735,13 +837,15 @@ makeCandidateVias(SearchEngineData<Algorithm> &search_engine_data,
 
         if (!reverse_heap.Empty())
         {
+            if (!can_step())
+                return {};
             routingStep<REVERSE_DIRECTION>(facade,
                                            reverse_heap,
                                            forward_heap,
                                            overlap_via,
                                            overlap_weight,
                                            force_step_nodes,
-                                           endpoint_candidates);
+                                           query);
 
             if (!reverse_heap.Empty())
                 reverse_heap_min = reverse_heap.MinKey();
@@ -759,8 +863,6 @@ makeCandidateVias(SearchEngineData<Algorithm> &search_engine_data,
     return candidate_vias;
 }
 
-} // namespace
-
 // Alternative Routes for MLD.
 //
 // Start search from s and continue "for a while" when middle was found. Save vertices.
@@ -775,18 +877,25 @@ makeCandidateVias(SearchEngineData<Algorithm> &search_engine_data,
 //   Prune based on vertex cell id
 //
 // https://github.com/Project-OSRM/osrm-backend/issues/3905
-InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &search_engine_data,
-                                               const Facade &facade,
-                                               const PhantomEndpointCandidates &endpoint_candidates,
-                                               unsigned number_of_alternatives)
+template <typename Query>
+std::vector<WeightedViaNodeUnpackedPath>
+findUnpackedPaths(SearchEngineData<Algorithm> &search_engine_data,
+                  const Facade &facade,
+                  const PhantomEndpointCandidates &endpoint_candidates,
+                  const Query &query,
+                  Parameters parameters,
+                  unsigned number_of_alternatives,
+                  std::vector<LowerLevelCell> *lower_level_cells = nullptr)
 {
-    Parameters parameters = parametersFromRequest(endpoint_candidates);
-
-    const auto max_number_of_alternatives = number_of_alternatives;
-    const auto max_number_of_alternatives_to_unpack =
-        parameters.kAlternativesToUnpackFactor * max_number_of_alternatives;
-    BOOST_ASSERT(max_number_of_alternatives > 0);
-    BOOST_ASSERT(max_number_of_alternatives_to_unpack >= max_number_of_alternatives);
+    auto max_number_of_alternatives_to_unpack =
+        std::size_t{parameters.kAlternativesToUnpackFactor} * number_of_alternatives;
+    BOOST_ASSERT(number_of_alternatives > 0);
+    if constexpr (std::is_same_v<Query, LowerLevelQuery>)
+    {
+        BOOST_ASSERT(query.budget.paths_to_unpack > 0);
+        max_number_of_alternatives_to_unpack =
+            std::min(max_number_of_alternatives_to_unpack, query.budget.paths_to_unpack - 1);
+    }
 
     const Partition &partition = facade.GetMultiLevelPartition();
 
@@ -801,7 +910,7 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &sear
 
     // Do forward and backward search, save search space overlap as via candidates.
     auto candidate_vias =
-        makeCandidateVias(search_engine_data, facade, endpoint_candidates, parameters);
+        makeCandidateVias(search_engine_data, facade, endpoint_candidates, parameters, query);
 
     const auto by_weight = [](const auto &lhs, const auto &rhs) { return lhs.weight < rhs.weight; };
     auto shortest_path_via_it =
@@ -811,16 +920,16 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &sear
                                    shortest_path_via_it->node != SPECIAL_NODEID &&
                                    shortest_path_via_it->weight != INVALID_EDGE_WEIGHT;
 
-    // Care needs to be taken to meet the call sites post condition.
-    // We must return at least one route, even if it's an invalid one.
     if (!has_shortest_path)
-    {
-        InternalRouteResult invalid;
-        return invalid;
-    }
+        return {};
 
     NodeID shortest_path_via = shortest_path_via_it->node;
     EdgeWeight shortest_path_weight = shortest_path_via_it->weight;
+    if constexpr (std::is_same_v<Query, LowerLevelQuery>)
+    {
+        if (shortest_path_weight != query.primary_weight)
+            return {};
+    }
 
     const double duration_estimation =
         from_alias<double>(shortest_path_weight) / facade.GetWeightMultiplier();
@@ -864,6 +973,14 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &sear
     // Store shortest path
     WeightedViaNode shortest_path_weighted_via{shortest_path_via, shortest_path_weight};
     weighted_packed_paths.push_back(extract_packed_path_from_heaps(shortest_path_weighted_via));
+    if (lower_level_cells)
+    {
+        *lower_level_cells = selectLowerLevelCells(partition,
+                                                   endpoint_candidates,
+                                                   weighted_packed_paths.front().path,
+                                                   forward_heap,
+                                                   reverse_heap);
+    }
 
     const auto last_filtered = filterViaCandidatesByViaNotOnPath(
         weighted_packed_paths[0], candidate_vias_first + 1, candidate_vias_last);
@@ -882,14 +999,24 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &sear
                                                                 begin(weighted_packed_paths) + 1,
                                                                 alternative_paths_last,
                                                                 parameters);
-    alternative_paths_last = filterPackedPathsByCellSharing(
-        begin(weighted_packed_paths), alternative_paths_last, partition, parameters);
+    // Score same-cell detours using their unpacked paths.
+    if constexpr (!std::is_same_v<Query, LowerLevelQuery>)
+    {
+        alternative_paths_last = filterPackedPathsByCellSharing(
+            begin(weighted_packed_paths), alternative_paths_last, partition, parameters);
+    }
 
     BOOST_ASSERT(weighted_packed_paths.size() >= 1);
 
     const auto number_of_filtered_alternative_paths = std::min(
-        static_cast<std::size_t>(max_number_of_alternatives_to_unpack),
+        max_number_of_alternatives_to_unpack,
         static_cast<std::size_t>(alternative_paths_last - (begin(weighted_packed_paths) + 1)));
+
+    if constexpr (std::is_same_v<Query, LowerLevelQuery>)
+    {
+        // The retry's primary can itself be an alternative to the original route.
+        query.budget.paths_to_unpack -= 1 + number_of_filtered_alternative_paths;
+    }
 
     const auto paths_first = begin(weighted_packed_paths);
     const auto paths_last = begin(weighted_packed_paths) + 1 + number_of_filtered_alternative_paths;
@@ -904,21 +1031,23 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &sear
                       std::back_inserter(unpacked_paths),
                       search_engine_data,
                       facade,
-                      endpoint_candidates);
+                      query);
+    return unpacked_paths;
+}
 
-    //
-    // Filter and rank a second time. This time instead of being fast and doing
-    // heuristics on the packed path only we now have the detailed unpacked path.
-    //
-
-    auto unpacked_paths_last = end(unpacked_paths);
-
-    unpacked_paths_last = filterUnpackedPathsBySharing(
+std::vector<InternalRouteResult>
+annotateAlternatives(std::vector<WeightedViaNodeUnpackedPath> &unpacked_paths,
+                     const Facade &facade,
+                     const PhantomEndpointCandidates &endpoint_candidates,
+                     Parameters parameters,
+                     unsigned number_of_alternatives)
+{
+    auto unpacked_paths_last = filterUnpackedPathsBySharing(
         begin(unpacked_paths), end(unpacked_paths), facade, parameters);
 
     const auto unpacked_paths_first = begin(unpacked_paths);
     const auto number_of_unpacked_paths =
-        std::min(static_cast<std::size_t>(max_number_of_alternatives) + 1,
+        std::min(static_cast<std::size_t>(number_of_alternatives) + 1,
                  static_cast<std::size_t>(unpacked_paths_last - unpacked_paths_first));
     BOOST_ASSERT(number_of_unpacked_paths >= 1);
     unpacked_paths_last = unpacked_paths_first + number_of_unpacked_paths;
@@ -954,7 +1083,79 @@ InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &sear
     }
 
     BOOST_ASSERT(routes.size() >= 1);
-    return InternalManyRoutesResult{std::move(routes)};
+    return routes;
+}
+
+} // namespace
+
+InternalManyRoutesResult alternativePathSearch(SearchEngineData<Algorithm> &search_engine_data,
+                                               const Facade &facade,
+                                               const PhantomEndpointCandidates &endpoint_candidates,
+                                               unsigned number_of_alternatives)
+{
+    const auto parameters = parametersFromRequest(endpoint_candidates);
+    std::vector<LowerLevelCell> lower_level_cells;
+    auto paths = findUnpackedPaths(search_engine_data,
+                                   facade,
+                                   endpoint_candidates,
+                                   endpoint_candidates,
+                                   parameters,
+                                   number_of_alternatives,
+                                   parameters.search_lower_levels ? &lower_level_cells : nullptr);
+    if (paths.empty())
+        return InternalRouteResult{};
+
+    auto routes = annotateAlternatives(
+        paths, facade, endpoint_candidates, parameters, number_of_alternatives);
+    if (routes.size() > 1 || lower_level_cells.empty())
+        return routes;
+
+    const auto can_descend_further = std::any_of(lower_level_cells.begin(),
+                                                 lower_level_cells.end(),
+                                                 [](const auto &cell) { return cell.level > 1; });
+    LowerLevelBudget budget;
+    for (const bool descend_to_base : {false, true})
+    {
+        if (budget.search_steps == 0 || budget.paths_to_unpack == 0 ||
+            (descend_to_base && !can_descend_further))
+        {
+            break;
+        }
+
+        const LowerLevelQuery query{endpoint_candidates,
+                                    lower_level_cells,
+                                    budget,
+                                    paths.front().via.weight,
+                                    descend_to_base};
+        auto lower_level_paths = findUnpackedPaths(search_engine_data,
+                                                   facade,
+                                                   endpoint_candidates,
+                                                   query,
+                                                   parameters,
+                                                   number_of_alternatives);
+        if (lower_level_paths.empty())
+            continue;
+
+        // Keep a distinct equal-weight retry primary for sharing and stretch checks.
+        if (lower_level_paths.front().nodes == paths.front().nodes &&
+            lower_level_paths.front().edges == paths.front().edges)
+        {
+            if (lower_level_paths.size() == 1)
+                continue;
+            lower_level_paths.front() = std::move(paths.front());
+        }
+        else
+        {
+            lower_level_paths.insert(lower_level_paths.begin(), std::move(paths.front()));
+        }
+
+        auto lower_level_routes = annotateAlternatives(
+            lower_level_paths, facade, endpoint_candidates, parameters, number_of_alternatives);
+        if (lower_level_routes.size() > 1)
+            return lower_level_routes;
+        paths.front() = std::move(lower_level_paths.front());
+    }
+    return routes;
 }
 
 } // namespace osrm::engine::routing_algorithms

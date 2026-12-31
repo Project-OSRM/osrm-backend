@@ -51,7 +51,7 @@ template <typename GraphT> class TarjanSCC
           size_one_counter(0)
     { BOOST_ASSERT(m_graph.GetNumberOfNodes() > 0); }
 
-    void Run()
+    void Run(const LogLevel log_level = logINFO)
     {
         TIMER_START(SCC_RUN);
         const NodeID max_node_id = m_graph.GetNumberOfNodes();
@@ -154,9 +154,10 @@ template <typename GraphT> class TarjanSCC
         }
 
         TIMER_STOP(SCC_RUN);
-        util::Log() << "Found " << component_index << " SCC (" << large_component_count
-                    << " large, " << (component_index - large_component_count) << " small)";
-        util::Log() << "SCC run took: " << TIMER_MSEC(SCC_RUN) / 1000. << "s";
+        util::Log(log_level) << "Found " << component_index << " SCC (" << large_component_count
+                             << " large, " << (component_index - large_component_count)
+                             << " small)";
+        util::Log(log_level) << "SCC run took: " << TIMER_MSEC(SCC_RUN) / 1000. << "s";
 
         size_one_counter = std::count_if(component_size_vector.begin(),
                                          component_size_vector.end(),

@@ -5,8 +5,8 @@ local Obstacles = {}
 
 -- process the obstacles at the given node
 -- note: does not process barriers
-function Obstacles.process_node(profile, node)
-    local highway = node:get_value_by_key("highway")
+function Obstacles.process_node(profile, node, highway)
+    highway = highway or node:get_value_by_key("highway")
     if highway then
         local type = obstacle_type[highway]
         -- barriers already handled in car.lua

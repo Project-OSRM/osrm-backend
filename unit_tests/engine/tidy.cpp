@@ -133,4 +133,21 @@ BOOST_AUTO_TEST_CASE(two_blobs_in_traces_needs_tidiying_no_timestamps_test)
     BOOST_CHECK_EQUAL(result.can_be_removed[5], false);
 }
 
+BOOST_AUTO_TEST_CASE(removed_waypoint_without_an_earlier_waypoint)
+{
+    MatchParameters params;
+    params.coordinates.emplace_back(FloatLongitude{13.207993}, FloatLatitude{52.446379});
+    params.coordinates.emplace_back(FloatLongitude{13.207994}, FloatLatitude{52.446380});
+    params.coordinates.emplace_back(FloatLongitude{13.231658}, FloatLatitude{52.465416});
+    params.waypoints = {1, 2};
+
+    const auto result = tidy::tidy(params);
+
+    BOOST_CHECK(result.can_be_removed[1]);
+    BOOST_CHECK(!result.was_waypoint[0]);
+    BOOST_REQUIRE_EQUAL(result.parameters.waypoints.size(), 2);
+    BOOST_CHECK_EQUAL(result.parameters.waypoints.front(), 0);
+    BOOST_CHECK_EQUAL(result.parameters.waypoints.back(), 1);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

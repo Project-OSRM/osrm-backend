@@ -1,0 +1,203 @@
+#ifndef TRIP_NOON_BEAN_HPP
+#define TRIP_NOON_BEAN_HPP
+
+#include "engine/trip/trip_directional_graph.hpp"
+#include "engine/trip/trip_dynamic_programming.hpp"
+#include "engine/trip/trip_farthest_insertion.hpp"
+#include "engine/trip/trip_local_search.hpp"
+#include "engine/trip/trip_seed.hpp"
+#include "util/dist_table_wrapper.hpp"
+#include "util/typedefs.hpp"
+
+#include <algorithm>
+#include <ranges>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace osrm::engine::trip
+{
+
+inline constexpr std::size_t DP_MAX_FEASIBLE = 15;
+
+namespace detail
+{
+inline std::vector<NodeID> encodeTripStates(std::span<const NodeID> states,
+                                            std::span<const NodeID> predecessors)
+{
+    std::vector<NodeID> tour;
+    tour.reserve(predecessors.size());
+    for (const auto state : std::views::reverse(states))
+    {
+        auto node = state;
+        do
+        {
+            node = predecessors[node];
+            tour.push_back(node);
+        } while (node != state);
+    }
+    std::ranges::reverse(tour);
+    return tour;
+}
+
+} // namespace detail
+
+// Each range [offsets[i], offsets[i+1]) contains the directed states for stop i.
+// The result contains one state per stop, in travel order.
+inline std::vector<NodeID> noonBeanTrip(std::span<const EdgeDuration> durations,
+                                        std::vector<NodeID> offsets,
+                                        const NodeID fixed_start,
+                                        const NodeID fixed_end,
+                                        const bool roundtrip,
+                                        std::vector<NodeID> scc_seed = {})
+{
+    using detail::INVALID_TRIP_COST;
+    using detail::TripCost;
+    const detail::DirectionalTripGraph graph(durations, offsets, fixed_start, fixed_end, roundtrip);
+    const auto road_states = offsets.back();
+    const auto break_node = roundtrip ? SPECIAL_NODEID : road_states;
+    if (!roundtrip)
+        offsets.push_back(road_states + 1);
+
+    const auto groups = static_cast<NodeID>(offsets.size() - 1);
+    const auto nodes = offsets.back();
+
+    std::vector<NodeID> predecessors(nodes);
+    for (NodeID group = 0; group < groups; ++group)
+    {
+        for (auto state = offsets[group]; state < offsets[group + 1]; ++state)
+            predecessors[state] = state == offsets[group] ? offsets[group + 1] - 1 : state - 1;
+    }
+
+    TripCost max_duration = 0;
+    for (const auto duration : durations)
+    {
+        if (duration != INVALID_EDGE_DURATION)
+            max_duration = std::max(max_duration, from_alias<TripCost>(duration));
+    }
+
+    // One extra inter-group edge must cost more than any valid tour's travel time.
+    // Leave room for summing the penalized edges, including the heuristic's fallback.
+    if (max_duration >= (INVALID_TRIP_COST / nodes / (groups + TripCost{1}) - 1) / 4)
+        return scc_seed;
+    const auto penalty = groups * max_duration + 1;
+    const auto forbidden = 2 * penalty + max_duration + 1;
+
+    util::DistTableWrapper<TripCost> transformed(
+        std::vector<TripCost>(static_cast<std::size_t>(nodes) * nodes, INVALID_TRIP_COST), nodes);
+    util::DistTableWrapper<TripCost> projected(
+        std::vector<TripCost>(static_cast<std::size_t>(groups) * groups, penalty), groups);
+    for (NodeID from = 0; from < nodes; ++from)
+    {
+        for (NodeID to = 0; to < nodes; ++to)
+        {
+            const auto source_group = graph.groupOf(from);
+            const auto target_group = graph.groupOf(to);
+            if (source_group == target_group)
+            {
+                // Add a zero-cost cycle within each group.
+                if (predecessors[to] == from)
+                    transformed.SetValue(from, to, 0);
+                continue;
+            }
+
+            const auto duration = graph.duration(from, to);
+            if (duration == INVALID_EDGE_DURATION)
+                continue;
+            const auto cost = from_alias<TripCost>(duration);
+            // Shift outgoing edges to the predecessor of the chosen entry state.
+            transformed.SetValue(predecessors[from], to, cost + penalty);
+            projected.SetValue(
+                source_group, target_group, std::min(projected(source_group, target_group), cost));
+        }
+    }
+    for (NodeID group = 0; group < groups; ++group)
+        projected.SetValue(group, group, 0);
+
+    const auto decode = [&](const std::vector<NodeID> &tour) -> std::vector<NodeID>
+    {
+        std::vector<bool> visited(groups, false);
+        std::vector<NodeID> choices;
+        choices.reserve(groups);
+        for (std::size_t index = 0; index < tour.size(); ++index)
+        {
+            const auto from = tour[index];
+            const auto to = tour[(index + 1) % tour.size()];
+            const auto group = graph.groupOf(to);
+            if (transformed(from, to) == INVALID_TRIP_COST)
+                return {};
+            if (graph.groupOf(from) != group)
+            {
+                if (visited[group])
+                    return {};
+                visited[group] = true;
+                choices.push_back(to);
+            }
+        }
+        if (choices.size() != groups)
+            return {};
+
+        if (!roundtrip)
+        {
+            // Anchor 2-opt at the virtual break so either free endpoint can move.
+            const auto split = std::ranges::find(choices, break_node);
+            std::rotate(choices.begin(), split, choices.end());
+        }
+        else
+        {
+            const auto first_group = fixed_start != SPECIAL_NODEID
+                                         ? fixed_start
+                                         : (fixed_end != SPECIAL_NODEID ? fixed_end : 0);
+            const auto first = std::ranges::find_if(
+                choices, [&](auto node) { return graph.groupOf(node) == first_group; });
+            std::rotate(choices.begin(), first, choices.end());
+        }
+
+        if (nodes > DP_MAX_FEASIBLE)
+            detail::improveDecodedTrip(graph, offsets, choices, roundtrip);
+        if (!roundtrip)
+            choices.erase(choices.begin());
+        return choices;
+    };
+
+    if (nodes <= DP_MAX_FEASIBLE)
+    {
+        auto choices = decode(DynamicProgrammingTrip(nodes, transformed, INVALID_TRIP_COST));
+        if (!choices.empty())
+            return choices;
+        return scc_seed;
+    }
+
+    auto order = TwoOptTrip(
+        FarthestInsertionTrip(groups, projected, INVALID_TRIP_COST), projected, INVALID_TRIP_COST);
+    if (!scc_seed.empty() && fixed_start != SPECIAL_NODEID && fixed_end != SPECIAL_NODEID)
+        detail::setRoundTripEndpoints(order, fixed_start, fixed_end);
+    const auto smallest_group = std::ranges::min_element(
+        order,
+        [&](auto first, auto second)
+        { return offsets[first + 1] - offsets[first] < offsets[second + 1] - offsets[second]; });
+    std::rotate(order.begin(), smallest_group, order.end());
+    auto seed =
+        detail::encodeTripStates(detail::chooseTripStates(graph, offsets, order), predecessors);
+    if (!seed.empty())
+    {
+        auto choices = decode(TwoOptTrip(std::move(seed), transformed, INVALID_TRIP_COST));
+        if (scc_seed.empty() ||
+            (!choices.empty() && detail::roundTripDuration(graph, choices) <=
+                                     detail::roundTripDuration(graph, scc_seed)))
+            return choices;
+    }
+    if (!scc_seed.empty())
+        return scc_seed;
+
+    // The projected order can be incompatible with directional reachability.
+    // Give insertion a chance on the full transform, then validate every edge.
+    auto complete = transformed;
+    std::replace(complete.begin(), complete.end(), INVALID_TRIP_COST, forbidden);
+    return decode(TwoOptTrip(
+        FarthestInsertionTrip(nodes, complete, INVALID_TRIP_COST), complete, INVALID_TRIP_COST));
+}
+
+} // namespace osrm::engine::trip
+
+#endif // TRIP_NOON_BEAN_HPP

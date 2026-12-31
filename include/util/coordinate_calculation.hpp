@@ -92,6 +92,13 @@ double perpendicularDistance(const Coordinate segment_source,
                              Coordinate &nearest_location,
                              double &ratio);
 
+// The distance from segment_source to the point at ratio on the segment. The ratio is in
+// Web Mercator, as projectPointOnSegment gives it. The distance uses the scale of the full
+// segment. Thus it grows with the ratio and it is not more than the length of the segment.
+double distanceAlongSegment(const Coordinate segment_source,
+                            const Coordinate segment_target,
+                            const double ratio);
+
 Coordinate centroid(const Coordinate lhs, const Coordinate rhs);
 
 double bearing(const Coordinate first_coordinate, const Coordinate second_coordinate);

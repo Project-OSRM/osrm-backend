@@ -112,8 +112,19 @@ export default class SharedSteps {
               got.route = (instructions || '').trim();
             }
 
+            if (headers.has('exit_numbers')) {
+              got.exit_numbers = hasRoute
+                ? this.extractInstructionList(json.routes[0], (step) =>
+                  Object.hasOwn(step.maneuver, 'exit') ? String(step.maneuver.exit) : '-')
+                : '';
+            }
+
             if (headers.has('summary')) {
               got.summary = (summary || '').trim();
+            }
+
+            if (headers.has('routes')) {
+              got.routes = String(json.routes?.length ?? 0);
             }
 
             if (headers.has('alternative')) {
@@ -185,6 +196,17 @@ export default class SharedSteps {
 
             if (headers.has('intersections')) {
               got.intersections = (intersections || '').trim();
+            }
+
+            for (const field of ['distance', 'duration']) {
+              const column = `intersection_${field}s`;
+              if (!headers.has(column)) continue;
+              got[column] = hasRoute
+                ? json.routes[0].legs
+                  .flatMap((leg) => leg.steps)
+                  .map((step) => step.intersections.map((i) => i[field]).join(','))
+                  .join(';')
+                : '';
             }
 
             if (headers.has('locations')) {
@@ -263,6 +285,12 @@ export default class SharedSteps {
             putValue('distances', distances);
             putValue('pronunciations', pronunciations);
             putValue('destinations', destinations);
+            if (hasRoute && headers.has('follow_signs')) {
+              putValue(
+                'follow_signs',
+                this.extractInstructionList(json.routes[0], (s) => s.follow_signs || ''),
+              );
+            }
             putValue('exits', exits);
             putValue('weight_name', weight_name);
             putValue('weights', weights);

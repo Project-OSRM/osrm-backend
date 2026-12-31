@@ -1,13 +1,16 @@
 #include "extractor/node_based_graph_factory.hpp"
 #include "extractor/files.hpp"
 #include "extractor/graph_compressor.hpp"
+#include "extractor/heap_pages.hpp"
 #include "storage/io.hpp"
 
 #include "util/log.hpp"
 #include "util/timing_util.hpp"
 
 #include <boost/assert.hpp>
+#include <boost/numeric/conversion/cast.hpp>
 
+#include <algorithm>
 #include <set>
 
 namespace osrm::extractor
@@ -18,22 +21,97 @@ NodeBasedGraphFactory::NodeBasedGraphFactory(
     std::vector<TurnRestriction> &turn_restrictions,
     std::vector<UnresolvedManeuverOverride> &maneuver_overrides,
     std::vector<util::Coordinate> &&coordinates,
-    extractor::PackedOSMIDs &&osm_node_ids,
-    const std::vector<NodeBasedEdge> &edge_list,
-    std::vector<NodeBasedEdgeAnnotation> &&annotation_data)
+    RecordSpool<NodeBasedEdge> &prepared_edges,
+    const std::filesystem::path &geometry_spool_parent,
+    std::vector<NodeBasedEdgeAnnotation> &&annotation_data,
+    std::span<const JunctionExit> junction_exits)
     : annotation_data(std::move(annotation_data)), coordinates(std::move(coordinates)),
-      osm_node_ids(std::move(osm_node_ids))
+      compressed_edge_container(geometry_spool_parent)
 {
-    BuildCompressedOutputGraph(edge_list);
+    BuildCompressedOutputGraph(prepared_edges);
+    prepared_edges.clear();
+    releaseUnusedHeapPages();
     Compress(scripting_environment, turn_restrictions, maneuver_overrides);
+    applyJunctionExits(junction_exits);
+    compressed_edge_container.PrintStatistics(compressed_output_graph.GetNumberOfEdges());
     CompressGeometry();
+    compressed_edge_container.finalizeGeometry(compressed_output_graph);
+    releaseUnusedHeapPages();
     CompressAnnotationData();
 }
 
-void NodeBasedGraphFactory::BuildCompressedOutputGraph(const std::vector<NodeBasedEdge> &edge_list)
+void NodeBasedGraphFactory::applyJunctionExits(std::span<const JunctionExit> junction_exits)
+{
+    auto &graph = compressed_output_graph;
+    const auto find_branch = [&](NodeID via, AnnotationID annotation) -> EdgeID
+    {
+        if (graph.GetOutDegree(via) != 3)
+            return SPECIAL_EDGEID;
+
+        const auto can_continue = [&](EdgeID from, EdgeID to)
+        {
+            const auto incoming = graph.FindEdge(graph.GetTarget(from), via);
+            BOOST_ASSERT(incoming != SPECIAL_EDGEID);
+            return !graph.GetEdgeData(incoming).reversed && !graph.GetEdgeData(to).reversed;
+        };
+
+        // A primary road can be the exit from a motorway or trunk, or a main road itself.
+        const auto edges = graph.GetAdjacentEdgeRange(via);
+        const auto has_motorway = std::any_of(
+            edges.begin(),
+            edges.end(),
+            [&](EdgeID edge)
+            { return graph.GetEdgeData(edge).flags.road_classification.IsMotorwayClass(); });
+        EdgeID branch = SPECIAL_EDGEID;
+        EdgeID main = SPECIAL_EDGEID;
+        for (const auto edge : edges)
+        {
+            const auto &data = graph.GetEdgeData(edge);
+            const auto road = data.flags.road_classification;
+            if (data.flags.roundabout || data.flags.circular)
+                return SPECIAL_EDGEID;
+
+            const bool is_main = has_motorway ? road.IsMotorwayClass()
+                                              : road.GetClass() == RoadPriorityClass::PRIMARY;
+            if (!is_main)
+            {
+                // Compression can select a compatible annotation with downstream turn lanes.
+                if (branch != SPECIAL_EDGEID || data.reversed ||
+                    !annotation_data[data.annotation_data].CanCombineWith(
+                        annotation_data[annotation]))
+                    return SPECIAL_EDGEID;
+                branch = edge;
+            }
+            else if (main == SPECIAL_EDGEID)
+                main = edge;
+            else if (graph.GetEdgeData(main).flags.road_classification.GetClass() !=
+                         road.GetClass() ||
+                     !(can_continue(main, edge) || can_continue(edge, main)))
+                return SPECIAL_EDGEID;
+        }
+        return branch;
+    };
+
+    for (const auto &[via, annotation, signage] : junction_exits)
+    {
+        const auto branch = find_branch(via, annotation);
+        if (branch == SPECIAL_EDGEID)
+            continue;
+
+        // The reverse direction and other edges sharing the old annotation keep their signage.
+        auto &edge = graph.GetEdgeData(branch);
+        auto copy = annotation_data[edge.annotation_data];
+        copy.string_view_id = signage;
+        edge.annotation_data = boost::numeric_cast<AnnotationID>(annotation_data.size());
+        annotation_data.push_back(copy);
+    }
+}
+
+void NodeBasedGraphFactory::BuildCompressedOutputGraph(
+    const RecordSpool<NodeBasedEdge> &prepared_edges)
 {
     const auto number_of_node_based_nodes = coordinates.size();
-    if (edge_list.empty())
+    if (prepared_edges.empty())
     {
         throw util::exception("Node-based-graph contains no edges." + SOURCE_REF);
     }
@@ -41,7 +119,7 @@ void NodeBasedGraphFactory::BuildCompressedOutputGraph(const std::vector<NodeBas
     // at this point, the data isn't compressed, but since we update the graph in-place, we assign
     // it here.
     compressed_output_graph =
-        util::NodeBasedDynamicGraphFromEdges(number_of_node_based_nodes, edge_list);
+        util::NodeBasedDynamicGraphFromEdges(number_of_node_based_nodes, prepared_edges);
 
     // check whether the graph is sane
     BOOST_ASSERT(
@@ -117,12 +195,14 @@ void NodeBasedGraphFactory::CompressGeometry()
             const EdgeID edge_id_2 = compressed_output_graph.FindEdge(to, from);
             BOOST_ASSERT(edge_id_2 != SPECIAL_EDGEID);
 
-            auto packed_geometry_id = compressed_edge_container.ZipEdges(edge_id_1, edge_id_2);
+            auto packed_geometry_id =
+                compressed_edge_container.ZipEdges(compressed_output_graph, edge_id_1, edge_id_2);
 
             // remember the geometry ID for both edges in the node-based graph
             compressed_output_graph.GetEdgeData(edge_id_1).geometry_id = {packed_geometry_id, true};
             compressed_output_graph.GetEdgeData(edge_id_2).geometry_id = {packed_geometry_id,
                                                                           false};
+            compressed_edge_container.releaseEquivalentEdgeGeometry(edge_id_1, edge_id_2);
         }
     }
 }
@@ -227,12 +307,6 @@ void NodeBasedGraphFactory::CompressAnnotationData()
     util::Log() << " graph compression removed " << (old_size - annotation_data.size())
                 << " annotations of " << old_size << " in " << TIMER_SEC(compress_annotation)
                 << " seconds";
-}
-
-void NodeBasedGraphFactory::ReleaseOsmNodes()
-{
-    // replace with a new vector to release old memory
-    extractor::PackedOSMIDs().swap(osm_node_ids);
 }
 
 } // namespace osrm::extractor

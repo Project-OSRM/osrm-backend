@@ -8,6 +8,7 @@
 #include "util/typedefs.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -139,6 +140,7 @@ struct MLDUnpackingCacheKey
     NodeID target;
     LevelID level;
     CellID cell_id;
+    std::uint64_t facade_id;
 
     bool operator==(const MLDUnpackingCacheKey &) const = default;
 };
@@ -151,6 +153,7 @@ struct MLDUnpackingCacheKeyHash
         h ^= std::hash<NodeID>{}(k.target) + 0x9e3779b9 + (h << 6) + (h >> 2);
         h ^= std::hash<LevelID>{}(k.level) + 0x9e3779b9 + (h << 6) + (h >> 2);
         h ^= std::hash<CellID>{}(k.cell_id) + 0x9e3779b9 + (h << 6) + (h >> 2);
+        h ^= std::hash<std::uint64_t>{}(k.facade_id) + 0x9e3779b9 + (h << 6) + (h >> 2);
         return h;
     }
 };
@@ -180,22 +183,15 @@ using MLDUnpackingCache = util::BrowseResistantCache<MLDUnpackingCacheKey,
 
 template <> struct SearchEngineData<routing_algorithms::mld::Algorithm>
 {
-    using QueryHeap = util::QueryHeap<NodeID,
-                                      NodeID,
-                                      EdgeWeight,
-                                      MultiLayerDijkstraHeapData,
-                                      util::TwoLevelStorage<NodeID, int>>;
+    using IndexStorage =
+        util::TwoLevelStorage<NodeID, int, util::UnorderedMapStorage, util::CompactArrayStorage>;
+    using QueryHeap =
+        util::QueryHeap<NodeID, NodeID, EdgeWeight, MultiLayerDijkstraHeapData, IndexStorage>;
 
-    using ManyToManyQueryHeap = util::QueryHeap<NodeID,
-                                                NodeID,
-                                                EdgeWeight,
-                                                ManyToManyMultiLayerDijkstraHeapData,
-                                                util::TwoLevelStorage<NodeID, int>>;
-    using MapMatchingQueryHeap = util::QueryHeap<NodeID,
-                                                 NodeID,
-                                                 EdgeWeight,
-                                                 MapMatchingMultiLayerDijkstraHeapData,
-                                                 util::TwoLevelStorage<NodeID, int>>;
+    using ManyToManyQueryHeap = util::
+        QueryHeap<NodeID, NodeID, EdgeWeight, ManyToManyMultiLayerDijkstraHeapData, IndexStorage>;
+    using MapMatchingQueryHeap = util::
+        QueryHeap<NodeID, NodeID, EdgeWeight, MapMatchingMultiLayerDijkstraHeapData, IndexStorage>;
 
     using SearchEngineHeapPtr = std::unique_ptr<QueryHeap>;
     using ManyToManyHeapPtr = std::unique_ptr<ManyToManyQueryHeap>;
@@ -208,6 +204,7 @@ template <> struct SearchEngineData<routing_algorithms::mld::Algorithm>
     static thread_local MapMatchingHeapPtr map_matching_reverse_heap_1;
 
     static thread_local ManyToManyHeapPtr many_to_many_heap;
+    static thread_local ManyToManyHeapPtr many_to_many_reverse_heap;
     static thread_local UnpackingCachePtr unpacking_cache;
     static thread_local unsigned unpacking_cache_node_count;
     static thread_local unsigned unpacking_cache_edge_count;
@@ -219,6 +216,9 @@ template <> struct SearchEngineData<routing_algorithms::mld::Algorithm>
 
     void InitializeOrClearManyToManyThreadLocalStorage(unsigned number_of_nodes,
                                                        unsigned number_of_boundary_nodes);
+    void
+    InitializeOrClearManyToManyBiDirectionalThreadLocalStorage(unsigned number_of_nodes,
+                                                               unsigned number_of_boundary_nodes);
 
     void InitializeUnpackingCache(unsigned number_of_nodes, unsigned number_of_edges);
 };

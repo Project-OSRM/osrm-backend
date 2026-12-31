@@ -61,6 +61,29 @@ test('constructor: throws if given a non-bool shared_memory option', (assert) =>
     /Shared_memory option must be a boolean/);
 });
 
+test('constructor: mmap_memory requires a path', (assert) => {
+  assert.plan(2);
+  assert.throws(() => { new OSRM({mmap_memory: true}); }, /mmap_memory requires a path/);
+  assert.throws(() => { new OSRM({mmap_memory: true, shared_memory: false}); },
+    /mmap_memory requires a path/);
+});
+
+test('constructor: mmap_memory is incompatible with shared memory options', (assert) => {
+  assert.plan(3);
+  assert.throws(() => { new OSRM({dataset_name: 'foo', mmap_memory: true}); },
+    /mmap_memory cannot be used with dataset_name/);
+  assert.throws(() => { new OSRM({path: monaco_path, dataset_name: 'foo', mmap_memory: true}); },
+    /mmap_memory cannot be used with dataset_name/);
+  assert.throws(() => { new OSRM({path: monaco_path, shared_memory: true, mmap_memory: true}); },
+    /mmap_memory cannot be used with shared_memory: true/);
+});
+
+test('constructor: accepts mmap_memory with a path', (assert) => {
+  assert.plan(2);
+  assert.ok(new OSRM({path: monaco_path, mmap_memory: true}));
+  assert.ok(new OSRM({path: monaco_path, mmap_memory: true, shared_memory: false}));
+});
+
 test('constructor: throws if given a non-string/obj argument', (assert) => {
   assert.plan(1);
   assert.throws(() => { new OSRM(true); },
