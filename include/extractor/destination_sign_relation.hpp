@@ -6,7 +6,9 @@
 
 #include <osmium/osm/relation.hpp>
 
+#include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -44,11 +46,11 @@ using DestinationSignMap = std::unordered_map<NodeID, std::vector<DestinationSig
 
 std::optional<InputDestinationSign> parseDestinationSign(const osmium::Relation &relation);
 
-void resolveDestinationSign(const InputDestinationSign &sign,
-                            const std::unordered_map<OSMWayID, NodesOfWay> &ways,
-                            const std::vector<OSMNodeID> &nodes,
-                            StringViewID destination,
-                            DestinationSignMap &signs);
+DestinationSignMap
+resolveDestinationSigns(std::span<const InputDestinationSign> signs,
+                        const std::unordered_map<OSMWayID, NodesOfWay> &ways,
+                        const std::vector<OSMNodeID> &nodes,
+                        const std::function<StringViewID(const std::string &)> &store);
 
 } // namespace osrm::extractor
 

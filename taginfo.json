@@ -438,7 +438,7 @@
             "key": "type",
             "value": "destination_sign",
             "object_types": [ "relation" ],
-            "description": "Signposted destinations for a specific approach and outgoing road."
+            "description": "Signposted destinations for a turn. Distinct signs for the same approach and outgoing road are combined."
         },
         {
             "key": "destination:to",

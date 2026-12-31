@@ -1,8 +1,13 @@
 #include "extractor/destination_sign_relation.hpp"
 #include "extractor/destination_sign.hpp"
 
+#include <boost/assert.hpp>
+
 #include <algorithm>
+#include <map>
 #include <string_view>
+#include <tuple>
+#include <unordered_set>
 
 namespace osrm::extractor
 {
@@ -107,13 +112,49 @@ OSMNodeID adjacentNode(const SignMember &arm,
         return nodes[nodes.size() - 2];
     return SPECIAL_OSM_NODEID;
 }
+
+using SignGroup = std::vector<const InputDestinationSign *>;
+using SignedTurn = std::tuple<NodeID, NodeID, NodeID>;
+
+std::string packSignGroup(const SignGroup &group)
+{
+    BOOST_ASSERT(!group.empty());
+    if (group.size() == 1)
+        return group.front()->pack();
+
+    const auto append = [](std::string &list, std::string_view value, std::string_view separator)
+    {
+        if (value.empty())
+            return;
+        if (!list.empty())
+            list += separator;
+        list += value;
+    };
+
+    std::string display, names, refs, refs_to, names_to;
+    std::unordered_set<std::string> seen;
+    for (const auto *sign : group)
+    {
+        const auto [it, inserted] = seen.insert(sign->pack());
+        if (!inserted)
+            continue;
+        // Keep each sign's reference next to its names in the display text.
+        const auto fields = DestinationSign::unpack(*it);
+        append(display, fields.display, ", ");
+        append(names, fields.names, ";");
+        append(refs, fields.refs, ";");
+        append(refs_to, fields.refs_to, ";");
+        append(names_to, fields.names_to, ";");
+    }
+    return DestinationSign{display, names, refs, refs_to, names_to}.pack();
+}
 } // namespace
 
-void resolveDestinationSign(const InputDestinationSign &sign,
-                            const std::unordered_map<OSMWayID, NodesOfWay> &ways,
-                            const std::vector<OSMNodeID> &nodes,
-                            StringViewID destination,
-                            DestinationSignMap &signs)
+DestinationSignMap
+resolveDestinationSigns(std::span<const InputDestinationSign> signs,
+                        const std::unordered_map<OSMWayID, NodesOfWay> &ways,
+                        const std::vector<OSMNodeID> &nodes,
+                        const std::function<StringViewID(const std::string &)> &store)
 {
     const auto internal = [&](OSMNodeID node) -> NodeID
     {
@@ -122,7 +163,9 @@ void resolveDestinationSign(const InputDestinationSign &sign,
                                                 : static_cast<NodeID>(it - nodes.begin());
     };
 
-    const auto resolve = [&](const SignMember &from, bool any_approach)
+    std::map<SignedTurn, SignGroup> groups;
+    const auto resolve =
+        [&](const InputDestinationSign &sign, const SignMember &from, bool any_approach)
     {
         auto junction = sign.Intersection;
         if (junction == SPECIAL_OSM_NODEID)
@@ -147,12 +190,24 @@ void resolveDestinationSign(const InputDestinationSign &sign,
         if (via == SPECIAL_NODEID || out == SPECIAL_NODEID || out == via || in == via ||
             in == out || (!any_approach && in == SPECIAL_NODEID))
             return;
-        signs[via].push_back({in, out, destination});
+        groups[{via, in, out}].push_back(&sign);
     };
-    if (sign.From.empty())
-        resolve({}, true);
-    for (const auto &from : sign.From)
-        resolve(from, false);
+
+    for (const auto &sign : signs)
+    {
+        if (sign.From.empty())
+            resolve(sign, {}, true);
+        for (const auto &from : sign.From)
+            resolve(sign, from, false);
+    }
+
+    DestinationSignMap result;
+    for (const auto &[turn, group] : groups)
+    {
+        const auto &[via, in, out] = turn;
+        result[via].push_back({in, out, store(packSignGroup(group))});
+    }
+    return result;
 }
 
 } // namespace osrm::extractor
