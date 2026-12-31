@@ -136,6 +136,54 @@ std::vector<RouteStep> makeSteps(const LegGeometry &geometry)
 }
 } // namespace
 
+BOOST_AUTO_TEST_CASE(group_only_unambiguous_consecutive_forks)
+{
+    RouteStep fork{};
+    fork.unique_destination = true;
+    fork.destinations = {"Terminal 2", "Terminal 2", {}, {}};
+    fork.distance = 100;
+    fork.mode = osrm::extractor::TRAVEL_MODE_DRIVING;
+    fork.maneuver.instruction.type = osrm::guidance::TurnType::Fork;
+    fork.intersections.resize(1);
+    std::vector<RouteStep> steps(3, fork);
+    osrm::engine::guidance::groupSignedForks(steps);
+    BOOST_REQUIRE_EQUAL(steps.size(), 3);
+    BOOST_CHECK_EQUAL(steps[0].follow_signs, 3);
+    BOOST_CHECK_EQUAL(steps[1].follow_signs, 0);
+    BOOST_CHECK_EQUAL(steps[2].follow_signs, 0);
+
+    const auto check_separate = [](RouteStep first, RouteStep second)
+    {
+        std::vector<RouteStep> pair{first, second};
+        osrm::engine::guidance::groupSignedForks(pair);
+        BOOST_CHECK_EQUAL(pair[0].follow_signs, 0);
+        BOOST_CHECK_EQUAL(pair[1].follow_signs, 0);
+    };
+    auto other = fork;
+    other.unique_destination = false;
+    check_separate(fork, other);
+    other = fork;
+    other.distance = 100.1;
+    check_separate(other, fork);
+    other = fork;
+    other.intersections.resize(2);
+    check_separate(other, fork);
+    other = fork;
+    other.mode = osrm::extractor::TRAVEL_MODE_CYCLING;
+    check_separate(fork, other);
+    other = fork;
+    other.maneuver.waypoint_type = WaypointType::Arrive;
+    check_separate(fork, other);
+    other = fork;
+    other.maneuver.instruction.type = osrm::guidance::TurnType::Turn;
+    check_separate(fork, other);
+    other = fork;
+    other.destinations = {"Terminal 3", "Terminal 3", {}, {}};
+    check_separate(fork, other);
+    other.destinations = {"Terminal 2", {}, "Terminal 2", {}};
+    check_separate(fork, other);
+}
+
 BOOST_AUTO_TEST_CASE(trim_short_departure_keeps_the_whole_approach)
 {
     LegGeometry geometry;

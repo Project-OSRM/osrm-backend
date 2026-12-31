@@ -22,6 +22,7 @@ function Destination.get_destination(way, is_forward, result)
     result.destination_names = dest or street or ''
     result.destination_refs = ref or ''
     result.destination_refs_to = directional_tag(way, is_forward, 'destination:ref:to') or ''
+    result.destination_names_to = directional_tag(way, is_forward, 'destination:to') or ''
   end
 
   -- Preserve the display text used by existing clients.

@@ -343,6 +343,7 @@ int Extractor::run(ScriptingEnvironment &scripting_environment)
                          edge_based_nodes_container,
                          restriction_graph,
                          string_table,
+                         parsed_osm_data.destination_signs,
                          std::move(parsed_osm_data.turn_lane_map),
                          scripting_environment);
 
@@ -585,6 +586,10 @@ Extractor::ParsedOSMData Extractor::ParseOSMData(ScriptingEnvironment &scripting
             {
                 extractor_callbacks->ProcessManeuverOverride(result);
             }
+            auto &signs = extractor_callbacks->external_memory.input_destination_signs;
+            signs.insert(signs.end(),
+                         results.resulting_destination_signs.begin(),
+                         results.resulting_destination_signs.end());
         });
 
     osmium::TagsFilter tags_filter{false};
@@ -859,6 +864,7 @@ Extractor::ParsedOSMData Extractor::ParseOSMData(ScriptingEnvironment &scripting
     return ParsedOSMData{std::move(turn_lane_map),
                          std::move(extraction_containers.turn_restrictions),
                          std::move(extraction_containers.internal_maneuver_overrides),
+                         std::move(extraction_containers.destination_signs),
                          std::move(osm_coordinates),
                          std::move(extraction_containers.all_edges_annotation_data_list),
                          std::move(extraction_containers.junction_exits)};
@@ -1164,6 +1170,7 @@ void Extractor::ProcessGuidanceTurns(
     const extractor::EdgeBasedNodeDataContainer &edge_based_node_container,
     const RestrictionGraph &restriction_graph,
     const StringTable &string_table,
+    const DestinationSignMap &destination_signs,
     LaneDescriptionMap lane_description_map,
     ScriptingEnvironment &scripting_environment)
 {
@@ -1173,6 +1180,7 @@ void Extractor::ProcessGuidanceTurns(
     osrm::guidance::BearingClassesVector bearing_class_by_node_based_node;
     osrm::guidance::BearingClassesMap bearing_class_hash;
     osrm::guidance::EntryClassesMap entry_class_hash;
+    std::vector<osrm::guidance::TurnSign> turn_signs;
     std::uint32_t connectivity_checksum = 0;
 
     TIMER_START(turn_annotations);
@@ -1192,6 +1200,8 @@ void Extractor::ProcessGuidanceTurns(
                                       unconditional_node_restriction_map,
                                       way_restriction_map,
                                       string_table,
+                                      destination_signs,
+                                      turn_signs,
                                       street_name_suffix_table,
                                       turn_lanes_data,
                                       lane_description_map,
@@ -1215,7 +1225,8 @@ void Extractor::ProcessGuidanceTurns(
         config.GetPath(".osrm.icd").string(),
         IntersectionBearingsContainer{bearing_class_by_node_based_node,
                                       convertIDMapToVector(bearing_class_hash.data)},
-        convertIDMapToVector(entry_class_hash.data));
+        convertIDMapToVector(entry_class_hash.data),
+        turn_signs);
     TIMER_STOP(write_intersections);
     util::Log() << "ok, after " << TIMER_SEC(write_intersections) << "s";
 

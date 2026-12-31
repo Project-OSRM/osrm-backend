@@ -51,6 +51,7 @@ struct ExtractionWay
         destination_names.clear();
         destination_refs.clear();
         destination_refs_to.clear();
+        destination_names_to.clear();
         exits.clear();
         turn_lanes_forward.clear();
         turn_lanes_backward.clear();
@@ -84,6 +85,9 @@ struct ExtractionWay
     void SetDestinationRefsTo(const char *value)
     { detail::maybeSetString(destination_refs_to, value); }
     const char *GetDestinationRefsTo() const { return destination_refs_to.c_str(); }
+    void SetDestinationNamesTo(const char *value)
+    { detail::maybeSetString(destination_names_to, value); }
+    const char *GetDestinationNamesTo() const { return destination_names_to.c_str(); }
     void SetExits(const char *value) { detail::maybeSetString(exits, value); }
     const char *GetExits() const { return exits.c_str(); }
     void SetPronunciation(const char *value) { detail::maybeSetString(pronunciation, value); }
@@ -117,6 +121,7 @@ struct ExtractionWay
     std::string destination_names;
     std::string destination_refs;
     std::string destination_refs_to;
+    std::string destination_names_to;
     std::string exits;
     std::string turn_lanes_forward;
     std::string turn_lanes_backward;

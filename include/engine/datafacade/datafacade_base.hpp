@@ -20,6 +20,7 @@
 
 #include "guidance/turn_bearing.hpp"
 #include "guidance/turn_instruction.hpp"
+#include "guidance/turn_sign.hpp"
 
 #include "util/exception.hpp"
 #include "util/guidance/bearing_class.hpp"
@@ -187,6 +188,9 @@ class BaseDataFacade
     { return {GetDestinationsForID(id), {}, {}, {}}; }
 
     virtual std::string_view GetExitsForID(const StringViewID id) const = 0;
+
+    virtual std::optional<osrm::guidance::TurnSign> GetTurnSign(NodeID, NodeID) const
+    { return std::nullopt; }
 
     virtual bool GetContinueStraightDefault() const = 0;
 

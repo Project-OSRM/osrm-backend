@@ -2,8 +2,10 @@
 #define OSRM_GUIDANCE_GUIDANCE_RUNNER_HPP
 
 #include "guidance/turn_data_container.hpp"
+#include "guidance/turn_sign.hpp"
 
 #include "extractor/compressed_edge_container.hpp"
+#include "extractor/destination_sign_relation.hpp"
 #include "extractor/node_data_container.hpp"
 #include "extractor/node_restriction_map.hpp"
 #include "extractor/obstacles.hpp"
@@ -34,6 +36,8 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                    const extractor::RestrictionMap &node_restriction_map,
                    const extractor::WayRestrictionMap &way_restriction_map,
                    const extractor::StringTable &string_table,
+                   const extractor::DestinationSignMap &destination_signs,
+                   std::vector<TurnSign> &turn_signs,
                    const extractor::SuffixTable &suffix_table,
                    const extractor::TurnLanesIndexedArray &turn_lanes_data,
                    extractor::LaneDescriptionMap &lane_description_map,

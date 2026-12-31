@@ -78,6 +78,8 @@ struct RouteStep
     std::size_t geometry_end;
     std::vector<IntermediateIntersection> intersections;
     bool is_left_hand_driving;
+    bool unique_destination = false;
+    unsigned follow_signs = 0;
 
     // remove all information from the route step, marking it as invalid (used to indicate empty
     // steps to be removed).
@@ -132,6 +134,8 @@ inline void RouteStep::Invalidate()
     intersections.clear();
     intersections.push_back(getInvalidIntersection());
     is_left_hand_driving = false;
+    unique_destination = false;
+    follow_signs = 0;
 }
 
 // Elongate by another step in front
@@ -185,6 +189,7 @@ inline RouteStep &RouteStep::AdaptStepSignage(const RouteStep &origin)
     name = origin.name;
     pronunciation = origin.pronunciation;
     destinations = origin.destinations;
+    unique_destination = false;
     exits = origin.exits;
     ref = origin.ref;
 

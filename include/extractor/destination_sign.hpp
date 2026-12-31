@@ -16,15 +16,16 @@ struct DestinationSign
     std::string_view names;
     std::string_view refs;
     std::string_view refs_to;
+    std::string_view names_to{};
 
     // OSM tag values cannot contain NUL. Keep the existing five string-table slots
     // per record and pay for the additional fields only on ways with sign data.
     std::string pack() const
     {
         std::string result{display};
-        if (!names.empty() || !refs.empty() || !refs_to.empty())
+        if (!names.empty() || !refs.empty() || !refs_to.empty() || !names_to.empty())
         {
-            for (const auto field : {names, refs, refs_to})
+            for (const auto field : {names, refs, refs_to, names_to})
             {
                 result.push_back('\0');
                 result.append(field);
@@ -45,7 +46,7 @@ struct DestinationSign
             data.remove_prefix(end == std::string_view::npos ? data.size() : end + 1);
             return field;
         };
-        return {next(), next(), next(), data};
+        return {next(), next(), next(), next(), data};
     }
 
     static std::vector<std::string_view> split(std::string_view list)

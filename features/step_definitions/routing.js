@@ -34,6 +34,7 @@ When(/^I check destination signs in JSON and FlatBuffers$/, async function (tabl
         ['destination_names', 'destinationNames'],
         ['destination_refs', 'destinationRefs'],
         ['destination_refs_to', 'destinationRefsTo'],
+        ['destination_names_to', 'destinationNamesTo'],
       ]) {
         const expected = row[key] ? JSON.parse(row[key]) : undefined;
         assert.deepEqual(step[key], expected, `${context}, ${key}`);
@@ -42,6 +43,21 @@ When(/^I check destination signs in JSON and FlatBuffers$/, async function (tabl
       }
     });
   }
+});
+
+When(/^I check the signed fork group from (\w) to (\w) in FlatBuffers$/, async function (from, to) {
+  const nodes = [from, to].map(name => this.findNodeByName(name));
+  const body = await new Promise((resolve, reject) => {
+    this.requestRoute(nodes, [], [], { output: 'flatbuffers' }, (err, res, data) => {
+      if (err) return reject(err);
+      resolve(data);
+    });
+  });
+  const bytes = new flatbuffers.ByteBuffer(Buffer.from(body, 'latin1'));
+  const leg = osrm.engine.api.fbresult.FBResult.getRootAsFBResult(bytes).routes(0).legs(0);
+  assert.equal(leg.stepsLength(), 4);
+  assert.deepEqual([0, 1, 2, 3].map(i => leg.steps(i).followSigns()), [0, 2, 0, 0]);
+  assert.equal(leg.steps(2).destinationNames(0), 'Terminal 2');
 });
 
 // Runs routing test multiple times for performance testing

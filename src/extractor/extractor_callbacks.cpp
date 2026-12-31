@@ -315,7 +315,8 @@ void ExtractorCallbacks::ProcessWay(const osmium::Way &input_way, const Extracti
     const auto destinations = DestinationSign{parsed_way.destinations,
                                               parsed_way.destination_names,
                                               parsed_way.destination_refs,
-                                              parsed_way.destination_refs_to}
+                                              parsed_way.destination_refs_to,
+                                              parsed_way.destination_names_to}
                                   .pack();
     const auto GetNameID = [this, &parsed_way, &destinations](bool is_forward) -> StringViewID
     {

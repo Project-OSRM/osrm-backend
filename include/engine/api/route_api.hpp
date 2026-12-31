@@ -664,6 +664,7 @@ class RouteAPI : public BaseAPI
         const auto destination_names = make_destinations(step.destinations.names);
         const auto destination_refs = make_destinations(step.destinations.refs);
         const auto destination_refs_to = make_destinations(step.destinations.refs_to);
+        const auto destination_names_to = make_destinations(step.destinations.names_to);
 
         flatbuffers::Offset<flatbuffers::String> exists_string;
         if (!step.exits.empty())
@@ -725,6 +726,8 @@ class RouteAPI : public BaseAPI
         stepBuilder.add_destination_names(destination_names);
         stepBuilder.add_destination_refs(destination_refs);
         stepBuilder.add_destination_refs_to(destination_refs_to);
+        stepBuilder.add_destination_names_to(destination_names_to);
+        stepBuilder.add_follow_signs(step.follow_signs);
         stepBuilder.add_exits(exists_string);
         stepBuilder.add_rotary_name(rotary_name_string);
         stepBuilder.add_rotary_pronunciation(rotary_pronunciation_string);
@@ -1089,6 +1092,7 @@ class RouteAPI : public BaseAPI
                                                                   leg_geometry,
                                                                   phantoms.source_phantom,
                                                                   phantoms.target_phantom);
+                    guidance::groupSignedForks(leg.steps);
                     leg_geometry = guidance::resyncGeometry(std::move(leg_geometry), leg.steps);
                 }
             }
