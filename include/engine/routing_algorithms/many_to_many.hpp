@@ -19,10 +19,6 @@ namespace osrm::engine::routing_algorithms
 {
 namespace
 {
-// The table's counterpart of requiresForwardForce and requiresBackwardForce.
-// Those compare rounded weights, which tie when two points sit within one
-// weight unit, so compare positions on the geometry instead. Called only when
-// both searches are still on their seeds at node, with zero graph weight.
 inline bool isSourceDownstream(const NodeID node,
                                const PhantomNodeCandidates &sources,
                                const PhantomNodeCandidates &targets)
@@ -49,13 +45,7 @@ inline bool isSourceDownstream(const NodeID node,
 
     // Both phantoms lie on node, so they share its direction of travel.
     const bool forward = source->IsValidForwardSource() && source->forward_segment_id.id == node;
-    const auto position = [forward](const PhantomNode &phantom)
-    {
-        return std::make_pair(forward ? phantom.forward_order_segment
-                                      : phantom.reverse_order_segment,
-                              phantom.order_ratio);
-    };
-    return forward ? position(*source) > position(*target) : position(*source) < position(*target);
+    return source->isDownstreamOf(*target, forward);
 }
 
 struct NodeBucket
