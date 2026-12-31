@@ -452,7 +452,9 @@ Tag                   | Notes
 ----------------------|------------------------------
 `name`                | Primary name of the way
 `name:pronunciation`  | Pronunciation hint for text-to-speech
-`ref`                 | Road reference number (e.g., "A1", "I-95")
+`ref`                 | Road reference number (e.g., "A1", "I-95"). Applies to both directions unless overridden.
+`ref:forward`         | Overrides `ref` when traveling in the order of the way's nodes.
+`ref:backward`        | Overrides `ref` when traveling in the reverse order of the way's nodes.
 `junction:ref`        | Exit or junction reference number
 
 For unnamed sidewalks and sidepaths (where `highway=footway`, `highway=cycleway`, or `highway=path`), the function also supports fallback name tags when the way is marked as a sidepath:
