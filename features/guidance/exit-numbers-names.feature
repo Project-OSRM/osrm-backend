@@ -44,6 +44,11 @@ Feature: Exit Numbers and Names
             | waypoints | route                      | turns                               | exits    |
             | a,f       | MainRoad,ExitRamp,ExitRamp | depart,off ramp slight right,arrive | ,10; 12, |
 
+       When I check step references in JSON and FlatBuffers
+            | from | to | step | exits  | exit_refs   |
+            | a    | f  | 1    | 10; 12 | ["10","12"] |
+            | a    | f  | 2    |        |             |
+
 
     Scenario: Exit number on the ways after the motorway junction, multiple exits
         Given the node map

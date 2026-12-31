@@ -187,18 +187,25 @@ util::json::Object makeRouteStep(guidance::RouteStep step, util::json::Value geo
         route_step.values.emplace("pronunciation", step.pronunciation);
     if (!step.destinations.display.empty())
         route_step.values.emplace("destinations", std::string(step.destinations.display));
-    const auto add_destinations = [&](std::string_view key, std::string_view list)
+    const auto add_list = [&](std::string_view key, std::string_view list)
     {
+        if (list.empty())
+            return;
+        const auto labels = extractor::DestinationSign::split(list);
+        if (labels.empty())
+            return;
         util::json::Array values;
-        for (const auto value : extractor::DestinationSign::split(list))
+        values.values.reserve(labels.size());
+        for (const auto value : labels)
             values.values.emplace_back(std::string(value));
-        if (!values.values.empty())
-            route_step.values.emplace(key, std::move(values));
+        route_step.values.emplace(key, std::move(values));
     };
-    add_destinations("destination_names", step.destinations.names);
-    add_destinations("destination_refs", step.destinations.refs);
-    add_destinations("destination_refs_to", step.destinations.refs_to);
-    add_destinations("destination_names_to", step.destinations.names_to);
+    add_list("refs", step.ref);
+    add_list("exit_refs", step.exits);
+    add_list("destination_names", step.destinations.names);
+    add_list("destination_refs", step.destinations.refs);
+    add_list("destination_refs_to", step.destinations.refs_to);
+    add_list("destination_names_to", step.destinations.names_to);
     if (step.follow_signs > 0)
         route_step.values.emplace("follow_signs", static_cast<double>(step.follow_signs));
     if (!step.exits.empty())
