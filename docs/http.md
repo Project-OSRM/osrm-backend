@@ -77,9 +77,9 @@ curl 'http://router.project-osrm.org/route/v1/driving/polyline(ofp_Ik_vpAilAyu@t
 
 ### POST requests with a JSON body
 
-In addition to encoding coordinates and options in the URL (`GET`), the `route`, `table` and
-`match` services accept a `POST` request whose body is a JSON object. This avoids URL/header
-length limits for requests with many coordinates.
+In addition to encoding coordinates and options in the URL (`GET`), the `route`, `table`,
+`match` and `nearest` services accept a `POST` request whose body is a JSON object. This avoids
+URL/header length limits for requests with many coordinates.
 
 ```endpoint
 POST /{service}/{version}/{profile}
