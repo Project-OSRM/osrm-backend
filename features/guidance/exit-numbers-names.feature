@@ -132,3 +132,29 @@ Feature: Exit Numbers and Names
             | Farragut |      | ,12,     |
             | Farragut | 12B  | ,12B,12B |
             | Crossway |      | ,,       |
+
+    Scenario Outline: Compare the exit numbers on consecutive ramp segments
+        Given a grid size of 150 meters
+        Given the node map
+            """
+            a-b-c
+            """
+
+        And the ways
+            | nodes | highway       | name | junction:ref |
+            | ab    | motorway_link |      | <first>      |
+            | bc    | motorway_link |      | <second>     |
+
+        When I route I should get
+            | waypoints | turns   | exits   |
+            | a,c       | <turns> | <exits> |
+
+        Examples:
+            | first  | second     | turns                           | exits                 |
+            | 03;12A | 12A;03     | depart,arrive                   | 03; 12A,12A; 03       |
+            | 03;12A | 12A; ;03   | depart,arrive                   | 03; 12A,12A; ; 03     |
+            | 03;12A | 12A;03;03  | depart,arrive                   | 03; 12A,12A; 03; 03   |
+            | 03;12A | 03         | depart,new name straight,arrive | 03; 12A,03,03         |
+            | 03     | 03;12A     | depart,new name straight,arrive | 03,03; 12A,03; 12A    |
+            | 03;12A | 03;12      | depart,new name straight,arrive | 03; 12A,03; 12,03; 12 |
+            | 03     | 3          | depart,new name straight,arrive | 03,3,3                |
