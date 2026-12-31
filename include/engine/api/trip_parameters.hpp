@@ -70,6 +70,8 @@ struct TripParameters : public RouteParameters
     bool roundtrip = true;
     bool skip_unreachable = false;
 
+    bool operator==(const TripParameters &) const = default;
+
     bool IsValid() const { return RouteParameters::IsValid(); }
 };
 } // namespace osrm::engine::api

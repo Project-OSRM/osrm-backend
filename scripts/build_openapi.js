@@ -9,14 +9,17 @@
 //   - JSON POST keys and accepted value shapes (src/server/api/json_parameters_parser.cpp)
 //   - server limits and their defaults (src/tools/routed.cpp, program_options default_value)
 //   - the zoom levels of the tile service (include/engine/api/tile_parameters.hpp)
-// What comes from docs/openapi/descriptions.yaml: prose, examples and which limit applies where.
+//   - which options need one element per coordinate (IsValid() in include/engine/api/*_parameters.hpp)
+// What comes from docs/openapi/descriptions.yaml: prose, examples, defaults, which limit applies where
+// and the value constraints that the C++ code checks after parsing.
 //
-// It also writes unit_tests/fixtures/openapi_parameter_cases.json, which the server-tests use to feed
-// every documented value through the real parsers.
+// It also writes unit_tests/fixtures/openapi_parameter_cases.json, which the server-tests use to check
+// the documented values, defaults and bounds against the real parsers and their validation.
 //
 // Usage:
 //   node scripts/build_openapi.js           write the generated files
 //   node scripts/build_openapi.js --check   fail if the committed files are out of date
+//   --root=DIR                              read and write another source tree (used by the tests)
 // Both modes fail when a parameter has no description or the descriptions file has stale entries.
 
 import { readFileSync, writeFileSync, readdirSync } from 'fs';
@@ -24,7 +27,8 @@ import { dirname, join, relative } from 'path';
 import { fileURLToPath } from 'url';
 import YAML from 'yaml';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT =
+  process.argv.find((a) => a.startsWith('--root='))?.slice('--root='.length) || join(dirname(fileURLToPath(import.meta.url)), '..');
 const SPEC_FILE = 'docs/openapi.yaml';
 const DESCRIPTIONS_FILE = 'docs/openapi/descriptions.yaml';
 const CASES_FILE = 'unit_tests/fixtures/openapi_parameter_cases.json';
@@ -121,16 +125,21 @@ function skipAngles(src, open) {
 // Boost.Spirit X3 grammar extraction
 // ---------------------------------------------------------------------------------------------
 
+const UINT32 = { minimum: 0, maximum: 4294967295 };
+const INT32 = { minimum: -2147483648, maximum: 2147483647 };
+
+// Integer parsers reject values that do not fit their C++ type. 64-bit types get no maximum: it
+// cannot be written exactly as a JavaScript number.
 const PRIMITIVES = {
-  'x3::bool_': 'bool',
-  'x3::uint_': 'uint',
-  'x3::ushort_': 'uint',
-  'x3::ulong_': 'uint',
-  'x3::short_': 'int',
-  'x3::int_': 'int',
-  'x3::long_': 'int',
-  'x3::double_': 'real',
-  'x3::float_': 'real',
+  'x3::bool_': { prim: 'bool' },
+  'x3::uint_': { prim: 'uint', bounds: UINT32 },
+  'x3::ushort_': { prim: 'uint', bounds: { minimum: 0, maximum: 65535 } },
+  'x3::ulong_': { prim: 'uint', bounds: { minimum: 0 } },
+  'x3::short_': { prim: 'int', bounds: { minimum: -32768, maximum: 32767 } },
+  'x3::int_': { prim: 'int', bounds: INT32 },
+  'x3::long_': { prim: 'int' },
+  'x3::double_': { prim: 'real' },
+  'x3::float_': { prim: 'real' },
 };
 
 // Declarations, keyed by fully qualified name. Values are { file, ns, kind, ... }.
@@ -191,7 +200,7 @@ function loadGrammarFile(file) {
   const typed = /(?:inline\s+)?const\s+x3::(real|uint|int)_parser<[^;]*?>\s+(\w+)\s*\{\s*\}/g;
   for (let m; (m = typed.exec(src)); ) {
     const ns = namespaceAt(nsEvents, m.index);
-    decls.set(`${ns}::${m[2]}`, { file, ns, name: m[2], kind: 'prim', prim: m[1] === 'real' ? 'real' : m[1] });
+    decls.set(`${ns}::${m[2]}`, { file, ns, name: m[2], kind: 'prim', prim: m[1], ...(m[1] === 'uint' ? { bounds: { minimum: 0 } } : {}) });
   }
 }
 
@@ -299,7 +308,7 @@ function parseExpression(text, where) {
       expect(']');
       node = { t: 'repeat', n: count.t === 'num' ? count.v : resolveConstant(count.v), x: inner };
     } else if (tk.t === 'id' && PRIMITIVES[tk.v]) {
-      node = { t: 'prim', prim: PRIMITIVES[tk.v] };
+      node = { t: 'prim', ...PRIMITIVES[tk.v] };
     } else if (tk.t === 'id' && tk.v.startsWith('x3::')) {
       die(`${where}: unsupported X3 construct ${tk.v}`);
     } else if (tk.t === 'id') {
@@ -420,7 +429,7 @@ function resolve(node, ns) {
   case 'ref': {
     const d = lookup(node.name, ns);
     if (d.kind === 'symbols') return { t: 'symbols', name: d.name, keys: d.keys };
-    if (d.kind === 'prim') return { t: 'prim', prim: d.prim };
+    if (d.kind === 'prim') return { t: 'prim', prim: d.prim, ...(d.bounds ? { bounds: d.bounds } : {}) };
     return { ...resolve(declAst(d), d.ns), rule: d.name };
   }
   case 'alt':
@@ -442,6 +451,28 @@ function resolve(node, ns) {
   }
 }
 
+// Regular expression for the decimal integers 0..max, without leading zeros.
+function upToRegex(max) {
+  const digits = String(max);
+  const range = (from, to) => (from === to ? from : `[${from}-${to}]`);
+  const any = (n) => (n === 0 ? '' : n === 1 ? '[0-9]' : `[0-9]{${n}}`);
+  const options = [digits];
+  for (let k = digits.length - 1; k >= 0; k--) {
+    // same length, equal up to digit k and smaller there
+    const lowest = k === 0 && digits.length > 1 ? '1' : '0';
+    if (digits[k] > lowest) options.push(digits.slice(0, k) + range(lowest, String(digits[k] - 1)) + any(digits.length - k - 1));
+  }
+  if (digits.length === 2) options.push('[0-9]');
+  else if (digits.length > 2) options.push(`[0-9]{1,${digits.length - 1}}`);
+  return `(?:${options.join('|')})`;
+}
+
+function integerRegex({ prim, bounds = {} }) {
+  const bounded = bounds.minimum === 0 && bounds.maximum !== undefined;
+  if (prim === 'uint') return bounded ? `0*${upToRegex(bounds.maximum)}` : '[0-9]+';
+  return bounded ? `(?:\\+?0*${upToRegex(bounds.maximum)}|-0+)` : '[+-]?[0-9]+';
+}
+
 // Regular expression for the language a (resolved) node accepts. Spirit is a PEG parser, so for
 // a few inputs the regex is slightly more permissive than the grammar; it never rejects input
 // the grammar accepts.
@@ -457,8 +488,8 @@ function toRegex(node) {
   case 'prim':
     return {
       bool: '(?:true|false)',
-      uint: '[0-9]+',
-      int: '[+-]?[0-9]+',
+      uint: integerRegex(node),
+      int: integerRegex(node),
       real: '[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)',
     }[node.prim];
   case 'charset':
@@ -469,7 +500,7 @@ function toRegex(node) {
     return `(?:${node.items.map(toRegex).join('|')})`;
   case 'list': {
     const item = toRegex(node.x);
-    return `(?:${item})(?:${toRegex(node.sep)}(?:${item}))*`;
+    return `(?:${item})(?:${toRegex(node.sep)}(?:${item}))${node.minItems > 1 ? `{${node.minItems - 1},}` : '*'}`;
   }
   case 'opt':
     return `(?:${toRegex(node.x)})?`;
@@ -524,9 +555,9 @@ function valueSchema(node) {
   case 'prim':
     return {
       bool: { type: 'boolean' },
-      uint: { type: 'integer', minimum: 0 },
-      int: { type: 'integer' },
-      real: { type: 'number' },
+      uint: { type: 'integer', ...node.bounds },
+      int: { type: 'integer', ...node.bounds },
+      real: { type: 'number', ...node.bounds },
     }[node.prim];
   case 'alt': {
     const variants = [];
@@ -553,6 +584,90 @@ function valueSchema(node) {
   }
   default:
     return { type: 'string', pattern: `^${toRegex(node)}$` };
+  }
+}
+
+// Applies a constraint from the descriptions file to a grammar node:
+//   minimum, maximum, exclusiveMinimum   bounds of a number
+//   minItems                             shortest list
+//   elements                             bounds of each number in a tuple, e.g. "value,range"
+function constrainNode(node, constraint, where) {
+  const { minItems, elements, ...bounds } = constraint;
+  let applied = false;
+  const visit = (n, tuple) => {
+    if (n.t === 'prim' && n.prim !== 'bool') {
+      const extra = tuple ? tuple.shift() : bounds;
+      if (!extra || !Object.keys(extra).length) return n;
+      applied = true;
+      return { ...n, bounds: { ...n.bounds, ...extra } };
+    }
+    if (n.t === 'list') {
+      const x = visit(n.x, elements ? [...elements] : tuple);
+      if (minItems) applied = true;
+      return { ...n, x, ...(minItems ? { minItems } : {}) };
+    }
+    if (n.items) return { ...n, items: n.items.map((x) => visit(x, tuple)) };
+    if (n.x) return { ...n, x: visit(n.x, tuple) };
+    return n;
+  };
+  const out = visit(node);
+  if (!applied) die(`${where}: constraint does not apply to the grammar`);
+  return out;
+}
+
+// The same for a JSON schema extracted from the POST parser.
+function constrainSchema(schema, constraint, where) {
+  const { minItems, elements, ...bounds } = constraint;
+  let applied = false;
+  const tuple = (s) => {
+    if (s.anyOf) return { ...s, anyOf: s.anyOf.map(tuple) };
+    if (s.type !== 'array' || s.minItems !== elements.length) return s;
+    applied = true;
+    return { ...s, prefixItems: elements.map((e) => ({ ...s.items, ...e })), items: false };
+  };
+  const visit = (s) => {
+    if (s.anyOf) return { ...s, anyOf: s.anyOf.map(visit) };
+    if (s.type === 'array') {
+      const out = { ...s };
+      if (minItems) {
+        out.minItems = minItems;
+        applied = true;
+      }
+      if (elements) out.items = tuple(s.items);
+      return out;
+    }
+    if (!['integer', 'number'].includes(s.type) || !Object.keys(bounds).length) return s;
+    applied = true;
+    return { ...s, ...bounds };
+  };
+  const out = visit(schema);
+  if (!applied) die(`${where}: constraint does not apply to the JSON shape`);
+  return out;
+}
+
+// All constraints on one parameter of a service, merged.
+function constraintFor(desc, service, parameter) {
+  const hits = (desc.constraints || []).filter((c) => c.parameter === parameter && (!c.services || c.services.includes(service)));
+  if (!hits.length) return null;
+  const merged = Object.assign({}, ...hits);
+  delete merged.parameter;
+  delete merged.services;
+  return merged;
+}
+
+function applyConstraints(model, desc) {
+  for (const svc of model.services) {
+    if (svc.tile) continue;
+    const coordinates = constraintFor(desc, svc.name, 'coordinates');
+    if (coordinates) svc.get.coordinates = constrainNode(svc.get.coordinates, coordinates, `${svc.name}.coordinates (get)`);
+    for (const [name, node] of svc.get.params) {
+      const c = constraintFor(desc, svc.name, name);
+      if (c) svc.get.params.set(name, constrainNode(node, c, `${svc.name}.${name} (get)`));
+    }
+    for (const [name, info] of svc.json || []) {
+      const c = constraintFor(desc, svc.name, name);
+      if (c) svc.json.set(name, { ...info, schema: constrainSchema(info.schema, c, `${svc.name}.${name} (post)`) });
+    }
   }
 }
 
@@ -585,10 +700,35 @@ function analyzeRootRule(rootDecl) {
 // JSON POST parser extraction
 // ---------------------------------------------------------------------------------------------
 
+// The only ways the JSON parser may look at a value. Anything else, e.g. HasMember("x") or doc["x"],
+// could read an option that jsonKeys() below does not see, so it stops the generation.
+const RAPIDJSON_METHODS = new Set([
+  'FindMember', 'MemberEnd', 'Size', 'Parse', 'HasParseError', 'GetParseError',
+  'IsNull', 'IsBool', 'IsInt', 'IsUint', 'IsUint64', 'IsNumber', 'IsString', 'IsArray', 'IsObject',
+  'GetBool', 'GetInt', 'GetUint', 'GetUint64', 'GetDouble', 'GetString', 'GetStringLength', 'GetArray',
+]);
+const RAPIDJSON_NAMES = new Set(['Value', 'Document', 'GetParseError_En', 'kParseIterativeFlag']);
+
+function checkJsonAccess(file, src) {
+  const reject = (m, what) =>
+    die(`${file}:${src.slice(0, m.index).split('\n').length}: unsupported JSON access ${what}; read options with FindMember("name")`);
+  for (const m of src.matchAll(/(?:\.|->)\s*([A-Z]\w*)\s*(?:<[^<>()]*>\s*)?\(/g)) {
+    if (!RAPIDJSON_METHODS.has(m[1])) reject(m, `${m[1]}()`);
+  }
+  for (const m of src.matchAll(/\b(?:rj|rapidjson)::(\w+)/g)) {
+    if (!RAPIDJSON_NAMES.has(m[1])) reject(m, m[0]);
+  }
+  for (const m of src.matchAll(/FindMember\s*\((?!"(?:\\.|[^"\\])*"\))[^)]*\)/g)) reject(m, m[0]);
+  // subscripts: only tuple elements such as value[0]
+  const blank = src.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (l) => l[0] + '_'.repeat(l.length - 2) + l[0]);
+  for (const m of blank.matchAll(/[\w)\]]+\s*\[(?!\s*\d+\s*\])[^\]]*\]/g)) reject(m, src.slice(m.index, m.index + m[0].length));
+}
+
 // Splits json_parameters_parser.cpp into functions: helpers (by name) and parseJSONParameters
 // specializations (by parameter type).
 function loadJsonParser(file) {
   const src = stripComments(read(file));
+  checkJsonAccess(file, src);
   const helpers = new Map();
   const specializations = new Map();
   const re = /(?:^|\n)\s*(?:template\s*<>\s*)?((?:std::optional<[\w:]+>|bool|std::nullopt_t|[\w:]+))\s+(\w+)\s*\(([^)]*)\)\s*\{/g;
@@ -606,6 +746,9 @@ function loadJsonParser(file) {
     }
     re.lastIndex = bodyEnd;
   }
+  const count = (text) => text.split('FindMember(').length - 1;
+  const found = [...helpers.values(), ...specializations.values()].reduce((n, f) => n + count(f.body), 0);
+  if (found !== count(src)) die(`${file}: ${count(src) - found} FindMember() calls are outside the functions that were recognized`);
   return { file, helpers, specializations };
 }
 
@@ -671,9 +814,10 @@ function analyzeValueCode(code, bindings, levels, jsonParser, lambdas = new Map(
   // calls into helpers: helper(R, ...) or helper({R.GetString(), ...})
   for (const m of code.matchAll(/\b(\w+)\s*\(\s*(\{\s*)?([\w>-]+)(?:\.GetString\(\))?/g)) {
     const helper = lambdas.get(m[1]) || jsonParser.helpers.get(m[1]);
-    if (!helper || ['parseBaseParameters', 'parseRouteParameters', 'parseDocument', 'fail', 'failOpt'].includes(m[1])) continue;
+    if (!helper || ['parseDocument', 'fail', 'failOpt'].includes(m[1])) continue;
     const r = receiver(m[3]);
     if (r === null) continue;
+    if (helper.body.includes('FindMember(')) die(`${jsonParser.file}: ${m[1]}() reads members of a nested object, which is not supported`);
     analyzeValueCode(helper.body, new Map([[helper.params[0], r]]), levels, jsonParser, lambdas);
   }
 }
@@ -685,8 +829,9 @@ function levelSchema(levels, n) {
   const has = (c) => lv.checks.has(c);
   if (has('Null')) variants.push({ type: 'null' });
   if (has('Bool')) variants.push({ type: 'boolean' });
-  if (has('Uint') || has('Uint64')) variants.push({ type: 'integer', minimum: 0 });
-  else if (has('Int')) variants.push({ type: 'integer' });
+  if (has('Uint64')) variants.push({ type: 'integer', minimum: 0 });
+  else if (has('Uint')) variants.push({ type: 'integer', ...UINT32 });
+  else if (has('Int')) variants.push({ type: 'integer', ...INT32 });
   if (has('Number')) variants.push({ type: 'number' });
   if (has('String') || lv.strings.size || lv.prefixes.size) {
     const s = { type: 'string' };
@@ -715,11 +860,10 @@ function levelSchema(levels, n) {
 // Returns Map(key -> { schema, required }) for one parameter type, following helper calls.
 function jsonKeys(jsonParser, body, seen = new Set()) {
   const keys = new Map();
-  for (const callee of ['parseBaseParameters', 'parseRouteParameters']) {
-    if (new RegExp(`\\b${callee}\\s*\\(`).test(body) && !seen.has(callee)) {
-      seen.add(callee);
-      for (const [k, v] of jsonKeys(jsonParser, jsonParser.helpers.get(callee).body, seen)) keys.set(k, v);
-    }
+  for (const [callee, helper] of jsonParser.helpers) {
+    if (!helper.body.includes('FindMember(') || seen.has(callee) || !new RegExp(`\\b${callee}\\s*\\(`).test(body)) continue;
+    seen.add(callee);
+    for (const [k, v] of jsonKeys(jsonParser, helper.body, seen)) keys.set(k, v);
   }
   const finds = [...body.matchAll(/FindMember\("((?:\\.|[^"\\])*)"\)/g)];
   finds.forEach((m, idx) => {
@@ -812,11 +956,10 @@ function buildModel() {
       // zoom limits from TileParameters::IsValid
       const zoom = /\bz\s*<\s*(\d+)\s*&&\s*z\s*>=\s*(\d+)\s*;/.exec(stripComments(read('include/engine/api/tile_parameters.hpp')));
       if (!zoom) die('cannot find the zoom limits in TileParameters::IsValid');
-      svc.tile = {
-        node: tile,
-        fields: adapt[1].split(',').map((s) => s.trim()),
-        ranges: { z: { minimum: Number(zoom[2]), maximum: Number(zoom[1]) - 1 } },
-      };
+      const z = { minimum: Number(zoom[2]), maximum: Number(zoom[1]) - 1 };
+      // the largest x and y at the highest zoom level
+      const column = { minimum: 0, maximum: 2 ** z.maximum - 1 };
+      svc.tile = { node: tile, fields: adapt[1].split(',').map((s) => s.trim()), ranges: { x: column, y: column, z } };
       continue;
     }
     svc.get = analyzeRootRule(root);
@@ -827,7 +970,18 @@ function buildModel() {
     }
   }
   const profile = resolve({ t: 'ref', name: 'profile' }, '');
-  return { services, profile, routed: loadRoutedOptions() };
+  return { services, profile, routed: loadRoutedOptions(), perCoordinate: loadPerCoordinateOptions() };
+}
+
+// Options whose size IsValid() compares with the number of coordinates. The members are named like
+// the options.
+function loadPerCoordinateOptions() {
+  const names = new Set();
+  for (const file of listFiles('include/engine/api').filter((f) => f.endsWith('_parameters.hpp'))) {
+    for (const m of stripComments(read(file)).matchAll(/(\w+)\.empty\(\)\s*\|\|\s*\1\.size\(\)\s*==\s*coordinates\.size\(\)/g)) names.add(m[1]);
+  }
+  if (!names.size) die('cannot find the options with one element per coordinate in IsValid()');
+  return names;
 }
 
 function sortObject(obj) {
@@ -887,6 +1041,16 @@ function checkDescriptions(model, desc) {
     for (const name of Object.keys(params)) {
       const p = codeParams.get(name);
       if (!p || (!p.get.has(svcName) && !p.post.has(svcName))) fail(`${DESCRIPTIONS_FILE}: stale override ${svcName}.${name}`);
+    }
+  }
+
+  for (const c of desc.constraints || []) {
+    const services = c.services || [...(codeParams.get(c.parameter)?.get || []), ...(codeParams.get(c.parameter)?.post || [])];
+    if (!services.length) fail(`${DESCRIPTIONS_FILE}: constraint on unknown parameter '${c.parameter}'`);
+    for (const name of services) {
+      const svc = model.services.find((s) => s.name === name);
+      const known = svc && !svc.tile && (c.parameter === 'coordinates' || svc.get.params.has(c.parameter) || svc.json?.has(c.parameter));
+      if (!known) fail(`${DESCRIPTIONS_FILE}: stale constraint on ${name}.${c.parameter}`);
     }
   }
 
@@ -950,11 +1114,25 @@ function matchesSchema(schema, value) {
     return typeof value === 'boolean';
   case 'integer':
   case 'number':
-    return typeof value === 'number' && (schema.type === 'number' || Number.isInteger(value)) && value >= (schema.minimum ?? -Infinity);
+    return (
+      typeof value === 'number' &&
+      (schema.type === 'number' || Number.isInteger(value)) &&
+      value >= (schema.minimum ?? -Infinity) &&
+      value <= (schema.maximum ?? Infinity) &&
+      value > (schema.exclusiveMinimum ?? -Infinity)
+    );
   case 'string':
     return typeof value === 'string' && (!schema.pattern || new RegExp(schema.pattern).test(value));
   case 'array':
-    return Array.isArray(value) && value.every((v) => matchesSchema(schema.items, v));
+    return (
+      Array.isArray(value) &&
+      value.length >= (schema.minItems ?? 0) &&
+      value.length <= (schema.maxItems ?? Infinity) &&
+      value.every((v, i) => {
+        const item = schema.prefixItems?.[i] ?? schema.items;
+        return item !== false && matchesSchema(item, v);
+      })
+    );
   default:
     return die(`cannot validate a value of type ${schema.type}`);
   }
@@ -1211,7 +1389,8 @@ function isClosed(schema) {
   if (schema.anyOf) return schema.anyOf.every(isClosed);
   if (schema['x-osrm-list']) return isClosed(schema['x-osrm-list'].items);
   if (schema.type === 'string') return Boolean(schema.enum);
-  return ['boolean', 'integer', 'number', 'null'].includes(schema.type) || (schema.type === 'array' && isClosed(schema.items));
+  if (schema.type === 'array') return (schema.prefixItems || [schema.items]).every(isClosed);
+  return ['boolean', 'integer', 'number', 'null'].includes(schema.type);
 }
 
 // JSON values a schema documents: enum members, booleans, arrays of a documented item.
@@ -1224,42 +1403,195 @@ function documentedJsonValues(schema) {
   return out;
 }
 
-function buildCases(spec) {
+const variantsOf = (schema) => (schema.anyOf ? schema.anyOf.flatMap(variantsOf) : [schema]);
+
+// The schema of the numbers in an option: the option itself, or the items of a list of numbers.
+function numberSchema(schema) {
+  for (const s of variantsOf(schema)) {
+    if (s.type === 'integer' || s.type === 'number') return { schema: s, list: false };
+    const items = s['x-osrm-list']?.items || (s.type === 'array' && s.items);
+    if (items && ['integer', 'number'].includes(items.type)) return { schema: items, list: true };
+  }
+  return null;
+}
+
+// [value, expectation] pairs on both sides of each bound of a number schema.
+function boundaryNumbers(schema) {
+  const out = [];
+  if (schema.exclusiveMinimum !== undefined) out.push([schema.exclusiveMinimum + 0.001, 'valid'], [schema.exclusiveMinimum, 'rejected']);
+  if (schema.minimum !== undefined) out.push([schema.minimum, 'valid'], [schema.minimum - 1, 'rejected']);
+  if (schema.maximum !== undefined) out.push([schema.maximum, 'valid'], [schema.maximum + 1, 'rejected']);
+  return out;
+}
+
+// [tuple, expectation] pairs that put each element of a tuple on both sides of its bounds.
+function boundaryTuples(elements) {
+  return elements.flatMap((element, i) =>
+    boundaryNumbers(element).map(([value, expect]) => [elements.map((e, k) => (k === i ? value : e.minimum)), expect]),
+  );
+}
+
+const CASE_COORDINATES = [[13.38886, 52.517037], [13.397634, 52.529407], [13.428555, 52.523219], [13.418555, 52.523215]];
+
+// Requests with the expected outcome:
+//   valid      parses and passes validation
+//   unparsable rejected by the parser
+//   rejected   rejected by the parser or by validation
+//   default    valid, and gives the same parameters as `omitted`, the request without the option
+// Every request is complete: coordinates, per-coordinate lists and indices fit together. Rules that
+// combine options (e.g. skip_unreachable with continue_straight) are checked by the engine, not here.
+function buildCases(spec, model, desc) {
   const cases = [];
   const resolveRef = (p) => (p.$ref ? spec.components.parameters[p.$ref.split('/').pop()] : p);
-  for (const [path, item] of Object.entries(spec.paths)) {
-    const service = path.split('/')[1];
-    if (item.get && path.endsWith('/{coordinates}')) {
-      const params = item.get.parameters.map(resolveRef);
-      const coords = params.find((p) => p.name === 'coordinates');
-      const add = (parameter, input, accept) => cases.push({ service, method: 'get', parameter, input, accept });
-      const example = item.get.description.match(/`GET \/[^/]+\/v\d+\/[^/]+\/([^`]+)`/)[1];
-      add('(operation example)', example, true);
-      const coordinates = Object.values(coords.examples)[0].value;
-      for (const ex of Object.values(coords.examples)) {
-        add('coordinates', ex.value, true);
-        for (const suffix of coords.schema['x-osrm-format-suffix']) add('format', `${ex.value}${suffix}`, true);
+
+  // The spec must agree with each expectation, except for rules that relate two parameters.
+  const checkAgainstSpec = (c, matches, crossField) => {
+    if (!crossField && matches !== (c.expect === 'valid' || c.expect === 'default')) {
+      fail(`${SPEC_FILE}: the schema ${matches ? 'accepts' : 'rejects'} the ${c.expect} case ${c.service} ${c.method} ${c.input}`);
+    }
+  };
+
+  // Elements of a list value, and how many coordinates a request with that value needs.
+  const coordinateCount = (name, isIndexList, items) => {
+    if (model.perCoordinate.has(name)) return items.length;
+    return isIndexList ? Math.max(2, ...items.filter((v) => /^\d+$/.test(v)).map((v) => Number(v) + 1)) : 2;
+  };
+
+  for (const svc of model.services) {
+    const service = svc.name;
+    const prefix = `/${service}/v${svc.version}/{profile}`;
+
+    if (svc.tile) {
+      const [path, item] = Object.entries(spec.paths).find(([p]) => p.startsWith(`${prefix}/`));
+      const params = item.get.parameters.map(resolveRef).filter((p) => p.name !== 'profile');
+      const add = (parameter, values, expect, crossField = false) => {
+        const input = path.slice(prefix.length + 1).replace(/\{(\w+)\}/g, (_, name) => values[name]);
+        const c = { service, method: 'get', parameter, input, expect };
+        checkAgainstSpec(c, params.every((p) => matchesSchema(p.schema, values[p.name])), crossField);
+        cases.push(c);
+      };
+      const { minimum, maximum } = svc.tile.ranges.z;
+      add('(operation example)', Object.fromEntries(params.map((p) => [p.name, p.example])), 'valid');
+      for (const z of [minimum, maximum]) add('z', { x: 0, y: 0, z }, 'valid');
+      for (const z of [minimum - 1, maximum + 1]) add('z', { x: 0, y: 0, z }, 'rejected');
+      for (const name of ['x', 'y']) {
+        for (const z of [minimum, maximum]) {
+          add(name, { x: 0, y: 0, z, [name]: 2 ** z - 1 }, 'valid');
+          add(name, { x: 0, y: 0, z, [name]: 2 ** z }, 'rejected', z !== maximum);
+        }
       }
-      for (const p of params.filter((x) => x.in === 'query')) {
-        add(p.name, `${coordinates}?${p.name}=${String(p.example)}`, true);
-        for (const v of documentedValues(p.schema)) add(p.name, `${coordinates}?${p.name}=${v}`, true);
-        if (isClosed(p.schema)) add(p.name, `${coordinates}?${p.name}=${UNDOCUMENTED_VALUE}`, false);
+      continue;
+    }
+
+    const coordinateRule = constraintFor(desc, service, 'coordinates');
+    const minCoordinates = coordinateRule?.minItems ?? 1;
+
+    // GET
+    {
+      const item = spec.paths[`${prefix}/{coordinates}`];
+      const params = new Map(item.get.parameters.map(resolveRef).map((p) => [p.name, p]));
+      const add = (parameter, path, query, expect, { crossField = false, omitted } = {}) => {
+        const input = path + (query ? `?${query}` : '');
+        const c = { service, method: 'get', parameter, input, expect, ...(omitted ? { omitted } : {}) };
+        const matches =
+          matchesSchema(params.get('coordinates').schema, path) &&
+          (query ? query.split('&') : []).every((q) => {
+            const at = q.indexOf('=');
+            const { schema } = params.get(q.slice(0, at));
+            return matchesSchema(schema, typedExample(schema, q.slice(at + 1)));
+          });
+        checkAgainstSpec(c, matches, crossField);
+        cases.push(c);
+      };
+      const coordinates = (n) => CASE_COORDINATES.slice(0, n).map((c) => c.join(',')).join(';');
+
+      const example = item.get.description.match(/`GET \/[^/]+\/v\d+\/[^/]+\/([^`]+)`/)[1];
+      add('(operation example)', ...example.split('?'), 'valid');
+      const { schema: pathSchema, examples } = params.get('coordinates');
+      for (const { value } of Object.values(examples)) {
+        add('coordinates', value, '', 'valid');
+        for (const suffix of pathSchema['x-osrm-format-suffix']) add('format', `${value}${suffix}`, '', 'valid');
+      }
+      add('format', `${coordinates(2)}.json`, '', 'default', { omitted: coordinates(2) });
+      add('coordinates', coordinates(minCoordinates), '', 'valid');
+      if (minCoordinates > 1) add('coordinates', coordinates(minCoordinates - 1), '', 'rejected');
+      // the pattern does not express the longitude and latitude ranges
+      for (const [pair, expect] of boundaryTuples(coordinateRule?.elements || [])) {
+        add('coordinates', `${pair.join(',')};${coordinates(1)}`, '', expect, { crossField: expect === 'rejected' });
+      }
+
+      for (const [name, p] of params) {
+        if (p.in !== 'query') continue;
+        const list = p.schema['x-osrm-list'];
+        const isIndexList = Boolean(numberSchema(p.schema)?.list || variantsOf(p.schema).some((s) => s['x-osrm-list']?.items.type === 'integer'));
+        const separator = variantsOf(p.schema).find((s) => s['x-osrm-list'])?.['x-osrm-list'].separator;
+        const addValue = (value, expect, options = {}) => {
+          const n = coordinateCount(name, isIndexList, separator ? value.split(separator) : [value]);
+          add(name, coordinates(n), `${name}=${value}`, expect, expect === 'default' ? { ...options, omitted: coordinates(n) } : options);
+        };
+        // one element per coordinate, for two coordinates
+        const spread = (value) => (model.perCoordinate.has(name) ? `${value}${list.separator}${value}` : value);
+
+        addValue(String(p.example), 'valid');
+        for (const v of documentedValues(p.schema)) addValue(spread(v), 'valid');
+        if (p.schema.default !== undefined) addValue(String(p.schema.default), 'default');
+        if (isClosed(p.schema)) addValue(spread(UNDOCUMENTED_VALUE), 'unparsable');
+        if (numberSchema(p.schema) && (!isIndexList || model.perCoordinate.has(name))) {
+          for (const [v, expect] of boundaryNumbers(numberSchema(p.schema).schema)) addValue(spread(String(v)), expect);
+        }
+        for (const [tuple, expect] of boundaryTuples(constraintFor(desc, service, name)?.elements || [])) addValue(spread(tuple.join(',')), expect);
+        // rules that relate the option to the coordinates
+        if (model.perCoordinate.has(name)) add(name, coordinates(3), `${name}=${p.example}`, 'rejected', { crossField: true });
+        else if (isIndexList) add(name, coordinates(2), `${name}=2`, 'rejected', { crossField: true });
       }
     }
-    if (item.post) {
-      const schema = spec.components.schemas[item.post.requestBody.content['application/json'].schema.$ref.split('/').pop()];
-      const add = (parameter, body, accept) => cases.push({ service, method: 'post', parameter, input: JSON.stringify(body), accept });
-      add('(operation example)', schema.examples[0], true);
-      const coordinates = schema.properties.coordinates.examples[0];
-      for (const ex of schema.properties.coordinates.examples) add('coordinates', { coordinates: ex }, true);
+
+    // POST
+    if (svc.json) {
+      const post = spec.paths[prefix].post;
+      const schema = spec.components.schemas[post.requestBody.content['application/json'].schema.$ref.split('/').pop()];
+      const add = (parameter, body, expect, { crossField = false, omitted } = {}) => {
+        const c = { service, method: 'post', parameter, input: JSON.stringify(body), expect, ...(omitted ? { omitted: JSON.stringify(omitted) } : {}) };
+        const matches =
+          schema.required.every((name) => name in body) &&
+          Object.entries(body).every(([name, value]) => matchesSchema(schema.properties[name], value));
+        checkAgainstSpec(c, matches, crossField);
+        cases.push(c);
+      };
+      const coordinates = (n) => CASE_COORDINATES.slice(0, n);
+
+      add('(operation example)', schema.examples[0], 'valid');
+      for (const ex of schema.properties.coordinates.examples) add('coordinates', { coordinates: ex }, 'valid');
+      add('coordinates', { coordinates: coordinates(minCoordinates) }, 'valid');
+      add('coordinates', { coordinates: coordinates(minCoordinates - 1) }, 'rejected');
+      add('coordinates', {}, 'unparsable');
+      for (const [pair, expect] of boundaryTuples(coordinateRule?.elements || [])) {
+        add('coordinates', { coordinates: [pair, ...coordinates(1)] }, expect);
+      }
+
       for (const [name, prop] of Object.entries(schema.properties)) {
         if (name === 'coordinates') continue;
-        add(name, { coordinates, [name]: prop.examples[0] }, true);
-        for (const v of documentedJsonValues(prop)) add(name, { coordinates, [name]: v }, true);
+        const numbers = numberSchema(prop);
+        const isIndexList = Boolean(numbers?.list && numbers.schema.type === 'integer' && !model.perCoordinate.has(name));
+        const addValue = (value, expect, options = {}) => {
+          const n = coordinateCount(name, isIndexList, Array.isArray(value) ? value : [value]);
+          const body = { coordinates: coordinates(n) };
+          add(name, { ...body, [name]: value }, expect, expect === 'default' ? { ...options, omitted: body } : options);
+        };
+        const spread = (value) => (model.perCoordinate.has(name) ? [value, value] : value);
+        const items = model.perCoordinate.has(name) ? documentedJsonValues(prop).map(([v]) => v) : documentedJsonValues(prop);
+
+        addValue(prop.examples[0], 'valid');
+        for (const v of items) addValue(spread(v), 'valid');
+        if (prop.default !== undefined) addValue(prop.default, 'default');
         if (isClosed(prop)) {
-          const wrongWord = prop.type === 'array' || prop.anyOf?.some((s) => s.type === 'array') ? [UNDOCUMENTED_VALUE] : UNDOCUMENTED_VALUE;
-          add(name, { coordinates, [name]: wrongWord }, false);
+          const isArray = variantsOf(prop).some((s) => s.type === 'array') && !model.perCoordinate.has(name);
+          addValue(isArray ? [UNDOCUMENTED_VALUE] : spread(UNDOCUMENTED_VALUE), 'unparsable');
         }
+        if (numbers && !isIndexList) for (const [v, expect] of boundaryNumbers(numbers.schema)) addValue(spread(v), expect);
+        for (const [tuple, expect] of boundaryTuples(constraintFor(desc, service, name)?.elements || [])) addValue(spread(tuple), expect);
+        if (model.perCoordinate.has(name)) add(name, { coordinates: coordinates(3), [name]: prop.examples[0] }, 'rejected', { crossField: true });
+        else if (isIndexList) add(name, { coordinates: coordinates(2), [name]: [2] }, 'rejected', { crossField: true });
       }
     }
   }
@@ -1286,8 +1618,9 @@ function main() {
     const model = buildModel();
     checkDescriptions(model, desc);
     if (errors.length === 0) {
+      applyConstraints(model, desc);
       spec = buildSpec(model, desc);
-      cases = buildCases(spec);
+      cases = buildCases(spec, model, desc);
     }
   } catch (e) {
     if (!(e instanceof ExtractionError)) throw e;

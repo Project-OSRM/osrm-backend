@@ -271,7 +271,9 @@ which is the confidence of the matching. float value between `0` and `1`. `1` is
 The trip plugin solves the Traveling Salesman Problem exactly (dynamic programming) for up to 15
 waypoints and with a heuristic (farthest-insertion algorithm improved by 2-opt) for more than 15
 waypoints. As TSP is NP-hard, the heuristic only returns an approximation: for more than 15
-waypoints the returned path does not have to be the fastest one.
+waypoints the returned path does not have to be the fastest one. With `continue_straight` the exact
+solver is limited to 15 directional states instead of 15 waypoints, so the heuristic can be used for
+fewer waypoints.
 
 Note that all input coordinates have to be connected for the trip service to work.
 Currently, not all combinations of `roundtrip`, `source` and `destination` are supported.

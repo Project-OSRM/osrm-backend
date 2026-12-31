@@ -49,9 +49,13 @@ tags:
     description: |-
       Solves the travelling salesman problem: exactly (dynamic programming) for up to 15
       waypoints, and with a heuristic (farthest insertion improved by 2-opt) above that, where the
-      result is an approximation. All input coordinates must be connected. Not every combination of
-      `roundtrip`, `source` and `destination` is supported: `roundtrip=false` needs `source=first`
-      or `destination=last`.
+      result is an approximation. With `continue_straight=true` the limit of the exact solver is 15
+      directional states instead of 15 waypoints. A waypoint can have a state per travel direction,
+      and an open trip adds a virtual one, so the heuristic can be used for fewer than 15 waypoints.
+
+      All input coordinates must be connected, unless `skip_unreachable=true` allows a partial trip.
+      Not every combination of `roundtrip`, `source` and `destination` is supported:
+      `roundtrip=false` needs `source=first` or `destination=last`.
   - name: match
     description: |-
       Matches GPS points to the road network in the most plausible way. The trace may be split
@@ -84,14 +88,15 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format.
+            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
+            service except `nearest` needs at least two coordinates.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
             Server option `--max-viaroute-size` (default `500`): Max. locations supported in viaroute query.
           schema:
             type: string
-            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)))*|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
+            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
             x-osrm-format-suffix:
               - .json
               - .flatbuffers
@@ -108,7 +113,7 @@ paths:
         - $ref: "#/components/parameters/annotations.route-trip-match"
         - $ref: "#/components/parameters/approaches"
         - $ref: "#/components/parameters/bearings"
-        - $ref: "#/components/parameters/continue_straight"
+        - $ref: "#/components/parameters/continue_straight.route"
         - $ref: "#/components/parameters/exclude"
         - $ref: "#/components/parameters/generate_hints"
         - $ref: "#/components/parameters/geometries"
@@ -207,14 +212,15 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format.
+            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
+            service except `nearest` needs at least two coordinates.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
             Server option `--max-table-size` (default `100`): Max. locations supported in distance table query. Limits sources x destinations to the square of this value.
           schema:
             type: string
-            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)))*|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
+            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
             x-osrm-format-suffix:
               - .json
               - .flatbuffers
@@ -330,7 +336,8 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format.
+            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
+            service except `nearest` needs at least two coordinates.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
@@ -434,9 +441,13 @@ paths:
       description: |-
         Solves the travelling salesman problem: exactly (dynamic programming) for up to 15
         waypoints, and with a heuristic (farthest insertion improved by 2-opt) above that, where the
-        result is an approximation. All input coordinates must be connected. Not every combination of
-        `roundtrip`, `source` and `destination` is supported: `roundtrip=false` needs `source=first`
-        or `destination=last`.
+        result is an approximation. With `continue_straight=true` the limit of the exact solver is 15
+        directional states instead of 15 waypoints. A waypoint can have a state per travel direction,
+        and an open trip adds a virtual one, so the heuristic can be used for fewer than 15 waypoints.
+
+        All input coordinates must be connected, unless `skip_unreachable=true` allows a partial trip.
+        Not every combination of `roundtrip`, `source` and `destination` is supported:
+        `roundtrip=false` needs `source=first` or `destination=last`.
 
         Example: `GET /trip/v1/driving/13.388860,52.517037;13.397634,52.529407;13.428555,52.523219;13.418555,52.523215?source=first&destination=last`
 
@@ -449,14 +460,15 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format.
+            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
+            service except `nearest` needs at least two coordinates.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
             Server option `--max-trip-size` (default `100`): Max. locations supported in trip query.
           schema:
             type: string
-            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)))*|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
+            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
             x-osrm-format-suffix:
               - .json
               - .flatbuffers
@@ -472,6 +484,7 @@ paths:
         - $ref: "#/components/parameters/annotations.route-trip-match"
         - $ref: "#/components/parameters/approaches"
         - $ref: "#/components/parameters/bearings"
+        - $ref: "#/components/parameters/continue_straight.trip"
         - $ref: "#/components/parameters/destination"
         - $ref: "#/components/parameters/exclude"
         - $ref: "#/components/parameters/generate_hints"
@@ -480,6 +493,7 @@ paths:
         - $ref: "#/components/parameters/overview"
         - $ref: "#/components/parameters/radiuses.route-table-nearest-trip"
         - $ref: "#/components/parameters/roundtrip"
+        - $ref: "#/components/parameters/skip_unreachable"
         - $ref: "#/components/parameters/skip_waypoints"
         - $ref: "#/components/parameters/snapping.route-table-trip"
         - $ref: "#/components/parameters/source"
@@ -528,14 +542,15 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format.
+            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
+            service except `nearest` needs at least two coordinates.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
             Server option `--max-matching-size` (default `100`): Max. locations supported in map matching query.
           schema:
             type: string
-            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)))*|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
+            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
             x-osrm-format-suffix:
               - .json
               - .flatbuffers
@@ -652,6 +667,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 524287
           example: 1310
         - name: y
           in: path
@@ -660,6 +676,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 524287
           example: 3166
         - name: z
           in: path
@@ -695,6 +712,7 @@ components:
         anyOf:
           - type: integer
             minimum: 0
+            maximum: 4294967295
           - type: boolean
         default: false
       example: 2
@@ -779,21 +797,37 @@ components:
         values outside these ranges are rejected with `InvalidOptions`.
       schema:
         type: string
-        pattern: ^(?:(?:[+-]?[0-9]+,[+-]?[0-9]+)?)(?:;(?:(?:[+-]?[0-9]+,[+-]?[0-9]+)?))*$
+        pattern: ^(?:(?:(?:\+?0*(?:360|3[0-5][0-9]|[1-2][0-9]{2}|[0-9]{1,2})|-0+),(?:\+?0*(?:180|1[0-7][0-9]|[0-9]{1,2})|-0+))?)(?:;(?:(?:(?:\+?0*(?:360|3[0-5][0-9]|[1-2][0-9]{2}|[0-9]{1,2})|-0+),(?:\+?0*(?:180|1[0-7][0-9]|[0-9]{1,2})|-0+))?))*$
         x-osrm-list:
           separator: ;
           emptyItems: true
           items:
             type: string
-            pattern: ^[+-]?[0-9]+,[+-]?[0-9]+$
+            pattern: ^(?:\+?0*(?:360|3[0-5][0-9]|[1-2][0-9]{2}|[0-9]{1,2})|-0+),(?:\+?0*(?:180|1[0-7][0-9]|[0-9]{1,2})|-0+)$
       example: 0,20;180,20
-    continue_straight:
+    continue_straight.route:
       name: continue_straight
       in: query
       required: false
       description: |-
         Forces the route to keep going straight at waypoints, constraining U-turns there even if
         they would be faster. `default` uses the profile's setting.
+      schema:
+        anyOf:
+          - type: string
+            enum:
+              - default
+          - type: boolean
+        default: default
+      example: true
+    continue_straight.trip:
+      name: continue_straight
+      in: query
+      required: false
+      description: |-
+        `true` chooses the stop order and the travel direction at each stop together, so that every
+        stop is left in the direction in which it was reached. If the option is omitted or `default`
+        it is `false`, whatever the profile's setting is.
       schema:
         anyOf:
           - type: string
@@ -877,6 +911,7 @@ components:
         straight-line distance at this speed (m/s). Must be greater than 0.
       schema:
         type: number
+        exclusiveMinimum: 0
       example: 13.9
     gaps:
       name: gaps
@@ -940,7 +975,8 @@ components:
         Server option `--max-nearest-size` (default `100`): Max. results supported in nearest query.
       schema:
         type: integer
-        minimum: 0
+        minimum: 1
+        maximum: 4294967295
         default: 1
       example: 3
       x-osrm-config:
@@ -1054,8 +1090,22 @@ components:
         greater than 0.
       schema:
         type: number
+        exclusiveMinimum: 0
         default: 1
       example: 1.2
+    skip_unreachable:
+      name: skip_unreachable
+      in: query
+      required: false
+      description: |-
+        Retry without the stops that OSRM can prove are blocked, and return a partial trip that lists
+        them in `blocked_stop_indices`. Requires `continue_straight=true`; without it the request is
+        rejected with `InvalidOptions`. The endpoints fixed by `source=first` and `destination=last`
+        are never skipped, and at least two stops must remain.
+      schema:
+        type: boolean
+        default: false
+      example: true
     skip_waypoints:
       name: skip_waypoints
       in: query
@@ -1166,13 +1216,14 @@ components:
         They must increase monotonically.
       schema:
         type: string
-        pattern: ^(?:[0-9]+)(?:;(?:[0-9]+))*$
+        pattern: ^(?:0*(?:4294967295|429496729[0-4]|42949672[0-8][0-9]|4294967[0-1][0-9]{2}|429496[0-6][0-9]{3}|42949[0-5][0-9]{4}|4294[0-8][0-9]{5}|429[0-3][0-9]{6}|42[0-8][0-9]{7}|4[0-1][0-9]{8}|[1-3][0-9]{9}|[0-9]{1,9}))(?:;(?:0*(?:4294967295|429496729[0-4]|42949672[0-8][0-9]|4294967[0-1][0-9]{2}|429496[0-6][0-9]{3}|42949[0-5][0-9]{4}|4294[0-8][0-9]{5}|429[0-3][0-9]{6}|42[0-8][0-9]{7}|4[0-1][0-9]{8}|[1-3][0-9]{9}|[0-9]{1,9})))*$
         x-osrm-list:
           separator: ;
           emptyItems: false
           items:
             type: integer
             minimum: 0
+            maximum: 4294967295
       example: 1424684612;1424684616
     waypoints.route-match:
       name: waypoints
@@ -1229,6 +1280,7 @@ components:
             - type: boolean
             - type: integer
               minimum: 0
+              maximum: 4294967295
           description: |-
             Has no effect. Accepted by the JSON parser because `match` shares the route options
             parser, but not by the `GET` grammar for `match`.
@@ -1277,10 +1329,16 @@ components:
             anyOf:
               - type: "null"
               - type: array
-                items:
-                  type: integer
+                items: false
                 minItems: 2
                 maxItems: 2
+                prefixItems:
+                  - type: integer
+                    minimum: 0
+                    maximum: 360
+                  - type: integer
+                    minimum: 0
+                    maximum: 180
           description: |-
             Limits the search to segments with the given bearing, in degrees clockwise from true north.
             One `{value},{range}` element per coordinate, with `value` in 0..360 and `range` in 0..180;
@@ -1309,13 +1367,21 @@ components:
             - type: array
               items:
                 type: array
-                items:
-                  type: number
+                items: false
                 minItems: 2
                 maxItems: 2
+                prefixItems:
+                  - type: number
+                    minimum: -180
+                    maximum: 180
+                  - type: number
+                    minimum: -90
+                    maximum: 90
+              minItems: 2
           description: |-
             Array of `[longitude, latitude]` pairs, or an encoded polyline string `polyline(...)`
-            (precision 5) or `polyline6(...)` (precision 6).
+            (precision 5) or `polyline6(...)` (precision 6). A polyline needs as many coordinates as the
+            array.
 
             Server option `--max-matching-size` (default `100`): Max. locations supported in map matching query.
           examples:
@@ -1462,6 +1528,7 @@ components:
           items:
             type: integer
             minimum: 0
+            maximum: 4294967295
           description: |-
             Timestamps of the input locations, in seconds since the UNIX epoch, one per coordinate.
             They must increase monotonically.
@@ -1521,10 +1588,16 @@ components:
             anyOf:
               - type: "null"
               - type: array
-                items:
-                  type: integer
+                items: false
                 minItems: 2
                 maxItems: 2
+                prefixItems:
+                  - type: integer
+                    minimum: 0
+                    maximum: 360
+                  - type: integer
+                    minimum: 0
+                    maximum: 180
           description: |-
             Limits the search to segments with the given bearing, in degrees clockwise from true north.
             One `{value},{range}` element per coordinate, with `value` in 0..360 and `range` in 0..180;
@@ -1541,13 +1614,21 @@ components:
             - type: array
               items:
                 type: array
-                items:
-                  type: number
+                items: false
                 minItems: 2
                 maxItems: 2
+                prefixItems:
+                  - type: number
+                    minimum: -180
+                    maximum: 180
+                  - type: number
+                    minimum: -90
+                    maximum: 90
+              minItems: 1
           description: |-
             Array of `[longitude, latitude]` pairs, or an encoded polyline string `polyline(...)`
-            (precision 5) or `polyline6(...)` (precision 6).
+            (precision 5) or `polyline6(...)` (precision 6). A polyline needs as many coordinates as the
+            array.
 
             Server option `--max-nearest-locations` (default `10`): Max. locations supported in nearest query.
           examples:
@@ -1601,7 +1682,8 @@ components:
               - null
         number:
           type: integer
-          minimum: 0
+          minimum: 1
+          maximum: 4294967295
           description: |-
             Number of nearest segments to return for each coordinate. Must be at least 1.
 
@@ -1669,6 +1751,7 @@ components:
             - type: boolean
             - type: integer
               minimum: 0
+              maximum: 4294967295
           description: |-
             Search for alternative routes. `true` asks for one alternative, a number `n` for up to `n`.
             A result is not guaranteed even if alternatives are requested.
@@ -1723,10 +1806,16 @@ components:
             anyOf:
               - type: "null"
               - type: array
-                items:
-                  type: integer
+                items: false
                 minItems: 2
                 maxItems: 2
+                prefixItems:
+                  - type: integer
+                    minimum: 0
+                    maximum: 360
+                  - type: integer
+                    minimum: 0
+                    maximum: 180
           description: |-
             Limits the search to segments with the given bearing, in degrees clockwise from true north.
             One `{value},{range}` element per coordinate, with `value` in 0..360 and `range` in 0..180;
@@ -1755,13 +1844,21 @@ components:
             - type: array
               items:
                 type: array
-                items:
-                  type: number
+                items: false
                 minItems: 2
                 maxItems: 2
+                prefixItems:
+                  - type: number
+                    minimum: -180
+                    maximum: 180
+                  - type: number
+                    minimum: -90
+                    maximum: 90
+              minItems: 2
           description: |-
             Array of `[longitude, latitude]` pairs, or an encoded polyline string `polyline(...)`
-            (precision 5) or `polyline6(...)` (precision 6).
+            (precision 5) or `polyline6(...)` (precision 6). A polyline needs as many coordinates as the
+            array.
 
             Server option `--max-viaroute-size` (default `500`): Max. locations supported in viaroute query.
           examples:
@@ -1946,10 +2043,16 @@ components:
             anyOf:
               - type: "null"
               - type: array
-                items:
-                  type: integer
+                items: false
                 minItems: 2
                 maxItems: 2
+                prefixItems:
+                  - type: integer
+                    minimum: 0
+                    maximum: 360
+                  - type: integer
+                    minimum: 0
+                    maximum: 180
           description: |-
             Limits the search to segments with the given bearing, in degrees clockwise from true north.
             One `{value},{range}` element per coordinate, with `value` in 0..360 and `range` in 0..180;
@@ -1966,13 +2069,21 @@ components:
             - type: array
               items:
                 type: array
-                items:
-                  type: number
+                items: false
                 minItems: 2
                 maxItems: 2
+                prefixItems:
+                  - type: number
+                    minimum: -180
+                    maximum: 180
+                  - type: number
+                    minimum: -90
+                    maximum: 90
+              minItems: 2
           description: |-
             Array of `[longitude, latitude]` pairs, or an encoded polyline string `polyline(...)`
-            (precision 5) or `polyline6(...)` (precision 6).
+            (precision 5) or `polyline6(...)` (precision 6). A polyline needs as many coordinates as the
+            array.
 
             Server option `--max-table-size` (default `100`): Max. locations supported in distance table query. Limits sources x destinations to the square of this value.
           examples:
@@ -2022,6 +2133,7 @@ components:
             - snapped
         fallback_speed:
           type: number
+          exclusiveMinimum: 0
           description: |-
             If no route is found between a source and a destination, estimate the duration from the
             straight-line distance at this speed (m/s). Must be greater than 0.
@@ -2081,6 +2193,7 @@ components:
               description: "Default radius size for queries. Default: unlimited."
         scale_factor:
           type: number
+          exclusiveMinimum: 0
           description: |-
             Multiplies the returned `durations` by this number. Use with `annotations=duration`. Must be
             greater than 0.

@@ -3,7 +3,8 @@
 # C++ sources by scripts/build_openapi.js. Run `npm run openapi` after editing this file.
 #
 # The generator fails if a parameter accepted by a parser has no entry here, or if an entry here
-# no longer matches anything in the code.
+# no longer matches anything in the code. The defaults and constraints given here are checked against
+# the C++ code by the openapi_parameters unit test.
 
 info:
   title: OSRM HTTP API
@@ -40,10 +41,12 @@ path:
     description: |
       `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
       `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-      Google's polyline format.
+      Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
+      service except `nearest` needs at least two coordinates.
     post_description: |
       Array of `[longitude, latitude]` pairs, or an encoded polyline string `polyline(...)`
-      (precision 5) or `polyline6(...)` (precision 6).
+      (precision 5) or `polyline6(...)` (precision 6). A polyline needs as many coordinates as the
+      array.
     examples:
       pairs: 13.388860,52.517037;13.397634,52.529407
       polyline: polyline(ofp_Ik_vpAilAyu@te@g`E)
@@ -96,9 +99,13 @@ services:
     description: |
       Solves the travelling salesman problem: exactly (dynamic programming) for up to 15
       waypoints, and with a heuristic (farthest insertion improved by 2-opt) above that, where the
-      result is an approximation. All input coordinates must be connected. Not every combination of
-      `roundtrip`, `source` and `destination` is supported: `roundtrip=false` needs `source=first`
-      or `destination=last`.
+      result is an approximation. With `continue_straight=true` the limit of the exact solver is 15
+      directional states instead of 15 waypoints. A waypoint can have a state per travel direction,
+      and an open trip adds a virtual one, so the heuristic can be used for fewer than 15 waypoints.
+
+      All input coordinates must be connected, unless `skip_unreachable=true` allows a partial trip.
+      Not every combination of `roundtrip`, `source` and `destination` is supported:
+      `roundtrip=false` needs `source=first` or `destination=last`.
     example:
       get: 13.388860,52.517037;13.397634,52.529407;13.428555,52.523219;13.418555,52.523215?source=first&destination=last
   tile:
@@ -226,6 +233,14 @@ parameters:
       greater than 0.
     default: 1
     example: {get: "1.2", post: 1.2}
+  skip_unreachable:
+    description: |
+      Retry without the stops that OSRM can prove are blocked, and return a partial trip that lists
+      them in `blocked_stop_indices`. Requires `continue_straight=true`; without it the request is
+      rejected with `InvalidOptions`. The endpoints fixed by `source=first` and `destination=last`
+      are never skipped, and at least two stops must remain.
+    default: false
+    example: {get: "true"}
   skip_waypoints:
     description: |
       Removes waypoints from the response. They are still calculated, just not serialized.
@@ -280,6 +295,11 @@ overrides:
         Accepted, but has no effect: `nearest` always avoids edges marked `is_startpoint=false` by
         the profile.
   trip:
+    continue_straight:
+      description: |
+        `true` chooses the stop order and the travel direction at each stop together, so that every
+        stop is left in the direction in which it was reached. If the option is omitted or `default`
+        it is `false`, whatever the profile's setting is.
     waypoints:
       description: |
         Accepted, but has no effect: every input coordinate is a waypoint of the trip.
@@ -301,6 +321,20 @@ overrides:
       description: |
         Has no effect. Accepted by the JSON parser because `match` shares the route options
         parser, but not by the `GET` grammar for `match`.
+
+# Bounds that the C++ code checks after parsing, in IsValid() of the parameter classes or in the engine.
+# They apply to the GET and POST schemas of the listed services (default: all that have the parameter).
+# `elements` bounds each number of a tuple. Rules that relate two parameters stay in the text above.
+constraints:
+  - {services: [route, table, match, trip], parameter: coordinates, minItems: 2}
+  - {services: [nearest], parameter: coordinates, minItems: 1}
+  - parameter: coordinates
+    services: [route, table, nearest, match, trip]
+    elements: [{minimum: -180, maximum: 180}, {minimum: -90, maximum: 90}]
+  - {parameter: bearings, elements: [{minimum: 0, maximum: 360}, {minimum: 0, maximum: 180}]}
+  - {parameter: number, minimum: 1}
+  - {parameter: scale_factor, exclusiveMinimum: 0}
+  - {parameter: fallback_speed, exclusiveMinimum: 0}
 
 # Which osrm-routed options limit which parameter. Defaults and help text are read from
 # src/tools/routed.cpp; every `--max-*` option and `--default-radius` must appear here.

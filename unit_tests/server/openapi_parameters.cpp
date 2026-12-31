@@ -1,7 +1,7 @@
-// Feeds the parameter values documented in docs/openapi.yaml through the real URL and JSON
-// parsers. The cases are generated from the spec by scripts/build_openapi.js into
-// unit_tests/fixtures/openapi_parameter_cases.json, so a value that the spec documents but the
-// parsers reject (or an undocumented value that they accept) fails here.
+// Checks the parameter values, bounds and defaults documented in docs/openapi.yaml against the real
+// URL and JSON parsers and their validation. The cases are generated from the spec by
+// scripts/build_openapi.js into unit_tests/fixtures/openapi_parameter_cases.json. Rules that the
+// engine applies to a combination of options are not covered.
 
 #include "server/api/json_parameters_parser.hpp"
 #include "server/api/parameters_parser.hpp"
@@ -10,12 +10,14 @@
 #include "engine/api/nearest_parameters.hpp"
 #include "engine/api/route_parameters.hpp"
 #include "engine/api/table_parameters.hpp"
+#include "engine/api/tile_parameters.hpp"
 #include "engine/api/trip_parameters.hpp"
 
 #include <boost/test/unit_test.hpp>
 
 #include <rapidjson/document.h>
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -26,58 +28,100 @@ BOOST_AUTO_TEST_SUITE(openapi_parameters)
 
 namespace
 {
+namespace api = osrm::engine::api;
+
 struct ParserResult
 {
     bool accepted;
     bool valid;
+    // the request gives the same parameters as the one without the option
+    bool same_as_omitted;
 };
 
-template <typename ParametersT> ParserResult parseGet(const std::string &input)
+// Every service rejects a request without coordinates or with one that is out of range.
+bool isValid(const api::BaseParameters &parameters)
 {
-    const auto parameters = osrm::server::api::parseParameters<ParametersT>(input);
-    return {parameters.has_value(), parameters && parameters->IsValid()};
+    return !parameters.coordinates.empty() &&
+           std::all_of(parameters.coordinates.begin(),
+                       parameters.coordinates.end(),
+                       [](const auto &coordinate) { return coordinate.IsValid(); });
 }
 
-template <typename ParametersT> ParserResult parsePost(const std::string &input)
+template <typename ParametersT, typename ParserT>
+ParserResult check(const ParserT &parser, const std::string &input, const std::string &omitted)
 {
-    std::string error;
-    const auto parameters = osrm::server::api::parseJSONParameters<ParametersT>(input, error);
-    return {parameters.has_value(), parameters && parameters->IsValid()};
+    const std::optional<ParametersT> parameters = parser(input);
+    if (!parameters)
+        return {false, false, false};
+    return {true,
+            parameters->IsValid() && isValid(*parameters),
+            !omitted.empty() && parameters == parser(omitted)};
 }
 
-std::optional<ParserResult>
-parse(const std::string &service, const std::string &method, const std::string &input)
+template <typename ParametersT>
+ParserResult parseGet(const std::string &input, const std::string &omitted)
 {
-    namespace api = osrm::engine::api;
+    return check<ParametersT>([](const std::string &request)
+                              { return osrm::server::api::parseParameters<ParametersT>(request); },
+                              input,
+                              omitted);
+}
+
+template <typename ParametersT>
+ParserResult parsePost(const std::string &input, const std::string &omitted)
+{
+    return check<ParametersT>(
+        [](const std::string &request)
+        {
+            std::string error;
+            return osrm::server::api::parseJSONParameters<ParametersT>(request, error);
+        },
+        input,
+        omitted);
+}
+
+ParserResult parseTile(const std::string &input)
+{
+    const auto parameters = osrm::server::api::parseParameters<api::TileParameters>(input);
+    return {parameters.has_value(), parameters && parameters->IsValid(), false};
+}
+
+std::optional<ParserResult> parse(const std::string &service,
+                                  const std::string &method,
+                                  const std::string &input,
+                                  const std::string &omitted)
+{
     if (method == "get")
     {
         if (service == "route")
-            return parseGet<api::RouteParameters>(input);
+            return parseGet<api::RouteParameters>(input, omitted);
         if (service == "table")
-            return parseGet<api::TableParameters>(input);
+            return parseGet<api::TableParameters>(input, omitted);
         if (service == "nearest")
-            return parseGet<api::NearestParameters>(input);
+            return parseGet<api::NearestParameters>(input, omitted);
         if (service == "trip")
-            return parseGet<api::TripParameters>(input);
+            return parseGet<api::TripParameters>(input, omitted);
         if (service == "match")
-            return parseGet<api::MatchParameters>(input);
+            return parseGet<api::MatchParameters>(input, omitted);
+        if (service == "tile")
+            return parseTile(input);
     }
     else if (method == "post")
     {
         if (service == "route")
-            return parsePost<api::RouteParameters>(input);
+            return parsePost<api::RouteParameters>(input, omitted);
         if (service == "table")
-            return parsePost<api::TableParameters>(input);
+            return parsePost<api::TableParameters>(input, omitted);
         if (service == "nearest")
-            return parsePost<api::NearestParameters>(input);
+            return parsePost<api::NearestParameters>(input, omitted);
         if (service == "match")
-            return parsePost<api::MatchParameters>(input);
+            return parsePost<api::MatchParameters>(input, omitted);
     }
     return std::nullopt;
 }
 } // namespace
 
-BOOST_AUTO_TEST_CASE(documented_values_are_accepted)
+BOOST_AUTO_TEST_CASE(spec_matches_parsers_and_validation)
 {
     std::ifstream file(OSRM_OPENAPI_CASES);
     BOOST_REQUIRE_MESSAGE(file, "cannot open " OSRM_OPENAPI_CASES);
@@ -90,31 +134,38 @@ BOOST_AUTO_TEST_CASE(documented_values_are_accepted)
     BOOST_REQUIRE(doc.IsObject() && doc.HasMember("cases") && doc["cases"].IsArray());
 
     std::set<std::string> covered;
-    std::size_t rejected_cases = 0;
+    std::set<std::string> outcomes;
     for (const auto &c : doc["cases"].GetArray())
     {
         const std::string service = c["service"].GetString();
         const std::string method = c["method"].GetString();
         const std::string parameter = c["parameter"].GetString();
         const std::string input = c["input"].GetString();
-        const bool accept = c["accept"].GetBool();
+        const std::string expect = c["expect"].GetString();
+        const std::string omitted = c.HasMember("omitted") ? c["omitted"].GetString() : "";
         const auto what = service + " " + method + " " + parameter + ": " + input;
 
-        const auto result = parse(service, method, input);
+        const auto result = parse(service, method, input, omitted);
         BOOST_REQUIRE_MESSAGE(result, "no parser for " + what);
         covered.insert(service + " " + method);
+        outcomes.insert(expect);
 
-        if (accept)
+        if (expect == "valid" || expect == "default")
         {
-            BOOST_CHECK_MESSAGE(result->accepted, "documented value rejected by " + what);
-            // The operation examples are complete requests and must also pass validation.
-            if (parameter == "(operation example)")
-                BOOST_CHECK_MESSAGE(result->valid, "example request is invalid: " + what);
+            BOOST_CHECK_MESSAGE(result->accepted, "documented value not parsed by " + what);
+            BOOST_CHECK_MESSAGE(result->valid, "documented value is invalid for " + what);
+            if (expect == "default")
+                BOOST_CHECK_MESSAGE(result->same_as_omitted,
+                                    "documented default differs from the actual one: " + what);
+        }
+        else if (expect == "unparsable")
+        {
+            BOOST_CHECK_MESSAGE(!result->accepted, "undocumented value parsed by " + what);
         }
         else
         {
-            ++rejected_cases;
-            BOOST_CHECK_MESSAGE(!result->accepted, "undocumented value accepted by " + what);
+            BOOST_REQUIRE_EQUAL(expect, "rejected");
+            BOOST_CHECK_MESSAGE(!result->valid, "value out of bounds accepted by " + what);
         }
     }
 
@@ -126,9 +177,11 @@ BOOST_AUTO_TEST_CASE(documented_values_are_accepted)
                                             "nearest post",
                                             "trip get",
                                             "match get",
-                                            "match post"};
+                                            "match post",
+                                            "tile get"};
     BOOST_CHECK(covered == expected);
-    BOOST_CHECK(rejected_cases > 0);
+    const std::set<std::string> expected_outcomes = {"default", "rejected", "unparsable", "valid"};
+    BOOST_CHECK(outcomes == expected_outcomes);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

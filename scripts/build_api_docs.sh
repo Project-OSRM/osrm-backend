@@ -21,8 +21,10 @@ mkdir -p build/docs
 node scripts/extract_cpp_jsdoc.js src/nodejs/node_osrm.cpp > build/docs/jsdoc-extract.js
 npx documentation build build/docs/jsdoc-extract.js --markdown-toc=false -f md -o docs/nodejs/api.md
 
-# Generate the OpenAPI spec (and the parser test cases) from the C++ sources
+# Generate the OpenAPI spec (and the parser test cases) from the C++ sources, then check that the
+# generator notices changes to the parsers that it does not cover
 node scripts/build_openapi.js
+npm run openapi:test
 
 # Build static site with VitePress
 DOCS_BASE="${DOCS_BASE}" npx vitepress build docs
