@@ -214,7 +214,7 @@ Returns **[Buffer][14]** contains a Protocol Buffer encoded vector tile.
 
 Map matching matches given GPS points to the road network in the most plausible way.
 Please note the request might result multiple sub-traces. Large jumps in the timestamps
-(>60s) or improbable transitions lead to trace splits if a complete matching could
+(more than 10 times the median time between points) or improbable transitions lead to trace splits if a complete matching could
 not be found. The algorithm might not be able to match all points. Outliers are removed
 if they can not be matched successfully.
 
@@ -286,8 +286,8 @@ Right now, the following combinations are possible:
 | true      | any    | last        | **yes**   |
 | true      | any    | any         | **yes**   |
 | false     | first  | last        | **yes**   |
-| false     | first  | any         | no        |
-| false     | any    | last        | no        |
+| false     | first  | any         | **yes**   |
+| false     | any    | last        | **yes**   |
 | false     | any    | any         | no        |
 
 #### Parameters

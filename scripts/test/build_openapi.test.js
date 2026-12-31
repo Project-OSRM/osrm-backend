@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const JSON_PARSER = 'src/server/api/json_parameters_parser.cpp';
 const NEAREST_GRAMMAR = 'include/server/api/nearest_parameter_grammar.hpp';
+const NEAREST_PARAMETERS = 'include/engine/api/nearest_parameters.hpp';
 const DESCRIPTIONS = 'docs/openapi/descriptions.yaml';
-const COPIED = ['include/server', 'include/engine', 'src/server', 'src/tools', 'docs/openapi', 'docs/openapi.yaml', 'unit_tests/fixtures/openapi_parameter_cases.json'];
+const COPIED = ['include/server', 'include/engine', 'src/server', 'src/engine', 'src/tools', 'src/util/coordinate.cpp', 'docs/openapi', 'docs/openapi.yaml', 'unit_tests/fixtures/openapi_parameter_cases.json'];
 
 let tree;
 
@@ -98,13 +99,33 @@ test('a new URL option needs a description', () => {
   assertFails(/parameter 'result_count' \(nearest\) has no description/);
 });
 
-test('a stale constraint is reported', () => {
-  replace(DESCRIPTIONS, '{parameter: number, minimum: 1}', '{parameter: result_count, minimum: 1}');
-  assertFails(/constraint on unknown parameter 'result_count'/);
+test('a changed bound in IsValid() changes the spec', () => {
+  replace('include/engine/bearing.hpp', 'range <= 180', 'range <= 90');
+  assertFails(/docs\/openapi\.yaml is out of date/);
+  assert.equal(generate().status, 0);
+  const spec = readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8');
+  assert.match(spec, /minimum: 0\n\s+maximum: 90\n/);
+  assert.match(spec, /`range` in 0\.\.90;/);
+});
+
+test('a new rule in IsValid() that is not understood is reported', () => {
+  replace(NEAREST_PARAMETERS, 'number_of_results >= 1', 'number_of_results >= 1 && number_of_results % 2 == 0');
+  assertFails(/nearest_parameters\.hpp: IsValid\(\) rule not understood: number_of_results % 2 == 0/);
+});
+
+test('a changed constant changes the text', () => {
+  replace('include/engine/trip/trip_noon_bean.hpp', 'DP_MAX_FEASIBLE = 15', 'DP_MAX_FEASIBLE = 12');
+  assert.equal(generate().status, 0);
+  assert.match(readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8'), /12 waypoints/);
+});
+
+test('a switch without a documented default is reported', () => {
+  replace(DESCRIPTIONS, '    default: false\n    example: {get: "true", post: true}\n  tidy:', '    example: {get: "true", post: true}\n  tidy:');
+  assertFails(/route\.steps \(get\) needs a default/);
 });
 
 test('a documented default is compared with the omitted option by the unit test', () => {
-  replace(DESCRIPTIONS, 'Must be at least 1.\n    default: 1', 'Must be at least 1.\n    default: 2');
+  replace(DESCRIPTIONS, 'for each coordinate.\n    default: 1', 'for each coordinate.\n    default: 2');
   assert.equal(generate().status, 0);
   const { cases } = JSON.parse(readFileSync(join(tree, 'unit_tests/fixtures/openapi_parameter_cases.json'), 'utf8'));
   const defaults = cases.filter((c) => c.service === 'nearest' && c.parameter === 'number' && c.expect === 'default');

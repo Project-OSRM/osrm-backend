@@ -9,9 +9,10 @@
 //   - JSON POST keys and accepted value shapes (src/server/api/json_parameters_parser.cpp)
 //   - server limits and their defaults (src/tools/routed.cpp, program_options default_value)
 //   - the zoom levels of the tile service (include/engine/api/tile_parameters.hpp)
-//   - which options need one element per coordinate (IsValid() in include/engine/api/*_parameters.hpp)
-// What comes from docs/openapi/descriptions.yaml: prose, examples, defaults, which limit applies where
-// and the value constraints that the C++ code checks after parsing.
+//   - bounds and lengths that are checked after parsing (IsValid() in include/engine/api/*_parameters.hpp,
+//     include/engine/bearing.hpp and src/util/coordinate.cpp)
+//   - error codes (src/server, src/engine) and constants named in the text as {{NAME}}
+// What comes from docs/openapi/descriptions.yaml: prose, examples, defaults and which limit applies where.
 //
 // It also writes unit_tests/fixtures/openapi_parameter_cases.json, which the server-tests use to check
 // the documented values, defaults and bounds against the real parsers and their validation.
@@ -371,15 +372,26 @@ function spiritCharSet(def) {
 const constantCache = new Map();
 function resolveConstant(name) {
   const short = name.split('::').pop();
-  if (constantCache.has(short)) return constantCache.get(short);
-  for (const file of listFiles('include')) {
-    const m = new RegExp(`constexpr\\s+[\\w:]+\\s+${short}\\s*=\\s*(\\d+)\\s*;`).exec(read(file));
-    if (m) {
-      constantCache.set(short, Number(m[1]));
-      return Number(m[1]);
-    }
+  if (!constantCache.has(short)) {
+    const re = new RegExp(`constexpr\\s[\\w:\\s]*?\\b${short}\\s*=\\s*(\\d+)\\s*;`, 'g');
+    const values = [...listFiles('include'), ...listFiles('src/engine')].flatMap((file) => [...read(file).matchAll(re)].map((m) => Number(m[1])));
+    if (new Set(values).size !== 1) die(`cannot resolve constant ${name} (${values.length} definitions)`);
+    constantCache.set(short, values[0]);
   }
-  return die(`cannot resolve constant ${name}`);
+  return constantCache.get(short);
+}
+
+// Fills placeholders in the hand-written text with values from the code: {{CONSTANT}},
+// {{CONSTANT * CONSTANT}}, or a name in `known`.
+function fillConstants(value, known) {
+  if (typeof value === 'string') {
+    return value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, product) =>
+      known.get(product) ?? String(product.split('*').reduce((n, name) => n * resolveConstant(name.trim()), 1)),
+    );
+  }
+  if (Array.isArray(value)) return value.map((v) => fillConstants(v, known));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillConstants(v, known)]));
+  return value;
 }
 
 function listFiles(dir) {
@@ -587,7 +599,7 @@ function valueSchema(node) {
   }
 }
 
-// Applies a constraint from the descriptions file to a grammar node:
+// Applies a constraint found by loadRules() to a grammar node:
 //   minimum, maximum, exclusiveMinimum   bounds of a number
 //   minItems                             shortest list
 //   elements                             bounds of each number in a tuple, e.g. "value,range"
@@ -645,28 +657,14 @@ function constrainSchema(schema, constraint, where) {
   return out;
 }
 
-// All constraints on one parameter of a service, merged.
-function constraintFor(desc, service, parameter) {
-  const hits = (desc.constraints || []).filter((c) => c.parameter === parameter && (!c.services || c.services.includes(service)));
-  if (!hits.length) return null;
-  const merged = Object.assign({}, ...hits);
-  delete merged.parameter;
-  delete merged.services;
-  return merged;
-}
-
-function applyConstraints(model, desc) {
+function applyConstraints(model) {
   for (const svc of model.services) {
     if (svc.tile) continue;
-    const coordinates = constraintFor(desc, svc.name, 'coordinates');
-    if (coordinates) svc.get.coordinates = constrainNode(svc.get.coordinates, coordinates, `${svc.name}.coordinates (get)`);
-    for (const [name, node] of svc.get.params) {
-      const c = constraintFor(desc, svc.name, name);
-      if (c) svc.get.params.set(name, constrainNode(node, c, `${svc.name}.${name} (get)`));
-    }
-    for (const [name, info] of svc.json || []) {
-      const c = constraintFor(desc, svc.name, name);
-      if (c) svc.json.set(name, { ...info, schema: constrainSchema(info.schema, c, `${svc.name}.${name} (post)`) });
+    for (const [name, c] of svc.rules.constraints) {
+      if (name === 'coordinates') svc.get.coordinates = constrainNode(svc.get.coordinates, c, `${svc.name}.coordinates (get)`);
+      if (svc.get.params.has(name)) svc.get.params.set(name, constrainNode(svc.get.params.get(name), c, `${svc.name}.${name} (get)`));
+      const info = svc.json?.get(name);
+      if (info) svc.json.set(name, { ...info, schema: constrainSchema(info.schema, c, `${svc.name}.${name} (post)`) });
     }
   }
 }
@@ -948,6 +946,7 @@ function buildModel() {
   loadGrammarFile('src/server/api/url_parser.cpp');
   const jsonParser = loadJsonParser('src/server/api/json_parameters_parser.cpp');
   const services = loadServices();
+  const options = memberOptions();
   for (const svc of services) {
     const root = grammarRootFor(svc.getType);
     if (root.tile) {
@@ -968,20 +967,174 @@ function buildModel() {
       if (!spec) die(`${svc.cls} calls parseJSONParameters<${svc.jsonType}> but there is no specialization`);
       svc.json = jsonKeys(jsonParser, spec.body);
     }
+    svc.rules = rulesFor(svc, options);
   }
   const profile = resolve({ t: 'ref', name: 'profile' }, '');
-  return { services, profile, routed: loadRoutedOptions(), perCoordinate: loadPerCoordinateOptions() };
+  return { services, profile, routed: loadRoutedOptions(), errorCodes: loadErrorCodes() };
 }
 
-// Options whose size IsValid() compares with the number of coordinates. The members are named like
-// the options.
-function loadPerCoordinateOptions() {
-  const names = new Set();
-  for (const file of listFiles('include/engine/api').filter((f) => f.endsWith('_parameters.hpp'))) {
-    for (const m of stripComments(read(file)).matchAll(/(\w+)\.empty\(\)\s*\|\|\s*\1\.size\(\)\s*==\s*coordinates\.size\(\)/g)) names.add(m[1]);
+// ---------------------------------------------------------------------------------------------
+// Validation rules: IsValid() of the parameter classes
+// ---------------------------------------------------------------------------------------------
+
+// Splits at a top-level operator, ignoring brackets.
+function splitTop(text, operator) {
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if ('([{'.includes(text[i])) i = matchBracket(text, i) - 1;
+    else if (text.startsWith(operator, i)) {
+      parts.push(text.slice(start, i));
+      start = i + operator.length;
+      i = start - 1;
+    }
   }
-  if (!names.size) die('cannot find the options with one element per coordinate in IsValid()');
-  return names;
+  return [...parts, text.slice(start)].map((p) => {
+    let part = p.trim();
+    while (part.startsWith('(') && matchBracket(part, 0) === part.length) part = part.slice(1, -1).trim();
+    return part;
+  });
+}
+
+// The body of an IsValid() method with comments removed and whitespace collapsed.
+function isValidBody(file, pattern = /bool IsValid\(\) const\s*\{/) {
+  const src = stripComments(read(file));
+  const m = pattern.exec(src);
+  if (!m) return die(`${file}: cannot find IsValid()`);
+  const open = m.index + m[0].length - 1;
+  return src.slice(open + 1, matchBracket(src, open) - 1).replace(/\s+/g, ' ').trim();
+}
+
+const boundsFor = (operator, value) => ({ '>=': { minimum: value }, '<=': { maximum: value }, '>': { exclusiveMinimum: value } })[operator];
+
+// Bounds of the members of a small struct such as Bearing, in declaration order.
+function structBounds(type) {
+  const file = `include/engine/${type.toLowerCase()}.hpp`;
+  const m = /return ([^;]*);/.exec(isValidBody(file));
+  const members = [...stripComments(read(file)).matchAll(/^\s*(?:short|int|unsigned|double)\s+(\w+);/gm)].map((d) => d[1]);
+  const bounds = Object.fromEntries(members.map((name) => [name, {}]));
+  for (const rule of m ? splitTop(m[1], '&&') : []) {
+    const r = /^(\w+) (>=|<=) (-?\d+)$/.exec(rule);
+    if (!r || !bounds[r[1]]) die(`${file}: IsValid() rule not understood: ${rule}`);
+    Object.assign(bounds[r[1]], boundsFor(r[2], Number(r[3])));
+  }
+  return members.map((name) => bounds[name]);
+}
+
+// Longitude and latitude bounds from Coordinate::IsValid(), which every service checks.
+function coordinateBounds() {
+  const file = 'src/util/coordinate.cpp';
+  const m = /^return !\((.*)\);$/.exec(isValidBody(file, /bool Coordinate::IsValid\(\) const\s*\{/));
+  const bounds = { lon: {}, lat: {} };
+  for (const rule of m ? splitTop(m[1], '||') : ['']) {
+    const r = /^(lat|lon) ([<>]) Fixed(?:Latitude|Longitude)\{static_cast<std::int32_t>\((-?\d+) \* COORDINATE_PRECISION\)\}$/.exec(rule);
+    if (!r) die(`${file}: IsValid() rule not understood: ${rule}`);
+    bounds[r[1]][r[2] === '<' ? 'minimum' : 'maximum'] = Number(r[3]);
+  }
+  return [{ minimum: bounds.lon.minimum, maximum: bounds.lon.maximum }, { minimum: bounds.lat.minimum, maximum: bounds.lat.maximum }];
+}
+
+// Maps the members of the parameter classes to the options that set them, from the grammars.
+function memberOptions() {
+  const options = new Map([['coordinates', 'coordinates']]);
+  for (const decl of decls.values()) {
+    if (decl.kind !== 'expr') continue;
+    const option = /x3::lit\("(\w+)="\)/.exec(decl.text);
+    const member =
+      /get<params_tag>\(ctx\)\.get\(\)\.(\w+)\s*=/.exec(decl.text) || /\bparams\.(\w+)\.(?:push_back|emplace_back)\(/.exec(decl.text);
+    if (option && member) options.set(member[1], option[1]);
+  }
+  return options;
+}
+
+// Reads the rules that IsValid() of a parameter class and its bases checks:
+//   constraints    option -> { minimum, maximum, exclusiveMinimum, minItems, elements }
+//   perCoordinate  options that need one element per coordinate
+// Fails on any rule it does not understand, so that a new one cannot be missing from the spec.
+function loadRules(type, options) {
+  const base = type.replace(/Parameters$/, '');
+  const file = `include/engine/api/${base.toLowerCase()}_parameters.hpp`;
+  const rules = { constraints: new Map(), perCoordinate: new Set() };
+  const unknown = (rule) => die(`${file}: IsValid() rule not understood: ${rule}`);
+  const option = (member, rule) => options.get(member) || unknown(rule);
+  const constrain = (member, constraint, rule) => {
+    const name = option(member, rule);
+    rules.constraints.set(name, { ...rules.constraints.get(name), ...constraint });
+  };
+  const aliases = new Set();
+  const RANGE_PREDICATE = /^\[this\]\(const std::size_t (\w+)\) \{ return \1 >= coordinates\.size\(\); \}$/;
+
+  // a condition that has to hold
+  const require = (rule) => {
+    let m;
+    if (aliases.has(rule)) return;
+    if ((m = /^(\w+Parameters)::IsValid\(\)$/.exec(rule))) {
+      const inherited = loadRules(m[1], options);
+      for (const [name, c] of inherited.constraints) rules.constraints.set(name, { ...c, ...rules.constraints.get(name) });
+      for (const name of inherited.perCoordinate) rules.perCoordinate.add(name);
+    } else if ((m = /^(\w+)\.empty\(\) \|\| \1\.size\(\) == coordinates\.size\(\)$/.exec(rule))) {
+      rules.perCoordinate.add(option(m[1], rule));
+    } else if ((m = /^coordinates\.size\(\) >= (\d+)$/.exec(rule))) {
+      constrain('coordinates', { minItems: Number(m[1]) }, rule);
+    } else if ((m = /^(\w+) (>=|<=|>) (-?\d+)$/.exec(rule))) {
+      constrain(m[1], boundsFor(m[2], Number(m[3])), rule);
+    } else if (
+      (m = /^std::all_of\((\w+)\.begin\(\), \1\.end\(\), \[\]\(const std::optional<(\w+)> &(\w+)\) \{ if \(\3\) \{ return \3->IsValid\(\); \} return true; \}\)$/.exec(rule))
+    ) {
+      constrain(m[1], { elements: structBounds(m[2]) }, rule);
+    } else if ((m = /^std::all_of\((\w+)\.begin\(\), \1\.end\(\), \[this\]\(const auto &(\w+)\) \{ return \2 < coordinates\.size\(\); \}\)$/.exec(rule))) {
+      option(m[1], rule); // indices relate two parameters: described in the text, tested in buildCases()
+    } else unknown(rule);
+  };
+  // a condition that makes the request invalid
+  const reject = (rule) => {
+    let m;
+    if ((m = /^!(\w+Parameters::IsValid\(\))$/.exec(rule))) require(m[1]);
+    else if ((m = /^coordinates\.size\(\) < (\d+)$/.exec(rule))) require(`coordinates.size() >= ${m[1]}`);
+    else if ((m = /^(\w+) (<=|<) (-?\d+)$/.exec(rule))) require(`${m[1]} ${m[2] === '<' ? '>=' : '>'} ${m[3]}`);
+    else if ((m = /^std::any_of\(begin\((\w+)\), end\(\1\), (\w+)\)$/.exec(rule)) && aliases.has(m[2])) option(m[1], rule);
+    else unknown(rule);
+  };
+
+  const body = isValidBody(file);
+  for (let pos = 0; pos < body.length; ) {
+    const end = statementEnd(body, pos);
+    const statement = body.slice(pos, end).trim();
+    pos = end + 1;
+    while (body[pos] === ' ') pos++;
+    let m;
+    if (statement === 'return true') continue;
+    if ((m = /^const auto (\w+) = (.*)$/.exec(statement))) {
+      if (!RANGE_PREDICATE.test(m[2])) splitTop(m[2], '&&').forEach(require);
+      aliases.add(m[1]);
+    } else if ((m = /^return (.*)$/.exec(statement))) splitTop(m[1], '&&').forEach(require);
+    else if ((m = /^if \((.*)\) return false$/.exec(statement))) splitTop(m[1], '||').forEach(reject);
+    else unknown(statement);
+  }
+  return rules;
+}
+
+function rulesFor(svc, options) {
+  const rules = loadRules(svc.getType, options);
+  if (svc.jsonType && svc.jsonType !== svc.getType) die(`${svc.cls} parses GET and POST into different types`);
+  // without a rule in IsValid(), the engine still rejects an empty list
+  rules.constraints.set('coordinates', { minItems: 1, ...rules.constraints.get('coordinates'), elements: coordinateBounds() });
+  for (const name of rules.constraints.keys()) {
+    if (name !== 'coordinates' && !svc.get.params.has(name) && !svc.json?.has(name)) die(`${svc.name}: IsValid() checks '${name}', which is not an option`);
+  }
+  return rules;
+}
+
+// Error codes of the server and the engine, for the description of `code`.
+function loadErrorCodes() {
+  const codes = new Set();
+  for (const file of ['include/server', 'src/server', 'include/engine', 'src/engine'].flatMap(listFiles)) {
+    const src = stripComments(read(file));
+    for (const m of src.matchAll(/\bError\(\s*"([A-Z]\w+)"|\["code"\]\s*=\s*"([A-Z]\w+)"/g)) codes.add(m[1] || m[2]);
+  }
+  codes.delete('Ok');
+  if (!codes.size) die('cannot find any error codes');
+  return [...codes].sort();
 }
 
 function sortObject(obj) {
@@ -1044,16 +1197,6 @@ function checkDescriptions(model, desc) {
     }
   }
 
-  for (const c of desc.constraints || []) {
-    const services = c.services || [...(codeParams.get(c.parameter)?.get || []), ...(codeParams.get(c.parameter)?.post || [])];
-    if (!services.length) fail(`${DESCRIPTIONS_FILE}: constraint on unknown parameter '${c.parameter}'`);
-    for (const name of services) {
-      const svc = model.services.find((s) => s.name === name);
-      const known = svc && !svc.tile && (c.parameter === 'coordinates' || svc.get.params.has(c.parameter) || svc.json?.has(c.parameter));
-      if (!known) fail(`${DESCRIPTIONS_FILE}: stale constraint on ${name}.${c.parameter}`);
-    }
-  }
-
   // limits
   for (const [flag, targets] of Object.entries(desc.limits || {})) {
     if (!model.routed.has(flag)) {
@@ -1095,6 +1238,24 @@ function describeWithLimits(description, limits) {
     return `Server option \`${flag}\`${shown}: ${help.replace(/\.?$/, '.')}${note ? ` ${note}` : ''}`;
   });
   return [description.trim(), ...lines].join('\n\n');
+}
+
+// The coordinate rules in words: a pattern or a polyline string cannot express all of them.
+function coordinateRules(svc) {
+  const { minItems, elements } = svc.rules.constraints.get('coordinates');
+  const [lon, lat] = elements.map((e) => `${e.minimum}..${e.maximum}`);
+  return `At least ${minItems} coordinate${minItems > 1 ? 's are' : ' is'} needed, with longitudes in ${lon} and latitudes in ${lat}.`;
+}
+
+// Ranges of tuple elements for use in the text, e.g. "bearings[0]" -> "0..360".
+function elementRanges(model) {
+  const ranges = new Map();
+  for (const svc of model.services) {
+    for (const [name, { elements = [] }] of svc.rules?.constraints || []) {
+      elements.forEach((e, i) => ranges.set(`${name}[${i}]`, `${e.minimum}..${e.maximum}`));
+    }
+  }
+  return ranges;
 }
 
 function describe(desc, svcName, name) {
@@ -1142,7 +1303,11 @@ function matchesSchema(schema, value) {
 // JSON body spell it differently (a missing method has no value that spells out the default).
 function defaultFor(text, method, schema, where) {
   const value = text.default !== null && typeof text.default === 'object' ? text.default[method] : text.default;
-  if (value === undefined) return {};
+  if (value === undefined) {
+    // lists and free numbers can be without a default, a switch or a choice cannot
+    if (variantsOf(schema).every((s) => s.type === 'boolean' || s.enum)) fail(`${DESCRIPTIONS_FILE}: ${where} needs a default`);
+    return {};
+  }
   if (!matchesSchema(schema, value)) fail(`${DESCRIPTIONS_FILE}: default ${JSON.stringify(value)} of ${where} does not match its schema`);
   return { default: value };
 }
@@ -1176,7 +1341,7 @@ function buildSpec(model, desc) {
     type: 'object',
     required: ['code'],
     properties: {
-      code: { type: 'string', description: 'Error code, e.g. `InvalidUrl`, `InvalidQuery`, `InvalidOptions`, `NoSegment`, `TooBig`.' },
+      code: { type: 'string', description: `Error code, one of ${model.errorCodes.map((c) => `\`${c}\``).join(', ')}. Newer servers may add codes.` },
       message: { type: 'string', description: 'Human readable description of the error.' },
     },
   };
@@ -1264,7 +1429,7 @@ function buildSpec(model, desc) {
       in: 'path',
       required: true,
       description: describeWithLimits(
-        `${desc.path.coordinates.description.trim()}\n\nThe value may end in one of ${formatKeys.map((k) => `\`${k}\``).join(', ')} to select the response format (default \`.json\`).`,
+        `${desc.path.coordinates.description.trim()}\n\n${coordinateRules(svc)}\n\nThe value may end in one of ${formatKeys.map((k) => `\`${k}\``).join(', ')} to select the response format (default \`.json\`).`,
         coordLimits,
       ),
       schema: { type: 'string', pattern: `^${toRegex(svc.get.coordinates)}${toRegex(svc.get.format)}$`, 'x-osrm-format-suffix': formatKeys },
@@ -1313,7 +1478,7 @@ function buildSpec(model, desc) {
       const required = [];
       for (const [name, info] of [...svc.json].sort(([a], [b]) => (a < b ? -1 : 1))) {
         if (info.required) required.push(name);
-        const text = name === 'coordinates' ? { description: desc.path.coordinates.post_description } : describe(desc, svc.name, name);
+        const text = name === 'coordinates' ? { description: `${desc.path.coordinates.post_description.trim()}\n\n${coordinateRules(svc)}` } : describe(desc, svc.name, name);
         const limits = limitsFor(model, desc, (t) => t.service === svc.name && t.parameter === name);
         properties[name] = {
           ...info.schema,
@@ -1440,7 +1605,7 @@ const CASE_COORDINATES = [[13.38886, 52.517037], [13.397634, 52.529407], [13.428
 //   default    valid, and gives the same parameters as `omitted`, the request without the option
 // Every request is complete: coordinates, per-coordinate lists and indices fit together. Rules that
 // combine options (e.g. skip_unreachable with continue_straight) are checked by the engine, not here.
-function buildCases(spec, model, desc) {
+function buildCases(spec, model) {
   const cases = [];
   const resolveRef = (p) => (p.$ref ? spec.components.parameters[p.$ref.split('/').pop()] : p);
 
@@ -1451,9 +1616,9 @@ function buildCases(spec, model, desc) {
     }
   };
 
-  // Elements of a list value, and how many coordinates a request with that value needs.
-  const coordinateCount = (name, isIndexList, items) => {
-    if (model.perCoordinate.has(name)) return items.length;
+  // How many coordinates a request with these elements of an option needs.
+  const coordinateCount = (svc, name, isIndexList, items) => {
+    if (svc.rules.perCoordinate.has(name)) return items.length;
     return isIndexList ? Math.max(2, ...items.filter((v) => /^\d+$/.test(v)).map((v) => Number(v) + 1)) : 2;
   };
 
@@ -1483,8 +1648,8 @@ function buildCases(spec, model, desc) {
       continue;
     }
 
-    const coordinateRule = constraintFor(desc, service, 'coordinates');
-    const minCoordinates = coordinateRule?.minItems ?? 1;
+    const coordinateRule = svc.rules.constraints.get('coordinates');
+    const minCoordinates = coordinateRule.minItems;
 
     // GET
     {
@@ -1516,7 +1681,7 @@ function buildCases(spec, model, desc) {
       add('coordinates', coordinates(minCoordinates), '', 'valid');
       if (minCoordinates > 1) add('coordinates', coordinates(minCoordinates - 1), '', 'rejected');
       // the pattern does not express the longitude and latitude ranges
-      for (const [pair, expect] of boundaryTuples(coordinateRule?.elements || [])) {
+      for (const [pair, expect] of boundaryTuples(coordinateRule.elements)) {
         add('coordinates', `${pair.join(',')};${coordinates(1)}`, '', expect, { crossField: expect === 'rejected' });
       }
 
@@ -1526,22 +1691,22 @@ function buildCases(spec, model, desc) {
         const isIndexList = Boolean(numberSchema(p.schema)?.list || variantsOf(p.schema).some((s) => s['x-osrm-list']?.items.type === 'integer'));
         const separator = variantsOf(p.schema).find((s) => s['x-osrm-list'])?.['x-osrm-list'].separator;
         const addValue = (value, expect, options = {}) => {
-          const n = coordinateCount(name, isIndexList, separator ? value.split(separator) : [value]);
+          const n = coordinateCount(svc, name, isIndexList, separator ? value.split(separator) : [value]);
           add(name, coordinates(n), `${name}=${value}`, expect, expect === 'default' ? { ...options, omitted: coordinates(n) } : options);
         };
         // one element per coordinate, for two coordinates
-        const spread = (value) => (model.perCoordinate.has(name) ? `${value}${list.separator}${value}` : value);
+        const spread = (value) => (svc.rules.perCoordinate.has(name) ? `${value}${list.separator}${value}` : value);
 
         addValue(String(p.example), 'valid');
         for (const v of documentedValues(p.schema)) addValue(spread(v), 'valid');
         if (p.schema.default !== undefined) addValue(String(p.schema.default), 'default');
         if (isClosed(p.schema)) addValue(spread(UNDOCUMENTED_VALUE), 'unparsable');
-        if (numberSchema(p.schema) && (!isIndexList || model.perCoordinate.has(name))) {
+        if (numberSchema(p.schema) && (!isIndexList || svc.rules.perCoordinate.has(name))) {
           for (const [v, expect] of boundaryNumbers(numberSchema(p.schema).schema)) addValue(spread(String(v)), expect);
         }
-        for (const [tuple, expect] of boundaryTuples(constraintFor(desc, service, name)?.elements || [])) addValue(spread(tuple.join(',')), expect);
+        for (const [tuple, expect] of boundaryTuples(svc.rules.constraints.get(name)?.elements || [])) addValue(spread(tuple.join(',')), expect);
         // rules that relate the option to the coordinates
-        if (model.perCoordinate.has(name)) add(name, coordinates(3), `${name}=${p.example}`, 'rejected', { crossField: true });
+        if (svc.rules.perCoordinate.has(name)) add(name, coordinates(3), `${name}=${p.example}`, 'rejected', { crossField: true });
         else if (isIndexList) add(name, coordinates(2), `${name}=2`, 'rejected', { crossField: true });
       }
     }
@@ -1565,32 +1730,32 @@ function buildCases(spec, model, desc) {
       add('coordinates', { coordinates: coordinates(minCoordinates) }, 'valid');
       add('coordinates', { coordinates: coordinates(minCoordinates - 1) }, 'rejected');
       add('coordinates', {}, 'unparsable');
-      for (const [pair, expect] of boundaryTuples(coordinateRule?.elements || [])) {
+      for (const [pair, expect] of boundaryTuples(coordinateRule.elements)) {
         add('coordinates', { coordinates: [pair, ...coordinates(1)] }, expect);
       }
 
       for (const [name, prop] of Object.entries(schema.properties)) {
         if (name === 'coordinates') continue;
         const numbers = numberSchema(prop);
-        const isIndexList = Boolean(numbers?.list && numbers.schema.type === 'integer' && !model.perCoordinate.has(name));
+        const isIndexList = Boolean(numbers?.list && numbers.schema.type === 'integer' && !svc.rules.perCoordinate.has(name));
         const addValue = (value, expect, options = {}) => {
-          const n = coordinateCount(name, isIndexList, Array.isArray(value) ? value : [value]);
+          const n = coordinateCount(svc, name, isIndexList, Array.isArray(value) ? value : [value]);
           const body = { coordinates: coordinates(n) };
           add(name, { ...body, [name]: value }, expect, expect === 'default' ? { ...options, omitted: body } : options);
         };
-        const spread = (value) => (model.perCoordinate.has(name) ? [value, value] : value);
-        const items = model.perCoordinate.has(name) ? documentedJsonValues(prop).map(([v]) => v) : documentedJsonValues(prop);
+        const spread = (value) => (svc.rules.perCoordinate.has(name) ? [value, value] : value);
+        const items = svc.rules.perCoordinate.has(name) ? documentedJsonValues(prop).map(([v]) => v) : documentedJsonValues(prop);
 
         addValue(prop.examples[0], 'valid');
         for (const v of items) addValue(spread(v), 'valid');
         if (prop.default !== undefined) addValue(prop.default, 'default');
         if (isClosed(prop)) {
-          const isArray = variantsOf(prop).some((s) => s.type === 'array') && !model.perCoordinate.has(name);
+          const isArray = variantsOf(prop).some((s) => s.type === 'array') && !svc.rules.perCoordinate.has(name);
           addValue(isArray ? [UNDOCUMENTED_VALUE] : spread(UNDOCUMENTED_VALUE), 'unparsable');
         }
         if (numbers && !isIndexList) for (const [v, expect] of boundaryNumbers(numbers.schema)) addValue(spread(v), expect);
-        for (const [tuple, expect] of boundaryTuples(constraintFor(desc, service, name)?.elements || [])) addValue(spread(tuple), expect);
-        if (model.perCoordinate.has(name)) add(name, { coordinates: coordinates(3), [name]: prop.examples[0] }, 'rejected', { crossField: true });
+        for (const [tuple, expect] of boundaryTuples(svc.rules.constraints.get(name)?.elements || [])) addValue(spread(tuple), expect);
+        if (svc.rules.perCoordinate.has(name)) add(name, { coordinates: coordinates(3), [name]: prop.examples[0] }, 'rejected', { crossField: true });
         else if (isIndexList) add(name, { coordinates: coordinates(2), [name]: [2] }, 'rejected', { crossField: true });
       }
     }
@@ -1614,13 +1779,13 @@ function main() {
   let spec;
   let cases;
   try {
-    const desc = YAML.parse(read(DESCRIPTIONS_FILE));
     const model = buildModel();
+    const desc = fillConstants(YAML.parse(read(DESCRIPTIONS_FILE)), elementRanges(model));
     checkDescriptions(model, desc);
     if (errors.length === 0) {
-      applyConstraints(model, desc);
+      applyConstraints(model);
       spec = buildSpec(model, desc);
-      cases = buildCases(spec, model, desc);
+      cases = buildCases(spec, model);
     }
   } catch (e) {
     if (!(e instanceof ExtractionError)) throw e;

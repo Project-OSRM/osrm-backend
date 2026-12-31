@@ -47,11 +47,12 @@ tags:
     description: Snaps each coordinate to the street network and returns the nearest `number` matches.
   - name: trip
     description: |-
-      Solves the travelling salesman problem: exactly (dynamic programming) for up to 15
-      waypoints, and with a heuristic (farthest insertion improved by 2-opt) above that, where the
-      result is an approximation. With `continue_straight=true` the limit of the exact solver is 15
-      directional states instead of 15 waypoints. A waypoint can have a state per travel direction,
-      and an open trip adds a virtual one, so the heuristic can be used for fewer than 15 waypoints.
+      Solves the travelling salesman problem: exactly (dynamic programming) for up to
+      15 waypoints, and with a heuristic (farthest insertion improved by 2-opt) above
+      that, where the result is an approximation. With `continue_straight=true` the limit of the exact solver is
+      15 directional states instead of 15 waypoints. A waypoint can have a state per travel direction,
+      and an open trip adds a virtual one, so the heuristic can be used for fewer
+      waypoints.
 
       All input coordinates must be connected, unless `skip_unreachable=true` allows a partial trip.
       Not every combination of `roundtrip`, `source` and `destination` is supported:
@@ -59,9 +60,10 @@ tags:
   - name: match
     description: |-
       Matches GPS points to the road network in the most plausible way. The trace may be split
-      into several sub-traces: large jumps in the timestamps (more than 60 s) or improbable
-      transitions split the trace if no complete matching is found. Outliers that cannot be
-      matched are removed.
+      into several sub-traces if no complete matching is found: at improbable transitions and at
+      gaps longer than 10 times the median time between points. Without timestamps
+      or with `gaps=ignore`, a gap is more than 10 points that could not be matched.
+      Outliers that cannot be matched are removed.
   - name: tile
     description: |-
       Returns a Mapbox Vector Tile with the road geometries and metadata of the routing graph, so
@@ -88,8 +90,9 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
-            service except `nearest` needs at least two coordinates.
+            Google's polyline format.
+
+            At least 2 coordinates are needed, with longitudes in -180..180 and latitudes in -90..90.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
@@ -212,8 +215,9 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
-            service except `nearest` needs at least two coordinates.
+            Google's polyline format.
+
+            At least 2 coordinates are needed, with longitudes in -180..180 and latitudes in -90..90.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
@@ -336,8 +340,9 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
-            service except `nearest` needs at least two coordinates.
+            Google's polyline format.
+
+            At least 1 coordinate is needed, with longitudes in -180..180 and latitudes in -90..90.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
@@ -439,11 +444,12 @@ paths:
       operationId: tripGet
       summary: Solve the travelling salesman problem
       description: |-
-        Solves the travelling salesman problem: exactly (dynamic programming) for up to 15
-        waypoints, and with a heuristic (farthest insertion improved by 2-opt) above that, where the
-        result is an approximation. With `continue_straight=true` the limit of the exact solver is 15
-        directional states instead of 15 waypoints. A waypoint can have a state per travel direction,
-        and an open trip adds a virtual one, so the heuristic can be used for fewer than 15 waypoints.
+        Solves the travelling salesman problem: exactly (dynamic programming) for up to
+        15 waypoints, and with a heuristic (farthest insertion improved by 2-opt) above
+        that, where the result is an approximation. With `continue_straight=true` the limit of the exact solver is
+        15 directional states instead of 15 waypoints. A waypoint can have a state per travel direction,
+        and an open trip adds a virtual one, so the heuristic can be used for fewer
+        waypoints.
 
         All input coordinates must be connected, unless `skip_unreachable=true` allows a partial trip.
         Not every combination of `roundtrip`, `source` and `destination` is supported:
@@ -460,8 +466,9 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
-            service except `nearest` needs at least two coordinates.
+            Google's polyline format.
+
+            At least 2 coordinates are needed, with longitudes in -180..180 and latitudes in -90..90.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
@@ -527,9 +534,10 @@ paths:
       summary: Map-match a GPS trace
       description: |-
         Matches GPS points to the road network in the most plausible way. The trace may be split
-        into several sub-traces: large jumps in the timestamps (more than 60 s) or improbable
-        transitions split the trace if no complete matching is found. Outliers that cannot be
-        matched are removed.
+        into several sub-traces if no complete matching is found: at improbable transitions and at
+        gaps longer than 10 times the median time between points. Without timestamps
+        or with `gaps=ignore`, a gap is more than 10 points that could not be matched.
+        Outliers that cannot be matched are removed.
 
         Example: `GET /match/v1/driving/13.388860,52.517037;13.397634,52.529407;13.428555,52.523219?timestamps=1424684612;1424684616;1424684620&gaps=ignore`
 
@@ -542,8 +550,9 @@ paths:
           description: |-
             `{longitude},{latitude}` pairs separated by `;`, or an encoded polyline as
             `polyline({polyline})` (precision 5) or `polyline6({polyline6})` (precision 6), following
-            Google's polyline format. Longitudes must be in -180..180 and latitudes in -90..90. Every
-            service except `nearest` needs at least two coordinates.
+            Google's polyline format.
+
+            At least 2 coordinates are needed, with longitudes in -180..180 and latitudes in -90..90.
 
             The value may end in one of `.json`, `.flatbuffers` to select the response format (default `.json`).
 
@@ -607,9 +616,10 @@ paths:
       summary: Map-match a GPS trace (JSON body)
       description: |-
         Matches GPS points to the road network in the most plausible way. The trace may be split
-        into several sub-traces: large jumps in the timestamps (more than 60 s) or improbable
-        transitions split the trace if no complete matching is found. Outliers that cannot be
-        matched are removed.
+        into several sub-traces if no complete matching is found: at improbable transitions and at
+        gaps longer than 10 times the median time between points. Without timestamps
+        or with `gaps=ignore`, a gap is more than 10 points that could not be matched.
+        Outliers that cannot be matched are removed.
 
         The URL carries only the service, version and profile (a trailing `/` is allowed); coordinates and options go in a JSON body.
 
@@ -908,7 +918,7 @@ components:
       required: false
       description: |-
         If no route is found between a source and a destination, estimate the duration from the
-        straight-line distance at this speed (m/s). Must be greater than 0.
+        straight-line distance at this speed (m/s).
       schema:
         type: number
         exclusiveMinimum: 0
@@ -970,7 +980,7 @@ components:
       in: query
       required: false
       description: |-
-        Number of nearest segments to return for each coordinate. Must be at least 1.
+        Number of nearest segments to return for each coordinate.
 
         Server option `--max-nearest-size` (default `100`): Max. results supported in nearest query.
       schema:
@@ -1017,9 +1027,9 @@ components:
       required: false
       description: |-
         Standard deviation of the GPS precision in meters, one element per coordinate. Use the
-        accuracy reported by the device if available. The search radius is three times this value.
-        Without a value it is the server's `--default-radius` if set, otherwise 15 m (a precision
-        of 5 m). Larger values consider more candidates and penalize distant candidates less.
+        accuracy reported by the device if available. The search radius is 3 times this value.
+        Without a value it is the server's `--default-radius` if set, otherwise
+        15 m (a precision of 5 m). Larger values consider more candidates and penalize distant candidates less.
 
         Server option `--max-matching-radius`: Max. radius size supported in map matching query. Default: unlimited.
 
@@ -1085,9 +1095,7 @@ components:
       name: scale_factor
       in: query
       required: false
-      description: |-
-        Multiplies the returned `durations` by this number. Use with `annotations=duration`. Must be
-        greater than 0.
+      description: Multiplies the returned `durations` by this number. Use with `annotations=duration`.
       schema:
         type: number
         exclusiveMinimum: 0
@@ -1266,7 +1274,7 @@ components:
       properties:
         code:
           type: string
-          description: Error code, e.g. `InvalidUrl`, `InvalidQuery`, `InvalidOptions`, `NoSegment`, `TooBig`.
+          description: Error code, one of `DisabledDataset`, `InvalidContentType`, `InvalidMethod`, `InvalidOptions`, `InvalidQuery`, `InvalidService`, `InvalidUrl`, `InvalidValue`, `InvalidVersion`, `NoMatch`, `NoRoute`, `NoSegment`, `NoTable`, `NoTrips`, `NotImplemented`, `TooBig`. Newer servers may add codes.
         message:
           type: string
           description: Human readable description of the error.
@@ -1380,8 +1388,9 @@ components:
               minItems: 2
           description: |-
             Array of `[longitude, latitude]` pairs, or an encoded polyline string `polyline(...)`
-            (precision 5) or `polyline6(...)` (precision 6). A polyline needs as many coordinates as the
-            array.
+            (precision 5) or `polyline6(...)` (precision 6).
+
+            At least 2 coordinates are needed, with longitudes in -180..180 and latitudes in -90..90.
 
             Server option `--max-matching-size` (default `100`): Max. locations supported in map matching query.
           examples:
@@ -1478,9 +1487,9 @@ components:
                   - unlimited
           description: |-
             Standard deviation of the GPS precision in meters, one element per coordinate. Use the
-            accuracy reported by the device if available. The search radius is three times this value.
-            Without a value it is the server's `--default-radius` if set, otherwise 15 m (a precision
-            of 5 m). Larger values consider more candidates and penalize distant candidates less.
+            accuracy reported by the device if available. The search radius is 3 times this value.
+            Without a value it is the server's `--default-radius` if set, otherwise
+            15 m (a precision of 5 m). Larger values consider more candidates and penalize distant candidates less.
 
             Server option `--max-matching-radius`: Max. radius size supported in map matching query. Default: unlimited.
 
@@ -1627,8 +1636,9 @@ components:
               minItems: 1
           description: |-
             Array of `[longitude, latitude]` pairs, or an encoded polyline string `polyline(...)`
-            (precision 5) or `polyline6(...)` (precision 6). A polyline needs as many coordinates as the
-            array.
+            (precision 5) or `polyline6(...)` (precision 6).
+
+            At least 1 coordinate is needed, with longitudes in -180..180 and latitudes in -90..90.
 
             Server option `--max-nearest-locations` (default `10`): Max. locations supported in nearest query.
           examples:
@@ -1685,7 +1695,7 @@ components:
           minimum: 1
           maximum: 4294967295
           description: |-
-            Number of nearest segments to return for each coordinate. Must be at least 1.
+            Number of nearest segments to return for each coordinate.
 
             Server option `--max-nearest-size` (default `100`): Max. results supported in nearest query.
           default: 1
@@ -1857,8 +1867,9 @@ components:
               minItems: 2
           description: |-
             Array of `[longitude, latitude]` pairs, or an encoded polyline string `polyline(...)`
-            (precision 5) or `polyline6(...)` (precision 6). A polyline needs as many coordinates as the
-            array.
+            (precision 5) or `polyline6(...)` (precision 6).
+
+            At least 2 coordinates are needed, with longitudes in -180..180 and latitudes in -90..90.
 
             Server option `--max-viaroute-size` (default `500`): Max. locations supported in viaroute query.
           examples:
@@ -2082,8 +2093,9 @@ components:
               minItems: 2
           description: |-
             Array of `[longitude, latitude]` pairs, or an encoded polyline string `polyline(...)`
-            (precision 5) or `polyline6(...)` (precision 6). A polyline needs as many coordinates as the
-            array.
+            (precision 5) or `polyline6(...)` (precision 6).
+
+            At least 2 coordinates are needed, with longitudes in -180..180 and latitudes in -90..90.
 
             Server option `--max-table-size` (default `100`): Max. locations supported in distance table query. Limits sources x destinations to the square of this value.
           examples:
@@ -2136,7 +2148,7 @@ components:
           exclusiveMinimum: 0
           description: |-
             If no route is found between a source and a destination, estimate the duration from the
-            straight-line distance at this speed (m/s). Must be greater than 0.
+            straight-line distance at this speed (m/s).
           examples:
             - 13.9
         format:
@@ -2194,9 +2206,7 @@ components:
         scale_factor:
           type: number
           exclusiveMinimum: 0
-          description: |-
-            Multiplies the returned `durations` by this number. Use with `annotations=duration`. Must be
-            greater than 0.
+          description: Multiplies the returned `durations` by this number. Use with `annotations=duration`.
           default: 1
           examples:
             - 1.2
