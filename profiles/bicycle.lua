@@ -189,6 +189,7 @@ function setup()
       metal = 10,
       ["cobblestone:flattened"] = 10,
       paving_stones = 10,
+      bricks = 10,
       compacted = 10,
       cobblestone = 7,
       unpaved = 6,
