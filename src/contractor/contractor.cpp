@@ -6,6 +6,7 @@
 
 #include "updater/updater.hpp"
 
+#include "util/directed_trip_components.hpp"
 #include "util/exclude_flag.hpp"
 #include "util/log.hpp"
 #include "util/timing_util.hpp"
@@ -64,6 +65,9 @@ int Contractor::Run()
                 util::excludeFlagsToNodeFilter(number_of_edge_based_nodes, node_data, properties);
         }
 
+        const auto trip_components = util::computeDirectedTripComponents(
+            number_of_edge_based_nodes, edge_based_edge_list, node_filters);
+
         QueryGraph query_graph;
         std::vector<std::vector<bool>> edge_filters;
         std::tie(query_graph, edge_filters) = contractExcludableGraph(
@@ -85,8 +89,11 @@ int Contractor::Run()
         metrics.emplace(metric_name,
                         ContractedMetric{std::move(query_graph), std::move(edge_filters)});
 
-        files::writeGraph(
-            config.GetOutputPath(".osrm.hsgr"), metrics, connectivity_checksum, &turns);
+        files::writeGraph(config.GetOutputPath(".osrm.hsgr"),
+                          metrics,
+                          connectivity_checksum,
+                          &turns,
+                          trip_components);
     }
 
     TIMER_STOP(preparing);

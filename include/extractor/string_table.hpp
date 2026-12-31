@@ -1,6 +1,7 @@
 #ifndef OSRM_EXTRACTOR_STRING_TABLE_HPP
 #define OSRM_EXTRACTOR_STRING_TABLE_HPP
 
+#include "extractor/destination_sign.hpp"
 #include "util/indexed_data.hpp"
 #include "util/typedefs.hpp"
 
@@ -65,11 +66,14 @@ template <storage::Ownership Ownership> class StringTableImpl
     }
 
     std::string_view GetDestinationsForID(const StringViewID id) const
+    { return GetDestinationSignForID(id).display; }
+
+    DestinationSign GetDestinationSignForID(const StringViewID id) const
     {
         if (id == INVALID_STRINGVIEWID)
             return {};
 
-        return indexed_data.at(id + 1);
+        return DestinationSign::unpack(indexed_data.at(id + 1));
     }
 
     std::string_view GetExitsForID(const StringViewID id) const

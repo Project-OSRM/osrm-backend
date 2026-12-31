@@ -29,6 +29,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define EXTRACTOR_HPP
 
 #include "extractor/area/area_data_collector.hpp"
+#include "extractor/destination_sign_relation.hpp"
 #include "extractor/edge_based_edge.hpp"
 #include "extractor/edge_based_graph_factory.hpp"
 #include "extractor/extractor_config.hpp"
@@ -58,8 +59,10 @@ class Extractor
         LaneDescriptionMap turn_lane_map;
         std::vector<TurnRestriction> turn_restrictions;
         std::vector<UnresolvedManeuverOverride> unresolved_maneuver_overrides;
+        DestinationSignMap destination_signs;
         std::vector<util::Coordinate> osm_coordinates;
         std::vector<NodeBasedEdgeAnnotation> annotation_data;
+        std::vector<JunctionExit> junction_exits;
     };
 
   private:
@@ -107,6 +110,7 @@ class Extractor
                               const EdgeBasedNodeDataContainer &edge_based_node_container,
                               const RestrictionGraph &restriction_graph,
                               const StringTable &string_table,
+                              const DestinationSignMap &destination_signs,
                               LaneDescriptionMap lane_description_map,
                               ScriptingEnvironment &scripting_environment);
 };

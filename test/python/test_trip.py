@@ -1,3 +1,5 @@
+import pytest
+
 import osrm
 import constants
 
@@ -9,6 +11,34 @@ two_test_coordinates = constants.two_test_coordinates
 
 class TestTrip:
     osrm_py = osrm.OSRM(storage_config=data_path, use_shared_memory=False)
+
+    def test_trip_skip_unreachable(self):
+        start, end = two_test_coordinates
+        params = osrm.TripParameters(
+            coordinates=[start, (7.4, 43.754), end],
+            radiuses=[None, 35, None],
+            source="first",
+            destination="last",
+            roundtrip=False,
+            continue_straight=True,
+        )
+        assert not params.skip_unreachable
+        with pytest.raises(RuntimeError, match="NoTrips") as error:
+            self.osrm_py.Trip(params)
+        assert error.value.blocked_stop_indices == [1]
+
+        params.skip_unreachable = True
+        result = self.osrm_py.Trip(params)
+        assert list(result["blocked_stop_indices"]) == [1]
+        assert result["waypoints"][1] is None
+        assert result["waypoints"][2]["waypoint_index"] == 1
+        assert len(result["trips"][0]["legs"]) == 1
+
+        complete = osrm.TripParameters(
+            coordinates=two_test_coordinates, continue_straight=True, skip_unreachable=True
+        )
+        assert complete.skip_unreachable
+        assert "blocked_stop_indices" not in self.osrm_py.Trip(complete)
 
     def test_trip_manylocations(self):
         trip_parameters = osrm.TripParameters(coordinates=three_test_coordinates[0:5])

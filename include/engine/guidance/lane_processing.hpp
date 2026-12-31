@@ -1,12 +1,15 @@
 #ifndef OSRM_ENGINE_GUIDANCE_LANE_PROCESSING_HPP_
 #define OSRM_ENGINE_GUIDANCE_LANE_PROCESSING_HPP_
 
+#include "engine/datafacade/datafacade_base.hpp"
 #include "engine/guidance/route_step.hpp"
 
 #include <vector>
 
 namespace osrm::engine::guidance
 {
+
+void correctDividedTurns(const datafacade::BaseDataFacade &facade, std::vector<RouteStep> &steps);
 
 // Constrains lanes for multi-hop situations where lane changes depend on earlier ones.
 // Instead of forcing users to change lanes rapidly in a short amount of time,

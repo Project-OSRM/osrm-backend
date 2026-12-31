@@ -68,6 +68,8 @@ table Intersection {
     in_bearing: uint;
     out_bearing: uint;
     lanes: [Lane];
+    distance: float;
+    duration: float;
 }
 
 table Step {
@@ -87,6 +89,13 @@ table Step {
     rotary_name: string;
     rotary_pronunciation: string;
     driving_side: bool; //Where true stands for the left side.
+    destination_names: [string];
+    destination_refs: [string];
+    destination_refs_to: [string];
+    destination_names_to: [string];
+    follow_signs: uint;
+    refs: [string];
+    exit_refs: [string];
 }
 
 table Leg {

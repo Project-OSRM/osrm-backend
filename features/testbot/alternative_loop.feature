@@ -84,3 +84,71 @@ Feature: Alternative route
         When I route I should get
             | from | to | bearings | route | distance | alternative |
             | 1    | b  | 90 *     | ab,ab | 1600m    |             |
+
+    # Keep the southern loop outside the stretch limit so any alternative
+    # would just rediscover the primary route via the forced endpoint.
+    Scenario: A loop back onto a one-way road is not its own alternative
+        Given the node map
+            """
+              b c d
+            a 2 k 1   z
+              | |   |
+              | |   |
+              g h i j
+            """
+        And the partition extra arguments "--small-component-size 1 --max-cell-sizes 2,4,8,16"
+        And the ways
+            | nodes | oneway |
+            | za    | yes    |
+            | ab    |        |
+            | bc    |        |
+            | cd    |        |
+            | dz    |        |
+            | ag    |        |
+            | gh    |        |
+            | ck    |        |
+            | kh    |        |
+            | hi    |        |
+            | ij    |        |
+            | jz    |        |
+        And the query options
+            | alternatives | true |
+        When I route I should get
+            | from | to | route                | alternative |
+            | 2    | 1  | za,ab,bc,cd,dz,za,za |             |
+
+    @no_mld
+    Scenario: A forced endpoint can lead to a loop exactly at the CH stretch limit
+        # Turning back at b costs 32 seconds. Going around b-c-a costs 36.8.
+        Given the node locations
+            | node | lon       | lat       |
+            | a    | 1         | 1         |
+            | b    | 1.0019763 | 1         |
+            | c    | 1.0009881 | 0.9997305 |
+            | 1    | 1.001797  | 1         |
+            | 2    | 1.001078  | 1         |
+        And the ways
+            | nodes | oneway |
+            | ab    |        |
+            | bc    | yes    |
+            | ca    | yes    |
+        And the query options
+            | alternatives | true |
+        When I route I should get
+            | from | to | approaches        | weight | route    | alternative    |
+            | 1    | 2  | curb unrestricted | 32     | ab,ab,ab | ab,bc,ca,ab,ab |
+
+    Scenario: A one-way road with no way back
+        Given the node map
+            """
+            a 2 1 b
+            """
+        And the ways
+            | nodes | oneway |
+            | ab    | yes    |
+        And the query options
+            | alternatives | true |
+        When I route I should get
+            | from | to | code    | alternative |
+            | 1    | 2  | NoRoute |             |
+            | 2    | 1  | Ok      |             |

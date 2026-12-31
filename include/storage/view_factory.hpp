@@ -339,11 +339,15 @@ inline auto make_contracted_metric_view(const SharedDataIndex &index, const std:
     auto edge_list = make_vector_view<contractor::QueryGraphView::EdgeArrayEntry>(
         index, name + "/contracted_graph/edge_array");
 
-    std::vector<util::vector_view<bool>> edge_filter;
-    index.List(name + "/exclude",
-               osrm::util::make_function_output_iterator(
-                   [&](const auto &filter_name)
-                   { edge_filter.push_back(make_vector_view<bool>(index, filter_name)); }));
+    // Exclusion indices are consecutive, but lexical order puts 10 before 2.
+    const auto exclude_path = name + "/exclude/";
+    std::size_t exclude_count = 0;
+    index.List(exclude_path,
+               util::make_function_output_iterator([&](const auto &) { ++exclude_count; }));
+    std::vector<util::vector_view<bool>> edge_filter(exclude_count);
+    for (std::size_t exclude_index = 0; exclude_index < exclude_count; ++exclude_index)
+        edge_filter[exclude_index] = make_vector_view<bool>(
+            index, exclude_path + std::to_string(exclude_index) + "/edge_filter");
 
     return contractor::ContractedMetricView{{node_list, edge_list}, std::move(edge_filter)};
 }

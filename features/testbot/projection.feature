@@ -38,7 +38,7 @@ Feature: Projection to nearest point on road
             | b    | d  | abc,abc   | 0m       |
 
 
-    Scenario: Projection results negative duration
+    Scenario: Projection does not produce negative durations
         Given the profile file
         """
         functions = require('testbot')
@@ -67,11 +67,19 @@ Feature: Projection to nearest point on road
             | nodes |
             | ef    |
 
+        # From e towards f, points 2, 3 and 4 all have a weight offset of 1.7.
+        # Their duration offsets are 0.8s, 0.8s and 0.9s respectively.
         When I route I should get
             | waypoints | route | distance | time | weight |
             | 1,4       | ef,ef | 0.4m     | 0.1s |    0.1 |
-            | 2,4       | ef,ef | 0.1m     | 0s   |      0 |
-            | 3,4       | ef,ef | 0.1m     | 0s   |      0 |
+            | 2,4       | ef,ef | 0.1m     | 0.1s |      0 |
+            | 3,4       | ef,ef | 0.1m     | 0.1s |      0 |
             | 4,4       | ef,ef | 0m       | 0s   |      0 |
             | 5,4       | ef,ef | 0.1m     | 0s   |    0.1 |
             | 6,4       | ef,ef | 0.6m     | 0.1s |    0.2 |
+
+        When I request a travel time matrix I should get
+            |   | 4   |
+            | 2 | 0.1 |
+            | 3 | 0.1 |
+            | 4 | 0   |

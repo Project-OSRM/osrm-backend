@@ -78,7 +78,15 @@ jobs:
     needs: [format-taginfo-docs, vcpkg-smoke-prereq]
     strategy:
       matrix:
-        os: [windows-2025]
+        include:
+          - os: windows-2025
+            preset: ci-windows
+            vcpkg_triplet: x64-windows-static-md
+            wheel_artifact: wheels-windows
+          - os: windows-11-arm
+            preset: ci-windows-arm64
+            vcpkg_triplet: arm64-windows-static-md
+            wheel_artifact: wheels-windows-arm64
     runs-on: ${{ matrix.os }}
     if: github.repository == 'Project-OSRM/osrm-backend'
     continue-on-error: false
@@ -110,9 +118,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.vcpkg-bincache
-          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-x64-windows-static-md-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlay-ports/**') }}
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ matrix.vcpkg_triplet }}-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlay-ports/**') }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-${{ runner.arch }}-x64-windows-static-md-${{ env.VCPKG_COMMIT_ID }}-
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ matrix.vcpkg_triplet }}-${{ env.VCPKG_COMMIT_ID }}-
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
@@ -138,8 +146,8 @@ jobs:
         id: build
         shell: bash
         run: |
-          cmake --preset ci-windows -DENABLE_NODE_BINDINGS=ON
-          cmake --build --preset ci-windows
+          cmake --preset ${{ matrix.preset }} -DENABLE_NODE_BINDINGS=ON
+          cmake --build --preset ${{ matrix.preset }}
 
       # TODO: MSVC goes out of memory when building our tests
       # - name: Run tests
@@ -177,7 +185,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run CIBuildWheel
         if: github.event_name != 'pull_request'
-        uses: pypa/cibuildwheel@v4.3.5
+        uses: pypa/cibuildwheel@v4.4.0
         with:
           output-dir: dist
         # The wheel-build CMAKE_ARGS (vcpkg toolchain + triplet) and the
@@ -188,7 +196,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: wheels-windows
+          name: ${{ matrix.wheel_artifact }}
           path: dist/*.whl
           if-no-files-found: error
 
@@ -814,7 +822,7 @@ jobs:
 
       - name: Run cibuildwheel
         id: wheel
-        uses: pypa/cibuildwheel@v4.3.5
+        uses: pypa/cibuildwheel@v4.4.0
         if: ${{ env.BUILD_BINDINGS }}
         with:
           # for linux build the wheel from the sdist

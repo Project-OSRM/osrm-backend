@@ -10,6 +10,7 @@
 
 #include "extractor/area_routing_data.hpp"
 #include "extractor/class_data.hpp"
+#include "extractor/destination_sign.hpp"
 #include "extractor/edge_based_node_segment.hpp"
 #include "extractor/maneuver_override.hpp"
 #include "extractor/query_node.hpp"
@@ -19,6 +20,7 @@
 
 #include "guidance/turn_bearing.hpp"
 #include "guidance/turn_instruction.hpp"
+#include "guidance/turn_sign.hpp"
 
 #include "util/exception.hpp"
 #include "util/guidance/bearing_class.hpp"
@@ -79,6 +81,8 @@ class BaseDataFacade
     virtual GeometryID GetGeometryIndex(const NodeID edge_based_node_id) const = 0;
 
     virtual ComponentID GetComponentID(const NodeID edge_based_node_id) const = 0;
+
+    virtual std::span<const NodeID> GetDirectedTripComponents() const { return {}; }
 
     virtual NodeForwardRange GetUncompressedForwardGeometry(const PackedGeometryID id) const = 0;
     virtual NodeReverseRange GetUncompressedReverseGeometry(const PackedGeometryID id) const = 0;
@@ -166,6 +170,7 @@ class BaseDataFacade
 
     virtual bool HasLaneData(const EdgeID edge_based_edge_id) const = 0;
     virtual util::guidance::LaneTupleIdPair GetLaneData(const EdgeID edge_based_edge_id) const = 0;
+    virtual LaneDescriptionID GetLaneDescriptionID(const NodeID edge_based_node_id) const = 0;
     virtual extractor::TurnLaneDescription
     GetTurnDescription(const LaneDescriptionID lane_description_id) const = 0;
 
@@ -179,7 +184,13 @@ class BaseDataFacade
 
     virtual std::string_view GetDestinationsForID(const StringViewID id) const = 0;
 
+    virtual extractor::DestinationSign GetDestinationSignForID(const StringViewID id) const
+    { return {GetDestinationsForID(id), {}, {}, {}}; }
+
     virtual std::string_view GetExitsForID(const StringViewID id) const = 0;
+
+    virtual std::optional<osrm::guidance::TurnSign> GetTurnSign(NodeID, NodeID) const
+    { return std::nullopt; }
 
     virtual bool GetContinueStraightDefault() const = 0;
 

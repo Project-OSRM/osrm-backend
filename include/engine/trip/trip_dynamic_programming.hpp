@@ -15,9 +15,10 @@
 namespace osrm::engine::trip
 {
 
-inline std::vector<NodeID>
-DynamicProgrammingTrip(const std::size_t number_of_locations,
-                       const util::DistTableWrapper<EdgeDuration> &dist_table)
+template <typename Cost>
+inline std::vector<NodeID> DynamicProgrammingTrip(const std::size_t number_of_locations,
+                                                  const util::DistTableWrapper<Cost> &dist_table,
+                                                  const Cost invalid = INVALID_EDGE_DURATION)
 {
     BOOST_ASSERT_MSG(number_of_locations * number_of_locations == dist_table.size(),
                      "number_of_locations and dist_table size do not match");
@@ -33,13 +34,12 @@ DynamicProgrammingTrip(const std::size_t number_of_locations,
     const std::size_t mask_count = one << n;
 
     // dp[mask * n + i] == minimum cost to visit set "mask" and end at i
-    const EdgeDuration INF = INVALID_EDGE_DURATION;
-    std::vector<EdgeDuration> dp(mask_count * n, INF);
+    std::vector<Cost> dp(mask_count * n, invalid);
 
     auto idx = [n](std::size_t mask, std::size_t i) { return mask * n + i; };
 
     // start at node 0
-    dp[idx(one, 0u)] = EdgeDuration{0};
+    dp[idx(one, 0u)] = Cost{0};
 
     for (std::size_t mask = 1; mask < mask_count; ++mask)
     {
@@ -53,7 +53,7 @@ DynamicProgrammingTrip(const std::size_t number_of_locations,
                 continue;
 
             const auto current = dp[idx(mask, i)];
-            if (current == INF)
+            if (current == invalid)
                 continue;
 
             for (std::size_t j = 0; j < n; ++j)
@@ -62,7 +62,7 @@ DynamicProgrammingTrip(const std::size_t number_of_locations,
                     continue; // j already visited
 
                 const auto edge = dist_table(static_cast<NodeID>(i), static_cast<NodeID>(j));
-                if (edge == INVALID_EDGE_DURATION)
+                if (edge == invalid)
                     continue;
 
                 const auto next_mask = mask | (one << j);
@@ -79,15 +79,15 @@ DynamicProgrammingTrip(const std::size_t number_of_locations,
     const std::size_t full_mask = mask_count - 1;
 
     // find best end node (returning to 0)
-    EdgeDuration best_cost = INF;
+    Cost best_cost = invalid;
     int best_end = -1;
     for (std::size_t i = 0; i < n; ++i)
     {
         const auto val = dp[idx(full_mask, i)];
-        if (val == INF)
+        if (val == invalid)
             continue;
         const auto back = dist_table(static_cast<NodeID>(i), static_cast<NodeID>(0));
-        if (back == INVALID_EDGE_DURATION)
+        if (back == invalid)
             continue;
         const auto total = val + back;
         if (total < best_cost)
@@ -121,10 +121,10 @@ DynamicProgrammingTrip(const std::size_t number_of_locations,
             if ((prev_mask & (one << p)) == 0u)
                 continue;
             const auto prev_val = dp[idx(prev_mask, p)];
-            if (prev_val == INF)
+            if (prev_val == invalid)
                 continue;
             const auto edge = dist_table(static_cast<NodeID>(p), static_cast<NodeID>(curr));
-            if (edge == INVALID_EDGE_DURATION)
+            if (edge == invalid)
                 continue;
             if (prev_val + edge == dp[idx(mask, curr)])
             {

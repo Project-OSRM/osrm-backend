@@ -144,6 +144,8 @@ util::json::Object makeIntersection(const guidance::IntermediateIntersection &in
                    });
 
     result.values.emplace("location", detail::coordinateToLonLat(intersection.location));
+    result.values.emplace("distance", std::round(intersection.distance * 10) / 10.);
+    result.values.emplace("duration", intersection.duration);
     result.values.emplace("bearings", bearings);
     result.values.emplace("entry", entry);
     if (intersection.in != guidance::IntermediateIntersection::NO_INDEX)
@@ -183,8 +185,29 @@ util::json::Object makeRouteStep(guidance::RouteStep step, util::json::Value geo
         route_step.values.emplace("ref", step.ref);
     if (!step.pronunciation.empty())
         route_step.values.emplace("pronunciation", step.pronunciation);
-    if (!step.destinations.empty())
-        route_step.values.emplace("destinations", step.destinations);
+    if (!step.destinations.display.empty())
+        route_step.values.emplace("destinations", std::string(step.destinations.display));
+    const auto add_list = [&](std::string_view key, std::string_view list)
+    {
+        if (list.empty())
+            return;
+        const auto labels = extractor::DestinationSign::split(list);
+        if (labels.empty())
+            return;
+        util::json::Array values;
+        values.values.reserve(labels.size());
+        for (const auto value : labels)
+            values.values.emplace_back(std::string(value));
+        route_step.values.emplace(key, std::move(values));
+    };
+    add_list("refs", step.ref);
+    add_list("exit_refs", step.exits);
+    add_list("destination_names", step.destinations.names);
+    add_list("destination_refs", step.destinations.refs);
+    add_list("destination_refs_to", step.destinations.refs_to);
+    add_list("destination_names_to", step.destinations.names_to);
+    if (step.follow_signs > 0)
+        route_step.values.emplace("follow_signs", static_cast<double>(step.follow_signs));
     if (!step.exits.empty())
         route_step.values.emplace("exits", step.exits);
     if (!step.rotary_name.empty())

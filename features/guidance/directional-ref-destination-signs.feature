@@ -37,3 +37,9 @@ Feature: Destination Signs
           | i    | j  | IJ,IJ                                                     | A1: Berlin,A1: Berlin                           | ,     |                           |
           | l    | k  | KL,KL                                                     | A2: Hamburg,A2: Hamburg                         | ,     |                           |
           | m    | n  | MN,MN                                                     | ,                                               | ,     | guard against mis-tagging |
+
+        When I check destination signs in JSON and FlatBuffers
+          | from | to | destinations | destination_names | destination_refs |
+          | d    | c  | A2: Hamburg  | ["Hamburg"]       | ["A2"]           |
+          | e    | f  | A1: Berlin   | ["Berlin"]        | ["A1"]           |
+          | i    | j  | A1: Berlin   | ["Berlin"]        | ["A1"]           |

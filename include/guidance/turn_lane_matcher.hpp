@@ -32,6 +32,8 @@ findBestMatchForReverse(const extractor::TurnLaneType::Mask leftmost_tag,
 // matches occur in order
 bool canMatchTrivially(const Intersection &intersection, const LaneDataVector &lane_data);
 
+bool correctStraightTurn(Intersection &intersection, const LaneDataVector &lane_data);
+
 // perform a trivial match on the turn lanes
 [[nodiscard]] Intersection
 triviallyMatchLanesToTurns(Intersection intersection,

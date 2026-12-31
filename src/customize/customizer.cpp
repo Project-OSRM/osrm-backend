@@ -17,6 +17,7 @@
 
 #include "updater/updater.hpp"
 
+#include "util/directed_trip_components.hpp"
 #include "util/exclude_flag.hpp"
 #include "util/log.hpp"
 #include "util/timing_util.hpp"
@@ -79,13 +80,16 @@ auto LoadAndUpdateEdgeExpandedGraph(const CustomizationConfig &config,
                                     std::vector<EdgeWeight> &node_weights,
                                     std::vector<EdgeDuration> &node_durations,
                                     std::vector<EdgeDistance> &node_distances,
-                                    std::uint32_t &connectivity_checksum)
+                                    std::uint32_t &connectivity_checksum,
+                                    const std::vector<std::vector<bool>> &filters,
+                                    std::vector<std::vector<NodeID>> &trip_components)
 {
     updater::Updater updater(updater_config);
 
     std::vector<extractor::EdgeBasedEdge> edge_based_edge_list;
     EdgeID num_nodes = updater.LoadAndUpdateEdgeExpandedGraph(
         edge_based_edge_list, node_weights, node_durations, connectivity_checksum);
+    trip_components = util::computeDirectedTripComponents(num_nodes, edge_based_edge_list, filters);
 
     extractor::files::readEdgeBasedNodeDistances(config.GetPath(".osrm.enw"), node_distances);
 
@@ -127,19 +131,31 @@ int customizeDataset(const CustomizationConfig &config)
     partitioner::MultiLevelPartition mlp;
     partitioner::files::readPartition(config.GetPath(".osrm.partition"), mlp);
 
+    extractor::ProfileProperties properties;
+    extractor::files::readProfileProperties(config.GetPath(".osrm.properties"), properties);
+    const auto filter = [&]
+    {
+        extractor::EdgeBasedNodeDataContainer node_data;
+        extractor::files::readNodeData(config.GetPath(".osrm.ebg_nodes"), node_data);
+        return util::excludeFlagsToNodeFilter(node_data.NumberOfNodes(), node_data, properties);
+    }();
+
     std::vector<EdgeWeight> node_weights;
     std::vector<EdgeDuration> node_durations; // TODO: remove when durations are optional
     std::vector<EdgeDistance> node_distances; // TODO: remove when distances are optional
     std::uint32_t connectivity_checksum = 0;
     auto updater_config = config.updater_config;
     updater_config.output_path = config.output_path;
+    std::vector<std::vector<NodeID>> trip_components;
     auto graph = LoadAndUpdateEdgeExpandedGraph(config,
                                                 updater_config,
                                                 mlp,
                                                 node_weights,
                                                 node_durations,
                                                 node_distances,
-                                                connectivity_checksum);
+                                                connectivity_checksum,
+                                                filter,
+                                                trip_components);
     BOOST_ASSERT(graph.GetNumberOfNodes() == node_weights.size());
     std::for_each(
         node_weights.begin(), node_weights.end(), [](auto &w) { w &= EdgeWeight{0x7fffffff}; });
@@ -150,16 +166,9 @@ int customizeDataset(const CustomizationConfig &config)
     partitioner::files::readCells(config.GetPath(".osrm.cells"), storage);
     TIMER_STOP(loading_data);
 
-    extractor::EdgeBasedNodeDataContainer node_data;
-    extractor::files::readNodeData(config.GetPath(".osrm.ebg_nodes"), node_data);
-
-    extractor::ProfileProperties properties;
-    extractor::files::readProfileProperties(config.GetPath(".osrm.properties"), properties);
-
     util::Log() << "Loading partition data took " << TIMER_SEC(loading_data) << " seconds";
 
     TIMER_START(cell_customize);
-    auto filter = util::excludeFlagsToNodeFilter(graph.GetNumberOfNodes(), node_data, properties);
     auto metrics = customizeFilteredMetrics(graph, storage, CellCustomizer{mlp}, filter);
     TIMER_STOP(cell_customize);
     util::Log() << "Cells customization took " << TIMER_SEC(cell_customize) << " seconds";
@@ -188,8 +197,11 @@ int customizeDataset(const CustomizationConfig &config)
                                           std::move(node_durations),
                                           std::move(node_distances),
                                           turns.Mapping};
-    customizer::files::writeGraph(
-        config.GetOutputPath(".osrm.mldgr"), shaved_graph, connectivity_checksum, &turns);
+    customizer::files::writeGraph(config.GetOutputPath(".osrm.mldgr"),
+                                  shaved_graph,
+                                  connectivity_checksum,
+                                  &turns,
+                                  trip_components);
     TIMER_STOP(writing_graph);
     util::Log() << "Graph writing took " << TIMER_SEC(writing_graph) << " seconds";
 

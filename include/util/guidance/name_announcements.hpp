@@ -9,7 +9,9 @@
 #include "util/typedefs.hpp"
 
 #include <algorithm>
+#include <ranges>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -101,6 +103,28 @@ template <typename StringView> inline auto decompose(const StringView &lhs, cons
     return std::make_tuple(trim(lhs_prefix), trim(lhs_suffix), trim(rhs_prefix), trim(rhs_suffix));
 }
 
+// A road can gain or lose concurrent routes without changing the remaining references.
+inline bool containsAllRefs(std::string_view refs, std::string_view subset)
+{
+    const auto trim = [](const auto &part)
+    {
+        const std::string_view ref(part.begin(), part.end());
+        const auto first = ref.find_first_not_of(" \t");
+        if (first == std::string_view::npos)
+            return std::string_view{};
+        return ref.substr(first, ref.find_last_not_of(" \t") - first + 1);
+    };
+
+    auto values = refs | std::views::split(';');
+    for (const auto part : subset | std::views::split(';'))
+    {
+        const auto ref = trim(part);
+        if (!ref.empty() && std::ranges::find(values, ref, trim) == values.end())
+            return false;
+    }
+    return true;
+}
+
 // Note: there is an overload without suffix checking below.
 // (that's the reason we template the suffix table here)
 template <typename StringView, typename SuffixTable>
@@ -145,9 +169,9 @@ inline bool requiresNameAnnounced(const StringView &from_name,
     const auto name_is_removed = !from_name.empty() && to_name.empty();
     // references are contained in one another
     const auto refs_are_empty = from_ref.empty() && to_ref.empty();
-    const auto ref_is_contained =
-        from_ref.empty() || to_ref.empty() ||
-        (from_ref.find(to_ref) != std::string::npos || to_ref.find(from_ref) != std::string::npos);
+    const auto ref_is_contained = from_ref.empty() || to_ref.empty() || from_ref == to_ref ||
+                                  containsAllRefs(from_ref, to_ref) ||
+                                  containsAllRefs(to_ref, from_ref);
     const auto ref_is_removed = !from_ref.empty() && to_ref.empty();
 
     const auto obvious_change =
@@ -164,23 +188,14 @@ inline bool requiresNameAnnounced(const StringView &from_name,
 
     const auto pronunciation_changes = from_pronunciation != to_pronunciation;
 
-    // when exiting onto ramps, we need to be careful about exit numbers. These can often be only
-    // assigned to the first part of the ramp
-    //
-    //  a . . b . c . . d
-    //         ` e . . f
-    //
-    // could assign the exit number to `be` when exiting `abcd` instead of the full ramp.
-    //
-    // Issuing a new-name instruction here would result in the turn assuming the short segment to be
-    // irrelevant and remove the exit number in a collapse scenario. We don't want to issue any
-    // instruction from be-ef, since we only loose the exit number. So we want to make sure that we
-    // don't just loose an exit number, when exits change
-    const auto exits_change = from_exits != to_exits;
-    const auto looses_exit = (names_are_equal && !from_exits.empty() && to_exits.empty());
+    // Exit numbers can be listed in any order, but a change to the set matters.
+    const auto same_exits = from_exits == to_exits || (containsAllRefs(from_exits, to_exits) &&
+                                                       containsAllRefs(to_exits, from_exits));
+    // Only the first segment of a ramp may carry its exit numbers.
+    const auto loses_exits = names_are_equal && !from_exits.empty() && to_exits.empty();
 
     return !obvious_change || needs_announce || pronunciation_changes ||
-           (exits_change && !looses_exit);
+           (!same_exits && !loses_exits);
 }
 
 // Overload without suffix checking

@@ -63,6 +63,11 @@
       "inherits": "release",
       "generator": "Visual Studio 18 2026",
       "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-windows-static-md" }
+    },
+    {
+      "name": "ci-windows-arm64",
+      "inherits": "ci-windows",
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "arm64-windows-static-md" }
     }
   ],
   "buildPresets": [
@@ -74,7 +79,8 @@
     { "name": "ci-linux-asan",    "configurePreset": "ci-linux-asan" },
     { "name": "ci-macos-arm64",   "configurePreset": "ci-macos-arm64" },
     { "name": "ci-macos-x64",     "configurePreset": "ci-macos-x64" },
-    { "name": "ci-windows",       "configurePreset": "ci-windows", "configuration": "Release" }
+    { "name": "ci-windows",       "configurePreset": "ci-windows", "configuration": "Release" },
+    { "name": "ci-windows-arm64", "configurePreset": "ci-windows-arm64", "configuration": "Release" }
   ],
   "testPresets": [
     {

@@ -35,6 +35,8 @@ function WayHandlers.names(profile,way,result,data)
   local name = way:get_value_by_key("name")
   local pronunciation = way:get_value_by_key("name:pronunciation")
   local ref = way:get_value_by_key("ref")
+  local forward_ref = way:get_value_by_key("ref:forward")
+  local backward_ref = way:get_value_by_key("ref:backward")
   local exits = way:get_value_by_key("junction:ref")
 
   -- Set the name that will be used for instructions
@@ -61,6 +63,14 @@ function WayHandlers.names(profile,way,result,data)
 
   if ref then
     result.ref = canonicalizeStringList(ref, ";")
+  end
+
+  if forward_ref then
+    result.forward_ref = canonicalizeStringList(forward_ref, ";")
+  end
+
+  if backward_ref then
+    result.backward_ref = canonicalizeStringList(backward_ref, ";")
   end
 
   if pronunciation then
@@ -129,7 +139,7 @@ end
 -- handle destination tags
 function WayHandlers.destinations(profile,way,result,data)
   if data.is_forward_oneway or data.is_reverse_oneway then
-    local destination = get_destination(way, data.is_forward_oneway)
+    local destination = get_destination(way, data.is_forward_oneway, result)
     result.destinations = canonicalizeStringList(destination, ",")
   end
 end
@@ -442,6 +452,11 @@ function WayHandlers.penalties(profile,way,result,data)
     width_penalty = 0.5
   end
 
+  local residential_penalty = 1.0
+  if profile.residential_penalty and data.highway == "residential" then
+    residential_penalty = profile.residential_penalty
+  end
+
   -- Handle high frequency reversible oneways (think traffic signal controlled, changing direction every 15 minutes).
   -- Scaling speed to take average waiting time into account plus some more for start / stop.
   local alternating_penalty = 1.0
@@ -469,8 +484,8 @@ function WayHandlers.penalties(profile,way,result,data)
     end
   end
 
-  local forward_penalty = math.min(service_penalty, width_penalty, alternating_penalty, sideroad_penalty, priority_forward_penalty)
-  local backward_penalty = math.min(service_penalty, width_penalty, alternating_penalty, sideroad_penalty, priority_backward_penalty)
+  local forward_penalty = math.min(service_penalty, width_penalty, alternating_penalty, sideroad_penalty, priority_forward_penalty, residential_penalty)
+  local backward_penalty = math.min(service_penalty, width_penalty, alternating_penalty, sideroad_penalty, priority_backward_penalty, residential_penalty)
 
   if profile.properties.weight_name == 'routability' then
     if result.forward_speed > 0 then

@@ -226,36 +226,23 @@ function Relations.process_way_refs(way, relations, result)
     parsed_rel_list[i] = Relations.parse_route_relation(rel, way, relations)
   end
 
-  -- now process relations data
-  local matched_refs = nil;
-  if result.ref then
-    local match_res = Relations.match_to_ref(parsed_rel_list, result.ref)
-
-    function gen_ref(is_forward)
-      local ref = ''
-      for _, m in pairs(match_res) do
-        if ref ~= '' then
-          ref = ref .. '; '
-        end
-
-        local dir = m.dir.forward
-        if is_forward == false then
-          dir = m.dir.backward
-        end
-
-        if dir then
-          ref = ref .. m.ref .. ' $' .. dir
-        else
-          ref = ref .. m.ref
-        end
-      end
-
-      return ref
+  local function format_refs(matches, direction)
+    local refs = {}
+    for i, match in ipairs(matches) do
+      local dir = match.dir[direction]
+      refs[i] = dir and (match.ref .. ' $' .. dir) or match.ref
     end
-
-    result.forward_ref = gen_ref(true)
-    result.backward_ref = gen_ref(false)
+    return table.concat(refs, '; ')
   end
+
+  local forward = Relations.match_to_ref(parsed_rel_list, result.forward_ref)
+  local backward = forward
+  if result.backward_ref ~= result.forward_ref then
+    backward = Relations.match_to_ref(parsed_rel_list, result.backward_ref)
+  end
+
+  result.forward_ref = format_refs(forward, 'forward')
+  result.backward_ref = format_refs(backward, 'backward')
 end
 
 return Relations

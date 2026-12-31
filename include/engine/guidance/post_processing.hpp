@@ -30,6 +30,36 @@ void trimShortSegments(std::vector<RouteStep> &steps, LegGeometry &geometry);
 // collapse suppressed instructions remaining into intersections array
 [[nodiscard]] std::vector<RouteStep> buildIntersections(std::vector<RouteStep> steps);
 
+// Only the first step carries the size of the group, including that step.
+inline void groupSignedForks(std::vector<RouteStep> &steps)
+{
+    constexpr double max_gap_metres = 100.;
+    const auto eligible = [](const RouteStep &step)
+    {
+        return step.unique_destination && !step.destinations.display.empty() &&
+               step.maneuver.waypoint_type == WaypointType::None &&
+               step.maneuver.instruction.type == osrm::guidance::TurnType::Fork;
+    };
+    for (std::size_t first = 0; first < steps.size();)
+    {
+        auto end = first + 1;
+        if (eligible(steps[first]))
+        {
+            while (end < steps.size() && eligible(steps[end]) &&
+                   steps[end - 1].distance <= max_gap_metres &&
+                   steps[end - 1].intersections.size() == 1 &&
+                   steps[end].mode == steps[first].mode &&
+                   steps[end].destinations.names == steps[first].destinations.names &&
+                   steps[end].destinations.refs == steps[first].destinations.refs &&
+                   steps[end].destinations.display == steps[first].destinations.display)
+                ++end;
+            if (end - first >= 2)
+                steps[first].follow_signs = static_cast<unsigned>(end - first);
+        }
+        first = end;
+    }
+}
+
 // postProcess will break the connection between the leg geometry
 // for which a segment is supposed to represent exactly the coordinates
 // between routing maneuvers and the route steps itself.

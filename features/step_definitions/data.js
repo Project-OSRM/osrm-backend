@@ -302,7 +302,11 @@ Given(/^the relations$/, function (table, callback) {
               );
             relation.addMember('relation', otherrelation.id, isRelation[1]);
           });
-      } else if (isColonSeparated && isColonSeparated[1] !== 'restriction') {
+      } else if (
+        isColonSeparated &&
+        isColonSeparated[1] !== 'restriction' &&
+        !key.startsWith('destination:')
+      ) {
         throw new Error(
           util.format(
             '*** unknown relation member type "%s:%s", must be either "node" or "way"',

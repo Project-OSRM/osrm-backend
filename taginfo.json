@@ -127,6 +127,9 @@
         {"key": "highway", "value": "crossing", "object_types": ["node"]},
         {"key": "highway", "value": "give_way", "object_types": ["node"]},
         {"key": "highway", "value": "mini_roundabout", "description": "Marks a turning facility; reduces the car U-turn surcharge without overriding restrictions", "object_types": ["node"]},
+        {"key": "highway", "value": "motorway_junction", "description": "Identifies a numbered exit together with ref.", "object_types": ["node"]},
+        {"key": "highway", "value": "motorway_junction;traffic_signals", "description": "A signal-controlled exit.", "object_types": ["node"]},
+        {"key": "highway", "value": "traffic_signals;motorway_junction", "description": "A signal-controlled exit.", "object_types": ["node"]},
         {"key": "highway", "value": "stop", "object_types": ["node"]},
         {"key": "highway", "value": "traffic_calming", "object_types": ["node"]},
         {"key": "highway", "value": "traffic_signals", "object_types": ["node"]},
@@ -255,7 +258,7 @@
         {"key": "highway", "value": "tertiary"},
         {"key": "highway", "value": "tertiary_link"},
         {"key": "highway", "value": "unclassified"},
-        {"key": "highway", "value": "residential"},
+        {"key": "highway", "value": "residential", "description": "Lower rate (residential_penalty) to prefer through roads; speed and duration unchanged"},
         {"key": "highway", "value": "living_street"},
         {"key": "highway", "value": "service"},
         {"key": "highway", "value": "ferry"},
@@ -304,7 +307,7 @@
         {"key": "surface", "value": "fine_gravel"},
         {"key": "surface", "value": "paving_stones"},
         {"key": "surface", "value": "metal"},
-        {"key": "surface", "value": "bricks"},
+        {"key": "surface", "value": "bricks", "description": "Limits bicycle speed on brick paving"},
         {"key": "surface", "value": "grass"},
         {"key": "surface", "value": "wood"},
         {"key": "surface", "value": "sett"},
@@ -413,13 +416,44 @@
         },
         {
             "key": "ref",
+            "object_types": [ "node", "way" ],
+            "description": "Road reference on ways. A single motorway_junction reference can supply a missing junction:ref on an unambiguous exit. Plain traffic signals require a matching node ID and reference in the car profile's signal_exit_refs table."
+        },
+        {
+            "key": "ref:forward",
             "object_types": [ "way" ],
-            "description": "Ref of road for navigation instructions, overrides name."
+            "description": "Road reference in the forward direction for navigation instructions. Overrides ref for this direction."
+        },
+        {
+            "key": "ref:backward",
+            "object_types": [ "way" ],
+            "description": "Road reference in the backward direction for navigation instructions. Overrides ref for this direction."
         },
         {
             "key": "destination",
-            "object_types": [ "way" ],
+            "object_types": [ "way", "relation" ],
             "description": "Destination of road for navigation instructions, supplements name."
+        },
+        {
+            "key": "type",
+            "value": "destination_sign",
+            "object_types": [ "relation" ],
+            "description": "Signposted destinations for a specific approach and outgoing road."
+        },
+        {
+            "key": "destination:to",
+            "object_types": [ "way", "relation" ],
+            "description": "Signed names of destinations reached indirectly."
+        },
+        {
+            "key": "destination:to:forward",
+            "object_types": [ "way" ],
+            "description": "Signed names of destinations reached indirectly in the forward direction."
+        },
+        {
+            "key": "destination:to:backward",
+            "object_types": [ "way" ],
+            "description": "Signed names of destinations reached indirectly in the backward direction."
         },
         {
             "key": "destination:forward",
@@ -434,22 +468,47 @@
         {
             "key": "destination:street",
             "object_types": [ "way" ],
-            "description": "Destination of road for navigation instructions, supplements name."
+            "description": "Signed street names used when destination names are missing."
+        },
+        {
+            "key": "destination:street:forward",
+            "object_types": [ "way" ],
+            "description": "Signed street names in the forward direction."
+        },
+        {
+            "key": "destination:street:backward",
+            "object_types": [ "way" ],
+            "description": "Signed street names in the backward direction."
         },
         {
             "key": "destination:ref",
-            "object_types": [ "way" ],
-            "description": "Destination of road for navigation instructions, supplements name."
+            "object_types": [ "way", "relation" ],
+            "description": "Signed route references for roads directly ahead."
         },
         {
             "key": "destination:ref:forward",
             "object_types": [ "way" ],
-            "description": "Destination and direction of road for oneways for navigation instructions, supplements name."
+            "description": "Signed route references for roads directly ahead in the forward direction."
         },
         {
             "key": "destination:ref:backward",
             "object_types": [ "way" ],
-            "description": "Destination and direction of road for oneways for navigation instructions, supplements name."
+            "description": "Signed route references for roads directly ahead in the backward direction."
+        },
+        {
+            "key": "destination:ref:to",
+            "object_types": [ "way", "relation" ],
+            "description": "Signed route references for roads reached indirectly."
+        },
+        {
+            "key": "destination:ref:to:forward",
+            "object_types": [ "way" ],
+            "description": "Signed route references for roads reached indirectly in the forward direction."
+        },
+        {
+            "key": "destination:ref:to:backward",
+            "object_types": [ "way" ],
+            "description": "Signed route references for roads reached indirectly in the backward direction."
         },
         {
             "key": "junction:ref",

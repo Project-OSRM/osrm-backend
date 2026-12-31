@@ -22,6 +22,7 @@ table FBResult {
     routes: [RouteObject];
     table: TableResult;
     waypoints_grouped: [WaypointGroup];
+    blocked_stop_indices: [uint]; // Original input indices for Trip
 }
 
 root_type FBResult;

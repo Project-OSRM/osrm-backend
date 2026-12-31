@@ -1,6 +1,7 @@
 #ifndef ROUTE_STEP_HPP
 #define ROUTE_STEP_HPP
 
+#include "extractor/destination_sign.hpp"
 #include "extractor/travel_mode.hpp"
 #include "engine/guidance/step_maneuver.hpp"
 #include "util/coordinate.hpp"
@@ -39,6 +40,8 @@ struct IntermediateIntersection
     util::guidance::LaneTuple lanes;
     extractor::TurnLaneDescription lane_description;
     std::vector<std::string> classes;
+    double distance = 0.;
+    double duration = 0.;
 };
 
 inline IntermediateIntersection getInvalidIntersection()
@@ -61,7 +64,7 @@ struct RouteStep
     std::string name;
     std::string ref;
     std::string pronunciation;
-    std::string destinations;
+    extractor::DestinationSign destinations;
     std::string exits;
     std::string rotary_name;
     std::string rotary_pronunciation;
@@ -75,6 +78,8 @@ struct RouteStep
     std::size_t geometry_end;
     std::vector<IntermediateIntersection> intersections;
     bool is_left_hand_driving;
+    bool unique_destination = false;
+    unsigned follow_signs = 0;
 
     // remove all information from the route step, marking it as invalid (used to indicate empty
     // steps to be removed).
@@ -115,7 +120,7 @@ inline void RouteStep::Invalidate()
     name.clear();
     ref.clear();
     pronunciation.clear();
-    destinations.clear();
+    destinations = {};
     exits.clear();
     rotary_name.clear();
     rotary_pronunciation.clear();
@@ -129,6 +134,8 @@ inline void RouteStep::Invalidate()
     intersections.clear();
     intersections.push_back(getInvalidIntersection());
     is_left_hand_driving = false;
+    unique_destination = false;
+    follow_signs = 0;
 }
 
 // Elongate by another step in front
@@ -182,6 +189,7 @@ inline RouteStep &RouteStep::AdaptStepSignage(const RouteStep &origin)
     name = origin.name;
     pronunciation = origin.pronunciation;
     destinations = origin.destinations;
+    unique_destination = false;
     exits = origin.exits;
     ref = origin.ref;
 

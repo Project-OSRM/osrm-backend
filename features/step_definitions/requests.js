@@ -40,6 +40,11 @@ Then(/^response should be flatbuffers$/, function () {
   assert.ok(this.body.length);
 });
 
+Then(/^the JSON response should be$/, function (expected) {
+  assert.strictEqual(this.response.statusCode, 200);
+  assert.deepStrictEqual(JSON.parse(this.body), JSON.parse(expected));
+});
+
 Then(/^response should be valid JSON$/, function (callback) {
   this.ShouldBeValidJSON(callback);
 });

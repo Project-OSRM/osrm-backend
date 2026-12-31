@@ -12,8 +12,10 @@
 #include "storage/tar_fwd.hpp"
 
 #include <filesystem>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace osrm::extractor
 {
@@ -31,7 +33,7 @@ class ExtractionContainers
     // We identify the ways and nodes relevant to restrictions/overrides/obstacles prior to
     // node processing so that they can be referenced in the preparation phase.
     ReferencedWays IdentifyRestrictionWays();
-    ReferencedWays IdentifyManeuverOverrideWays();
+    ReferencedWays IdentifyGuidanceWays();
 
     void PrepareNodes(NodeLocationIndex *locations);
     void checkUsedNodeCount(std::size_t original_used_count);
@@ -39,6 +41,7 @@ class ExtractionContainers
     void PrepareRestrictions(const ReferencedWays &restriction_ways);
     void PrepareEdges(ScriptingEnvironment &scripting_environment,
                       RecordSpool<NodeBasedEdge> &prepared_edges);
+    void collectJunctionExits(bool forward);
 
     void WriteCharData(const std::string &file_name);
 
@@ -55,6 +58,9 @@ class ExtractionContainers
     using NameOffsets = std::vector<size_t>;
     using WayIDVector = std::vector<OSMWayID>;
     using WayNodeIDOffsets = std::vector<size_t>;
+
+    std::vector<std::pair<OSMNodeID, std::string>> junction_refs;
+    std::vector<JunctionExit> junction_exits;
 
     NodeIDVector used_node_id_list;
     NodeVector all_nodes_list;
@@ -77,6 +83,8 @@ class ExtractionContainers
 
     std::vector<InputManeuverOverride> external_maneuver_overrides_list;
     std::vector<UnresolvedManeuverOverride> internal_maneuver_overrides;
+    std::vector<InputDestinationSign> input_destination_signs;
+    DestinationSignMap destination_signs;
     NodeVector used_nodes;
 
     explicit ExtractionContainers(std::filesystem::path edge_spool_parent = {});

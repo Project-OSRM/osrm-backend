@@ -22,6 +22,8 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -3746,6 +3748,48 @@ BOOST_AUTO_TEST_CASE(test_table_mld_one_to_one_overflow_and_truncation)
             ra::mld::runSearch(*facade, forward, reverse, {}, INVALID_EDGE_WEIGHT, empty_endpoints);
         BOOST_CHECK(!empty_res.has_value());
     }
+}
+
+// An infinite scale factor is only reachable through the C++ API: the HTTP parsers reject it.
+void test_table_zero_fallback_estimate_infinite_scale_factor(
+    const std::string &base_path, osrm::EngineConfig::Algorithm algorithm)
+{
+    using namespace osrm;
+
+    auto osrm = getOSRM(base_path, algorithm);
+
+    TableParameters params;
+    // On a disconnected segment. The radius keeps it from snapping to the rest of the network.
+    params.coordinates.push_back({Longitude{7.425969}, Latitude{43.739904}});
+    params.coordinates.push_back(get_locations_in_big_component().at(1));
+    params.radiuses = {1., std::nullopt};
+    params.sources = {0};
+    params.destinations = {1};
+    // Fast enough for the estimate to truncate to zero deciseconds
+    params.fallback_speed = 1e6;
+    params.scale_factor = std::numeric_limits<double>::infinity();
+
+    json::Object json_result;
+    const auto rc = run_table_json(osrm, params, json_result, true);
+    BOOST_REQUIRE(rc == Status::Ok);
+
+    const auto &fallback_cells =
+        std::get<json::Array>(json_result.values.at("fallback_speed_cells")).values;
+    BOOST_REQUIRE_EQUAL(fallback_cells.size(), 1);
+
+    const auto &durations = std::get<json::Array>(json_result.values.at("durations")).values;
+    const auto &row = std::get<json::Array>(durations.at(0)).values;
+    BOOST_CHECK_EQUAL(std::get<json::Number>(row.at(0)).value, 0);
+}
+BOOST_AUTO_TEST_CASE(test_table_zero_fallback_estimate_infinite_scale_factor_ch)
+{
+    test_table_zero_fallback_estimate_infinite_scale_factor(OSRM_TEST_DATA_DIR "/ch/monaco.osrm",
+                                                            osrm::EngineConfig::Algorithm::CH);
+}
+BOOST_AUTO_TEST_CASE(test_table_zero_fallback_estimate_infinite_scale_factor_mld)
+{
+    test_table_zero_fallback_estimate_infinite_scale_factor(OSRM_TEST_DATA_DIR "/mld/monaco.osrm",
+                                                            osrm::EngineConfig::Algorithm::MLD);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
