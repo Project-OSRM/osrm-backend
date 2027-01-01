@@ -61,14 +61,21 @@ class RoutingAlgorithmsInterface
     virtual bool IsValid() const = 0;
 };
 
+enum class ManyToManyMode
+{
+    General,
+    Table
+};
+
 // Short-lived object passed to each plugin in request to wrap routing algorithms
 template <routing_algorithms::RoutingAlgorithm Algorithm>
 class RoutingAlgorithms final : public RoutingAlgorithmsInterface
 {
   public:
     RoutingAlgorithms(SearchEngineData<Algorithm> &heaps,
-                      std::shared_ptr<const DataFacade<Algorithm>> facade)
-        : heaps(heaps), facade(std::move(facade))
+                      std::shared_ptr<const DataFacade<Algorithm>> facade,
+                      ManyToManyMode many_to_many_mode = ManyToManyMode::General)
+        : heaps(heaps), facade(std::move(facade)), m_many_to_many_mode(many_to_many_mode)
     {
     }
 
@@ -133,6 +140,7 @@ class RoutingAlgorithms final : public RoutingAlgorithmsInterface
   private:
     SearchEngineData<Algorithm> &heaps;
     std::shared_ptr<const DataFacade<Algorithm>> facade;
+    ManyToManyMode m_many_to_many_mode;
 };
 
 template <routing_algorithms::RoutingAlgorithm Algorithm>
@@ -196,6 +204,17 @@ RoutingAlgorithms<Algorithm>::ManyToManySearch(
     {
         target_indices.resize(candidates_list.size());
         std::iota(target_indices.begin(), target_indices.end(), 0);
+    }
+
+    if constexpr (std::is_same_v<Algorithm, routing_algorithms::ch::Algorithm>)
+    {
+        if (m_many_to_many_mode == ManyToManyMode::Table)
+            return routing_algorithms::ch::manyToManyTableSearch(heaps,
+                                                                 *facade,
+                                                                 candidates_list,
+                                                                 source_indices,
+                                                                 target_indices,
+                                                                 calculate_distance);
     }
 
     return routing_algorithms::manyToManySearch(heaps,

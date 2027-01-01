@@ -35,6 +35,9 @@ list(REMOVE_ITEM LibraryTestsSources
     ${CMAKE_CURRENT_SOURCE_DIR}/library/customize.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/library/extract.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/library/partition.cpp)
+if(NOT ENABLE_EXPERIMENTAL_CH_DAG_RPHAST)
+    list(REMOVE_ITEM LibraryTestsSources ${CMAKE_CURRENT_SOURCE_DIR}/library/ch_dag_rphast.cpp)
+endif()
 
 file(GLOB LibraryExtractTestsSources
     library_tests.cpp
@@ -136,6 +139,9 @@ endif()
 target_compile_definitions(extractor-tests PRIVATE OSRM_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/unit_tests/fixtures")
 target_compile_definitions(extractor-tests PRIVATE OSRM_PROFILES_DIR="${CMAKE_SOURCE_DIR}/profiles")
 target_compile_definitions(library-tests PRIVATE OSRM_TEST_DATA_DIR="${TEST_DATA_DIR}")
+if(ENABLE_EXPERIMENTAL_CH_DAG_RPHAST)
+  target_compile_definitions(library-tests PRIVATE OSRM_EXPERIMENTAL_CH_DAG_RPHAST)
+endif()
 target_compile_definitions(library-extract-tests PRIVATE OSRM_TEST_DATA_DIR="${TEST_DATA_DIR}")
 target_compile_definitions(library-contract-tests PRIVATE OSRM_TEST_DATA_DIR="${TEST_DATA_DIR}")
 target_compile_definitions(library-customize-tests PRIVATE OSRM_TEST_DATA_DIR="${TEST_DATA_DIR}")
