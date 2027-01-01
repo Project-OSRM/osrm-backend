@@ -40,6 +40,15 @@ Feature: Bike - Surfaces
             | residential | bricks        |          | 10 km/h |
             | residential | paving_stones | brick    | 10 km/h |
 
+    Scenario: Bicycle - Clay has the same speed cap as unpaved roads
+        Then routability should be
+            | highway     | surface  | bothw   |
+            | residential | asphalt  | 15 km/h |
+            | residential | unpaved  | 6 km/h  |
+            | residential | clay     | 6 km/h  |
+            | residential | laterite | 5 km/h  |
+            | residential | mud      | 3 km/h  |
+
     Scenario: Bicycle - Concrete lanes cap a faster configured cycling speed
         Given the profile file "bicycle" initialized with
         """
