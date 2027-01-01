@@ -870,8 +870,9 @@ jobs:
 
   ci-complete:
     runs-on: ubuntu-latest
-    needs: [build-matrix, windows-release-bindings, docker-build-extract-test]
-    if: github.repository == 'Project-OSRM/osrm-backend'
+    needs: [vcpkg-smoke-prereq, format-taginfo-docs, build-matrix, windows-release-bindings, docker-build-extract-test]
+    # Without always() a failed job skips this one, and a skipped check counts as passed.
+    if: ${{ always() && github.repository == 'Project-OSRM/osrm-backend' }}
     steps:
       - name: Configure DNS servers
         if: runner.os == 'Linux'
@@ -881,7 +882,11 @@ jobs:
             echo "nameserver 1.1.1.1"
             echo "nameserver 8.8.8.8"
           } | sudo tee /etc/resolv.conf > /dev/null
-      - name: Fail if any dependency failed
-        if: ${{ contains(needs.*.result, 'failure') }}
-        run: exit 1
+      - name: Fail unless all jobs succeeded
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          exit 1
       - run: echo "CI complete"
