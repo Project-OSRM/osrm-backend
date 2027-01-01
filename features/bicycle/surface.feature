@@ -67,6 +67,26 @@ Feature: Bike - Surfaces
             | cycleway |                | 36 s +-0.2    |
             | cycleway | concrete:lanes | 48 s +-0.2    |
 
+    Scenario: Bicycle - Stone and winter surfaces limit speed in both directions
+        Then routability should be
+            | highway     | surface     | bothw       |
+            | residential | asphalt     | 48 s +-0.2  |
+            | residential | dirt        | 90 s +-0.2  |
+            | residential | snow        | 90 s +-0.2  |
+            | residential | pebblestone | 120 s +-0.2 |
+            | residential | stone       | 120 s +-0.2 |
+            | residential | rock        | 180 s +-0.2 |
+            | residential | rocky       | 180 s +-0.2 |
+            | residential | ice         | 240 s +-0.2 |
+            | residential | mud         | 240 s +-0.2 |
+
+    Scenario: Bicycle - Surface caps respect slower speeds and apply when pushing
+        Then routability should be
+            | highway     | surface | bicycle  | maxspeed | bothw       |
+            | residential | stone   |          | 3        | 240 s +-0.2 |
+            | residential | snow    | dismount |          | 180 s +-0.2 |
+            | residential | ice     | dismount |          | 240 s +-0.2 |
+
     Scenario: Bicycle - Good surfaces on small paths
         Then routability should be
         | highway  | surface | bothw  |
