@@ -7,6 +7,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include <filesystem>
+#include <limits>
+#include <string_view>
 
 BOOST_AUTO_TEST_SUITE(raster_source)
 
@@ -78,6 +80,27 @@ BOOST_AUTO_TEST_CASE(raster_test)
     BOOST_CHECK_THROW(
         sources.LoadRasterSource(OSRM_FIXTURES_DIR "/nonexistent.asc", 0, 1.1, 0, 1.1, 7, 7),
         util::exception);
+}
+
+BOOST_AUTO_TEST_CASE(raster_grid_invalid_dimensions)
+{
+    const auto filepath = OSRM_FIXTURES_DIR "/raster_data.asc";
+
+    // The fixture contains 10 columns and 10 rows.
+    BOOST_CHECK_THROW(RasterGrid(filepath, 9, 10), util::exception);
+    BOOST_CHECK_THROW(RasterGrid(filepath, 11, 10), util::exception);
+    BOOST_CHECK_THROW(RasterGrid(filepath, 10, 9), util::exception);
+    BOOST_CHECK_THROW(RasterGrid(filepath, 10, 11), util::exception);
+}
+
+BOOST_AUTO_TEST_CASE(raster_grid_size_overflow)
+{
+    const auto filepath = OSRM_FIXTURES_DIR "/raster_data.asc";
+    BOOST_CHECK_EXCEPTION(
+        RasterGrid(filepath, 2, std::numeric_limits<std::size_t>::max()),
+        util::exception,
+        [](const util::exception &error)
+        { return std::string_view(error.what()).ends_with("raster dimensions are too large"); });
 }
 
 BOOST_AUTO_TEST_SUITE_END()

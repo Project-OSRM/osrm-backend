@@ -4,15 +4,15 @@
 #include "util/coordinate.hpp"
 #include "util/exception.hpp"
 
-#include <boost/algorithm/string.hpp>
-#include <boost/algorithm/string/trim.hpp>
-#include <boost/assert.hpp>
+#include "storage/io.hpp"
 
-#include <storage/io.hpp>
-
+#include <cstdlib>
 #include <filesystem>
+#include <limits>
+#include <sstream>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace osrm::extractor
 {
@@ -39,33 +39,37 @@ class RasterGrid
     {
         xdim = _xdim;
         ydim = _ydim;
-        _data.resize(ydim * xdim);
-        BOOST_ASSERT(ydim * xdim <= _data.capacity());
+        if (xdim != 0 && ydim > _data.max_size() / xdim)
+            throw util::exception(filepath.string() + " raster dimensions are too large");
+        _data.reserve(xdim * ydim);
 
-        // Construct FileReader
         storage::io::FileReader file_reader(filepath, storage::io::FileReader::HasNoFingerprint);
-        std::string buffer;
-        buffer.resize(xdim * 11); // INT32_MAX = 2147483647 = 10 chars + 1 white space = 11
-        BOOST_ASSERT(xdim * 11 <= buffer.size());
-
-        for (unsigned int y = 0; y < ydim; y++)
+        std::string line;
+        std::size_t y = 0;
+        while (file_reader.ReadLine(line))
         {
-            // read one line from file.
-            file_reader.ReadLine(buffer.data(), xdim * 11);
-            boost::algorithm::trim(buffer);
+            if (y == ydim)
+                throw util::exception(filepath.string() + " has more than " + std::to_string(ydim) +
+                                      " rows");
 
-            std::vector<std::string> result;
-            boost::split(
-                result, buffer, boost::is_any_of(" \r\n\0"), boost::algorithm::token_compress_on);
-            unsigned int x = 0;
-            for (const auto &s : result)
+            std::istringstream row(line);
+            std::string cell;
+            std::size_t x = 0;
+            while (row >> cell)
             {
                 if (x < xdim)
-                    _data[(y * xdim) + x] = atoi(s.c_str());
+                    _data.push_back(std::atoi(cell.c_str()));
                 ++x;
             }
-            BOOST_ASSERT(x == xdim);
+            if (x != xdim)
+                throw util::exception(filepath.string() + " row " + std::to_string(y + 1) +
+                                      " has " + std::to_string(x) + " columns, expected " +
+                                      std::to_string(xdim));
+            ++y;
         }
+        if (y != ydim)
+            throw util::exception(filepath.string() + " has " + std::to_string(y) +
+                                  " rows, expected " + std::to_string(ydim));
     }
 
     RasterGrid(const RasterGrid &) = default;
