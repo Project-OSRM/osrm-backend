@@ -39,14 +39,18 @@ class RasterGrid
     {
         xdim = _xdim;
         ydim = _ydim;
+        if (xdim != 0 && ydim > _data.max_size() / xdim)
+            throw util::exception(filepath.string() + " raster dimensions are too large");
+        _data.reserve(xdim * ydim);
+
         storage::io::FileReader file_reader(filepath, storage::io::FileReader::HasNoFingerprint);
         std::string line;
         std::size_t y = 0;
         while (file_reader.ReadLine(line))
         {
             if (y == ydim)
-                throw util::exception(filepath.string() + " has more than " +
-                                      std::to_string(ydim) + " rows");
+                throw util::exception(filepath.string() + " has more than " + std::to_string(ydim) +
+                                      " rows");
 
             std::istringstream row(line);
             std::string cell;
