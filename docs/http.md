@@ -838,6 +838,8 @@ step.
 - `refs` lists the road's references in display order. For example, `"I 71; US 50"` in `ref` gives `["I 71", "US 50"]`. References on destination signs are reported separately in `destination_refs`.
 - `pronunciation`: A string containing an [IPA](https://en.wikipedia.org/wiki/International_Phonetic_Alphabet) phonetic transcription indicating how to pronounce the name in the `name` property. This property is omitted if pronunciation data is unavailable for the step.
 - `destinations` is the combined sign text, for example `"VA 123: Chain Bridge, McLean"`. It is omitted when no display text is available. A matching `type=destination_sign` relation takes precedence over way tags for the indicated approach and exit. On other approaches the way tags still apply.
+  When several relations describe the same approach and exit at a junction, OSRM combines distinct signs in input order. For example, `"A 3: Würzburg, A 5: Kassel"` keeps each reference with its destination. Identical signs appear once. Multiple labels on a branch prevent `follow_signs` grouping.
+  Relations without a `from` member apply to all approaches and are combined separately. If they disagree with the signs for a specific approach, OSRM falls back to the way tags for that turn.
 - `destination_names` lists the signed place or street names, for example `["Chain Bridge", "McLean"]`. A name containing a comma, such as `"Newport, KY"`, stays a single entry.
 - `destination_refs` lists route references signed for the road directly ahead, for example `["VA 123"]`. The step's own `ref` is independent.
 - `destination_refs_to` lists route references signed as reachable via the road ahead, for example `["I 495"]` on a sign reading “To I 495”.

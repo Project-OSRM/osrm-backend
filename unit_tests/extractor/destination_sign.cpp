@@ -6,6 +6,8 @@
 #include <osmium/builder/attr.hpp>
 #include <osmium/memory/buffer.hpp>
 
+#include <array>
+
 BOOST_AUTO_TEST_SUITE(destination_sign_relations)
 
 BOOST_AUTO_TEST_CASE(only_a_single_direct_label_qualifies)
@@ -67,23 +69,26 @@ BOOST_AUTO_TEST_CASE(reject_missing_or_ambiguous_endpoints)
     const std::unordered_map<OSMWayID, osrm::extractor::NodesOfWay> ways{
         {approach, {approach, {nodes[0], nodes[1]}}},
         {parallel, {parallel, {nodes[1], nodes[2], nodes[0]}}},
-        {loop, {loop, {nodes[1], nodes[2], nodes[1]}}}};
+        {loop, {loop, {nodes[1], nodes[2], nodes[1]}}},
+    };
     osrm::extractor::InputDestinationSign sign;
     sign.From = {{approach}};
-    osrm::extractor::DestinationSignMap turns;
+    const auto resolve = [&]
+    {
+        return osrm::extractor::resolveDestinationSigns(
+            {&sign, 1}, ways, nodes, [](const auto &) { return 5u; });
+    };
     for (const auto way : {parallel, missing})
     {
         sign.To = {way};
-        osrm::extractor::resolveDestinationSign(sign, ways, nodes, 5, turns);
-        BOOST_CHECK(turns.empty());
+        BOOST_CHECK(resolve().empty());
     }
 
     sign.Intersection = nodes[1];
     for (const auto way : {loop, missing})
     {
         sign.To = {way};
-        osrm::extractor::resolveDestinationSign(sign, ways, nodes, 5, turns);
-        BOOST_CHECK(turns.empty());
+        BOOST_CHECK(resolve().empty());
     }
 }
 
@@ -95,12 +100,17 @@ BOOST_AUTO_TEST_CASE(way_endpoints_and_node_roles)
         {west, {west, {nodes[1], nodes[0]}}},
         {east, {east, {nodes[2], nodes[1]}}},
         {through, {through, {nodes[0], nodes[1], nodes[2]}}},
-        {other, {other, {nodes[3], nodes[1]}}}};
+        {other, {other, {nodes[3], nodes[1]}}},
+    };
     osrm::extractor::InputDestinationSign sign;
     sign.From = {{west}, {other}};
     sign.To.Way = east;
-    osrm::extractor::DestinationSignMap turns;
-    osrm::extractor::resolveDestinationSign(sign, ways, nodes, 5, turns);
+    const auto resolve = [&]
+    {
+        return osrm::extractor::resolveDestinationSigns(
+            {&sign, 1}, ways, nodes, [](const auto &) { return 5u; });
+    };
+    auto turns = resolve();
     BOOST_REQUIRE_EQUAL(turns.size(), 1);
     BOOST_REQUIRE_EQUAL(turns.at(1).size(), 2);
     BOOST_CHECK_EQUAL(turns.at(1)[0].From, 0);
@@ -108,25 +118,83 @@ BOOST_AUTO_TEST_CASE(way_endpoints_and_node_roles)
     BOOST_CHECK_EQUAL(turns.at(1)[0].To, 2);
     BOOST_CHECK_EQUAL(turns.at(1)[0].Destination, 5);
 
-    turns.clear();
     sign.Intersection = nodes[1];
     sign.From.clear();
     sign.To = {SPECIAL_OSM_WAYID, nodes[2]};
-    osrm::extractor::resolveDestinationSign(sign, ways, nodes, 7, turns);
+    turns = resolve();
     BOOST_REQUIRE_EQUAL(turns.at(1).size(), 1);
     BOOST_CHECK_EQUAL(turns.at(1)[0].From, SPECIAL_NODEID);
     BOOST_CHECK_EQUAL(turns.at(1)[0].To, 2);
 
-    turns.clear();
     sign.From = {{SPECIAL_OSM_WAYID, nodes[3]}};
     sign.To = {through};
-    osrm::extractor::resolveDestinationSign(sign, ways, nodes, 1, turns);
-    BOOST_CHECK(turns.empty());
+    BOOST_CHECK(resolve().empty());
     sign.To = {east};
-    osrm::extractor::resolveDestinationSign(sign, ways, nodes, 1, turns);
+    turns = resolve();
     BOOST_REQUIRE_EQUAL(turns.at(1).size(), 1);
     BOOST_CHECK_EQUAL(turns.at(1)[0].From, 3);
     BOOST_CHECK_EQUAL(turns.at(1)[0].To, 2);
+}
+
+BOOST_AUTO_TEST_CASE(aggregate_only_matching_movements_after_resolution)
+{
+    const std::vector<OSMNodeID> nodes{OSMNodeID{10}, OSMNodeID{20}, OSMNodeID{30}, OSMNodeID{40}};
+    const OSMWayID west{100}, east{200}, north{300};
+    const std::unordered_map<OSMWayID, osrm::extractor::NodesOfWay> ways{
+        {west, {west, {nodes[0], nodes[1]}}},
+        {east, {east, {nodes[1], nodes[2]}}},
+        {north, {north, {nodes[3], nodes[1]}}},
+    };
+
+    osrm::extractor::InputDestinationSign sign;
+    sign.From = {{west}, {north}};
+    sign.To.Way = east;
+    sign.Names = "Airport";
+    auto extra = sign;
+    extra.From = {{SPECIAL_OSM_WAYID, nodes[0]}};
+    extra.Intersection = nodes[1];
+    extra.To = {SPECIAL_OSM_WAYID, nodes[2]};
+    extra.Names = "Newport, KY;Dayton";
+    extra.Refs = "US 27";
+    auto general = extra;
+    general.From.clear();
+    general.Names = "City";
+
+    const std::array signs{sign, extra, sign, general};
+    std::vector<std::string> entries;
+    const auto turns = osrm::extractor::resolveDestinationSigns(
+        signs,
+        ways,
+        nodes,
+        [&](const std::string &text)
+        {
+            entries.push_back(text);
+            return static_cast<StringViewID>(entries.size() - 1);
+        });
+    BOOST_REQUIRE_EQUAL(turns.size(), 1);
+    BOOST_REQUIRE_EQUAL(turns.at(1).size(), 3);
+    BOOST_REQUIRE_EQUAL(entries.size(), 3);
+    for (const auto &turn : turns.at(1))
+    {
+        BOOST_CHECK_EQUAL(turn.To, 2);
+        const auto fields = osrm::extractor::DestinationSign::unpack(entries.at(turn.Destination));
+        if (turn.From == 0)
+        {
+            BOOST_CHECK_EQUAL(fields.display, "Airport, US 27: Newport, KY, Dayton");
+            BOOST_CHECK_EQUAL(fields.names, "Airport;Newport, KY;Dayton");
+            BOOST_CHECK_EQUAL(fields.refs, "US 27");
+            BOOST_CHECK(osrm::guidance::singleDestination(fields).empty());
+        }
+        else if (turn.From == 3)
+        {
+            BOOST_CHECK_EQUAL(osrm::guidance::singleDestination(fields), "Airport");
+        }
+        else
+        {
+            BOOST_CHECK_EQUAL(turn.From, SPECIAL_NODEID);
+            BOOST_CHECK_EQUAL(fields.display, "US 27: City");
+        }
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -446,9 +446,8 @@ void ExtractionContainers::PrepareData(ScriptingEnvironment &scripting_environme
 
     PrepareManeuverOverrides(guidance_ways);
     std::unordered_map<std::string, StringViewID> sign_ids;
-    for (const auto &sign : input_destination_signs)
+    const auto store_sign = [&](const std::string &text)
     {
-        const auto text = sign.pack();
         const auto [it, inserted] = sign_ids.try_emplace(text, name_offsets.size() - 1);
         if (inserted)
         {
@@ -457,9 +456,10 @@ void ExtractionContainers::PrepareData(ScriptingEnvironment &scripting_environme
             name_char_data.insert(name_char_data.end(), text.begin(), text.end());
             name_offsets.insert(name_offsets.end(), 4, name_char_data.size());
         }
-        resolveDestinationSign(
-            sign, guidance_ways, used_node_id_list, it->second, destination_signs);
-    }
+        return it->second;
+    };
+    destination_signs = resolveDestinationSigns(
+        input_destination_signs, guidance_ways, used_node_id_list, store_sign);
     PrepareRestrictions(restriction_ways);
     WriteCharData(name_file_name);
 }
