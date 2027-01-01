@@ -321,6 +321,7 @@
         {"key": "surface", "value": "pebblestone"},
         {"key": "surface", "value": "tartan"},
         {"key": "surface", "value": "cobblestone"},
+        {"key": "surface", "value": "unhewn_cobblestone"},
         {"key": "surface", "value": "cobblestone:flattened"},
         {"key": "surface", "value": "clay", "description": "Limits bicycle speed on clay roads and paths"},
         {"key": "surface", "value": "earth"},

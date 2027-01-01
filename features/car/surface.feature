@@ -100,6 +100,13 @@ Feature: Car - Surfaces
             | motorway | no     | ice             | 20 km/h +-1 | 20 km/h +-1 |
             | motorway | no     | snow            | 30 km/h +-1 | 30 km/h +-1 |
 
+    Scenario: Car - Unhewn cobblestone has the same speed cap as cobblestone
+        Then routability should be
+            | highway | surface            | bothw       |
+            | primary | asphalt            | 65 km/h +-1 |
+            | primary | cobblestone        | 30 km/h +-1 |
+            | primary | unhewn_cobblestone | 30 km/h +-1 |
+
     Scenario: Car - Tracktypes should reduce speed
         Then routability should be
             | highway  | oneway | tracktype | forw        | backw       |
