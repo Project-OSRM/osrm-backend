@@ -54,6 +54,7 @@ class ExtractionContainers
     using NodeVector = std::vector<QueryNode>;
     using EdgeVector = std::vector<InternalExtractorEdge>;
     using AnnotationDataVector = std::vector<NodeBasedEdgeAnnotation>;
+    using RoadWidthVector = std::vector<std::uint16_t>;
     using NameCharData = std::vector<unsigned char>;
     using NameOffsets = std::vector<size_t>;
     using WayIDVector = std::vector<OSMWayID>;
@@ -66,6 +67,7 @@ class ExtractionContainers
     NodeVector all_nodes_list;
     EdgeVector all_edges_list;
     AnnotationDataVector all_edges_annotation_data_list;
+    RoadWidthVector all_edges_road_width_list;
     NameCharData name_char_data;
     NameOffsets name_offsets;
     WayIDVector ways_list;

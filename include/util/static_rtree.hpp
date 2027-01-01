@@ -21,6 +21,7 @@
 #include "storage/shared_memory_ownership.hpp"
 
 #include <boost/assert.hpp>
+#include <boost/container/small_vector.hpp>
 #include <boost/iostreams/device/mapped_file.hpp>
 
 #include <tbb/blocked_range.h>
@@ -28,6 +29,7 @@
 #include <tbb/parallel_sort.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -249,6 +251,9 @@ class StaticRTree
 
     // Representation of the in-memory search tree
     Vector<TreeNode> m_search_tree;
+    // Per-node upper bound on road half-width in HALF_WIDTH_QUANTUM_METERS steps.
+    // Empty when all segments have zero half-width or metadata is absent.
+    Vector<std::uint8_t> m_tree_max_half_widths;
     // Reference to the actual lon/lat data we need for doing math
     SpatialCoordinateView m_coordinate_list;
     // Holds the start indexes of each level in m_search_tree
@@ -286,6 +291,16 @@ class StaticRTree
     }
 
   public:
+    static constexpr double HALF_WIDTH_QUANTUM_METERS = 0.25;
+
+    static std::uint8_t encodeHalfWidth(const double half_width_meters)
+    {
+        if (!(half_width_meters > 0.))
+            return 0;
+        const auto quantized = std::ceil(half_width_meters / HALF_WIDTH_QUANTUM_METERS);
+        return static_cast<std::uint8_t>(std::min<double>(quantized, 255.));
+    }
+
     StaticRTree() = default;
     StaticRTree(const StaticRTree &) = delete;
     StaticRTree &operator=(const StaticRTree &) = delete;
@@ -296,6 +311,18 @@ class StaticRTree
     explicit StaticRTree(const std::vector<EdgeDataT> &input_data_vector,
                          const Vector<Coordinate> &coordinate_list,
                          const std::filesystem::path &on_disk_file_name)
+        : StaticRTree(input_data_vector,
+                      coordinate_list,
+                      on_disk_file_name,
+                      [](const EdgeDataT &) { return 0.; })
+    {
+    }
+
+    template <typename GetHalfWidthT>
+    explicit StaticRTree(const std::vector<EdgeDataT> &input_data_vector,
+                         const Vector<Coordinate> &coordinate_list,
+                         const std::filesystem::path &on_disk_file_name,
+                         GetHalfWidthT get_half_width)
         : m_coordinate_list(coordinate_list.data(), coordinate_list.size())
     {
         const auto element_count = input_data_vector.size();
@@ -353,6 +380,7 @@ class StaticRTree
             while (wrapped_element_index < element_count)
             {
                 TreeNode current_node;
+                std::uint8_t current_node_max_half_width = 0;
 
                 // Loop over the next block of EdgeDataT, calculate the bounding box
                 // for the block, and save the data to write to disk in the correct
@@ -364,6 +392,9 @@ class StaticRTree
                     const std::uint32_t input_object_index =
                         input_wrapper_vector[wrapped_element_index].m_original_index;
                     const EdgeDataT &object = input_data_vector[input_object_index];
+
+                    current_node_max_half_width = std::max(current_node_max_half_width,
+                                                           encodeHalfWidth(get_half_width(object)));
 
                     batch.push_back(object);
                     if (batch.size() == BatchSize)
@@ -395,6 +426,7 @@ class StaticRTree
                 }
 
                 m_search_tree.emplace_back(current_node);
+                m_tree_max_half_widths.emplace_back(current_node_max_half_width);
             }
             if (!batch.empty())
                 flush();
@@ -430,6 +462,7 @@ class StaticRTree
             for (auto current_node_idx : irange<std::size_t>(0, nodes_in_current_level))
             {
                 TreeNode parent_node;
+                std::uint8_t parent_max_half_width = 0;
                 auto first_child_index =
                     current_node_idx * BRANCHING_FACTOR + previous_level_start_pos;
                 auto last_child_index =
@@ -444,8 +477,11 @@ class StaticRTree
                 {
                     parent_node.minimum_bounding_rectangle.MergeBoundingBoxes(
                         m_search_tree[child_node_idx].minimum_bounding_rectangle);
+                    parent_max_half_width =
+                        std::max(parent_max_half_width, m_tree_max_half_widths[child_node_idx]);
                 }
                 m_search_tree.emplace_back(parent_node);
+                m_tree_max_half_widths.emplace_back(parent_max_half_width);
             }
             nodes_in_previous_level = nodes_in_current_level;
             tree_level_sizes.push_back(nodes_in_previous_level);
@@ -457,6 +493,7 @@ class StaticRTree
         // Flip the tree so that the root node is at 0.
         // This just makes our math during search a bit more intuitive
         std::reverse(m_search_tree.begin(), m_search_tree.end());
+        std::reverse(m_tree_max_half_widths.begin(), m_tree_max_half_widths.end());
 
         // Same for the level sizes - root node / base level is at 0
         std::reverse(tree_level_sizes.begin(), tree_level_sizes.end());
@@ -468,6 +505,8 @@ class StaticRTree
                          tree_level_sizes.end(),
                          std::back_inserter(m_tree_level_starts));
         BOOST_ASSERT(m_tree_level_starts.size() >= 2);
+        BOOST_ASSERT(m_tree_max_half_widths.empty() ||
+                     m_tree_max_half_widths.size() == m_search_tree.size());
 
         // Now we have to flip the coordinates within each level so that math is easier
         // later on.  The workflow here is:
@@ -483,6 +522,13 @@ class StaticRTree
         {
             std::reverse(m_search_tree.begin() + m_tree_level_starts[i],
                          m_search_tree.begin() + m_tree_level_starts[i] + tree_level_sizes[i]);
+            std::reverse(m_tree_max_half_widths.begin() + m_tree_level_starts[i],
+                         m_tree_max_half_widths.begin() + m_tree_level_starts[i] +
+                             tree_level_sizes[i]);
+        }
+        if (m_tree_max_half_widths.empty() || m_tree_max_half_widths[0] == 0)
+        {
+            m_tree_max_half_widths.clear();
         }
     }
 
@@ -507,11 +553,16 @@ class StaticRTree
                          Vector<std::uint64_t> tree_level_starts,
                          const std::filesystem::path &on_disk_file_name,
                          SpatialCoordinateView coordinate_list,
-                         SpatialDeltaView endpoints = {})
-        : m_search_tree(std::move(search_tree_)), m_coordinate_list(coordinate_list),
-          m_tree_level_starts(std::move(tree_level_starts)), m_endpoints(endpoints)
+                         SpatialDeltaView endpoints = {},
+                         Vector<std::uint8_t> tree_max_half_widths = {})
+        : m_search_tree(std::move(search_tree_)),
+          m_tree_max_half_widths(std::move(tree_max_half_widths)),
+          m_coordinate_list(coordinate_list), m_tree_level_starts(std::move(tree_level_starts)),
+          m_endpoints(endpoints)
     {
         BOOST_ASSERT(m_tree_level_starts.size() >= 2);
+        BOOST_ASSERT(m_tree_max_half_widths.empty() ||
+                     m_tree_max_half_widths.size() == m_search_tree.size());
         if (m_endpoints)
         {
             m_compact_objects = mmapFile<CompactLeaf>(on_disk_file_name, m_objects_region);
@@ -579,6 +630,191 @@ class StaticRTree
 
                 results.push_back(current_candidate);
             });
+
+        return results;
+    }
+
+    // Range search that expands each subtree/leaf box only by its own max road half-width.
+    // Falls back to fallback_max_half_width when the tree has no stored width metadata.
+    template <typename FilterT, typename GetHalfWidthT>
+    std::vector<CandidateSegment> SearchInRange(const Coordinate input_coordinate,
+                                                double maxDistanceMeters,
+                                                const FilterT filter,
+                                                const GetHalfWidthT get_segment_half_width,
+                                                const double fallback_max_half_width) const
+    {
+        if (m_tree_max_half_widths.empty())
+        {
+            return SearchInRange(
+                input_coordinate, maxDistanceMeters + fallback_max_half_width, filter);
+        }
+
+        const double inv_meters_per_lat_deg = 1.0 / coordinate_calculation::METERS_PER_DEGREE_LAT;
+        const double inv_meters_per_lon_deg =
+            1.0 / coordinate_calculation::metersPerLngDegree(input_coordinate.lat);
+
+        const auto expand_rect = [&](const double meters) -> Rectangle
+        {
+            const auto lon_off = toFixed(FloatLongitude{meters * inv_meters_per_lon_deg});
+            const auto lat_off = toFixed(FloatLatitude{meters * inv_meters_per_lat_deg});
+            return Rectangle{input_coordinate.lon - lon_off,
+                             input_coordinate.lon + lon_off,
+                             input_coordinate.lat - lat_off,
+                             input_coordinate.lat + lat_off};
+        };
+
+        const auto project_rectangle = [](const Rectangle &rect) -> Rectangle
+        {
+            return Rectangle{rect.min_lon,
+                             rect.max_lon,
+                             toFixed(FloatLatitude{web_mercator::latToYapprox(
+                                 toFloating(FixedLatitude(rect.min_lat)))}),
+                             toFixed(FloatLatitude{web_mercator::latToYapprox(
+                                 toFloating(FixedLatitude(rect.max_lat)))})};
+        };
+
+        auto projected_coordinate = web_mercator::fromWGS84(input_coordinate);
+        Coordinate fixed_projected_coordinate{projected_coordinate};
+        const auto base_rect = expand_rect(maxDistanceMeters);
+        const auto base_projected = project_rectangle(base_rect);
+
+        std::uint8_t cached_proj_q = 0;
+        Rectangle cached_proj_rect = base_projected;
+        const auto get_projected_rect = [&](const std::uint8_t q) -> const Rectangle &
+        {
+            BOOST_ASSERT(q > 0);
+            if (q != cached_proj_q)
+            {
+                cached_proj_q = q;
+                cached_proj_rect = project_rectangle(
+                    expand_rect(maxDistanceMeters + q * HALF_WIDTH_QUANTUM_METERS));
+            }
+            return cached_proj_rect;
+        };
+
+        std::vector<CandidateSegment> results;
+
+        boost::container::small_vector<TreeIndex, 64> traversal_stack;
+        traversal_stack.emplace_back();
+
+        while (!traversal_stack.empty())
+        {
+            const auto current_tree_index = traversal_stack.back();
+            traversal_stack.pop_back();
+            const auto node_index =
+                m_tree_level_starts[current_tree_index.level] + current_tree_index.offset;
+
+            if (is_leaf(current_tree_index))
+            {
+                const std::uint8_t leaf_q = m_tree_max_half_widths[node_index];
+                const auto leaf_rect =
+                    leaf_q > 0 ? expand_rect(maxDistanceMeters + leaf_q * HALF_WIDTH_QUANTUM_METERS)
+                               : base_rect;
+
+                NodeID previous_u = SPECIAL_NODEID;
+                NodeID previous_v = SPECIAL_NODEID;
+                FloatCoordinate previous_projected_u{};
+                FloatCoordinate previous_projected_v{};
+                const auto project_endpoint = [&](const NodeID node, const Coordinate &coord)
+                {
+                    if (node == previous_u)
+                        return previous_projected_u;
+                    if (node == previous_v)
+                        return previous_projected_v;
+                    return web_mercator::fromWGS84(coord);
+                };
+
+                for (const auto current_child_index : child_indexes(current_tree_index))
+                {
+                    const auto &current_edge = getObject(current_child_index);
+                    const auto u_coord = m_coordinate_list[current_edge.u];
+                    const auto v_coord = m_coordinate_list[current_edge.v];
+                    const Rectangle bbox{std::min(u_coord.lon, v_coord.lon),
+                                         std::max(u_coord.lon, v_coord.lon),
+                                         std::min(u_coord.lat, v_coord.lat),
+                                         std::max(u_coord.lat, v_coord.lat)};
+
+                    if (!bbox.Intersects(leaf_rect))
+                    {
+                        continue;
+                    }
+                    if (leaf_q > 0 && !bbox.Intersects(base_rect))
+                    {
+                        const double seg_half_width = get_segment_half_width(current_edge);
+                        if (seg_half_width <= 0. ||
+                            !bbox.Intersects(expand_rect(maxDistanceMeters + seg_half_width)))
+                        {
+                            continue;
+                        }
+                    }
+
+                    const auto projected_u = project_endpoint(current_edge.u, u_coord);
+                    const auto projected_v = project_endpoint(current_edge.v, v_coord);
+                    previous_u = current_edge.u;
+                    previous_v = current_edge.v;
+                    previous_projected_u = projected_u;
+                    previous_projected_v = projected_v;
+                    auto [_, projected_nearest] = coordinate_calculation::projectPointOnSegment(
+                        projected_u, projected_v, fixed_projected_coordinate);
+
+                    CandidateSegment current_candidate{projected_nearest, current_edge};
+                    auto use_segment = filter(current_candidate);
+                    if (!use_segment.first && !use_segment.second)
+                    {
+                        continue;
+                    }
+                    current_candidate.data.forward_segment_id.enabled &= use_segment.first;
+                    current_candidate.data.reverse_segment_id.enabled &= use_segment.second;
+                    results.push_back(current_candidate);
+                }
+            }
+            else
+            {
+                BOOST_ASSERT(current_tree_index.level + 1 < m_tree_level_starts.size());
+                const auto next_level = current_tree_index.level + 1;
+                const auto next_level_start = m_tree_level_starts[next_level];
+                const std::uint8_t parent_max_q = m_tree_max_half_widths[node_index];
+                if (parent_max_q == 0)
+                {
+                    for (const auto child_index : child_indexes(current_tree_index))
+                    {
+                        if (m_search_tree[child_index].minimum_bounding_rectangle.Intersects(
+                                base_projected))
+                        {
+                            traversal_stack.emplace_back(next_level,
+                                                         child_index - next_level_start);
+                        }
+                    }
+                }
+                else
+                {
+                    const Rectangle parent_max_projected = get_projected_rect(parent_max_q);
+                    for (const auto child_index : child_indexes(current_tree_index))
+                    {
+                        const auto &child_rectangle =
+                            m_search_tree[child_index].minimum_bounding_rectangle;
+                        if (!child_rectangle.Intersects(parent_max_projected))
+                        {
+                            continue;
+                        }
+                        if (!child_rectangle.Intersects(base_projected))
+                        {
+                            const std::uint8_t q = m_tree_max_half_widths[child_index];
+                            if (q == 0)
+                            {
+                                continue;
+                            }
+                            if (q != parent_max_q &&
+                                !child_rectangle.Intersects(get_projected_rect(q)))
+                            {
+                                continue;
+                            }
+                        }
+                        traversal_stack.emplace_back(next_level, child_index - next_level_start);
+                    }
+                }
+            }
+        }
 
         return results;
     }
@@ -866,6 +1102,8 @@ class StaticRTree
     bool is_leaf(const TreeIndex &treeindex) const
     {
         BOOST_ASSERT(m_tree_level_starts.size() >= 2);
+        BOOST_ASSERT(m_tree_max_half_widths.empty() ||
+                     m_tree_max_half_widths.size() == m_search_tree.size());
         return treeindex.level == m_tree_level_starts.size() - 2;
     }
 

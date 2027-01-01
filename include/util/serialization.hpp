@@ -187,6 +187,9 @@ void read(storage::tar::FileReader &reader,
     storage::serialization::read(reader, name + "/search_tree", rtree.m_search_tree);
     storage::serialization::read(
         reader, name + "/search_tree_level_starts", rtree.m_tree_level_starts);
+    if (reader.HasEntry(name + "/max_road_half_widths"))
+        storage::serialization::read(
+            reader, name + "/max_road_half_widths", rtree.m_tree_max_half_widths);
 }
 
 template <class EdgeDataT,
@@ -200,6 +203,9 @@ void write(storage::tar::FileWriter &writer,
     storage::serialization::write(writer, name + "/search_tree", rtree.m_search_tree);
     storage::serialization::write(
         writer, name + "/search_tree_level_starts", rtree.m_tree_level_starts);
+    if (!rtree.m_tree_max_half_widths.empty())
+        storage::serialization::write(
+            writer, name + "/max_road_half_widths", rtree.m_tree_max_half_widths);
 }
 } // namespace osrm::util::serialization
 

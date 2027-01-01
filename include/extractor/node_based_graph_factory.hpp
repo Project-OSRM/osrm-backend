@@ -39,15 +39,18 @@ class NodeBasedGraphFactory
                           RecordSpool<NodeBasedEdge> &prepared_edges,
                           const std::filesystem::path &geometry_spool_parent,
                           std::vector<NodeBasedEdgeAnnotation> &&annotation_data,
+                          std::vector<std::uint16_t> &&annotation_road_widths,
                           std::span<const JunctionExit> junction_exits);
 
     auto const &GetGraph() const { return compressed_output_graph; }
     auto const &GetCompressedEdges() const { return compressed_edge_container; }
     auto const &GetCoordinates() const { return coordinates; }
     auto const &GetAnnotationData() const { return annotation_data; }
+    auto const &GetAnnotationRoadWidths() const { return annotation_road_widths; }
     auto &GetCompressedEdges() { return compressed_edge_container; }
     auto &GetCoordinates() { return coordinates; }
     auto &GetAnnotationData() { return annotation_data; }
+    auto &GetAnnotationRoadWidths() { return annotation_road_widths; }
 
     // to reduce the memory footprint, the node-based graph factory allows releasing memory after it
     // might have been used for the last time:
@@ -82,6 +85,7 @@ class NodeBasedGraphFactory
     // itself. Since the edges of a node-based graph form the nodes of the edge based graphs, we
     // transform this data into the EdgeBasedNodeDataContainer as output storage.
     std::vector<NodeBasedEdgeAnnotation> annotation_data;
+    std::vector<std::uint16_t> annotation_road_widths;
 
     // General Information about the graph, not used outside of extractor
     std::vector<util::Coordinate> coordinates;

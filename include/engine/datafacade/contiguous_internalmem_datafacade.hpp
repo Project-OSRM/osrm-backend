@@ -155,6 +155,7 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
     util::vector_view<unsigned> geometry_index;
     util::SpatialNodeLookup geometry_nodes;
     extractor::EdgeBasedNodeDataView edge_based_node_data;
+    double m_max_road_half_width = 0.;
     std::span<const NodeID> m_directed_trip_components;
     std::optional<osrm::guidance::TurnDataView> turn_data;
     util::vector_view<osrm::guidance::TurnSign> m_turn_signs;
@@ -243,6 +244,7 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
         }
 
         edge_based_node_data = make_ebn_data_view(index, "/common/ebg_node_data");
+        m_max_road_half_width = edge_based_node_data.ComputeMaxRoadHalfWidth();
 
         const std::string turn_prefix =
             ch && index.HasBlock("/ch/turn_penalty/weight") ? "/ch" : "/common";
@@ -485,6 +487,11 @@ class ContiguousInternalMemoryDataFacadeBase : public BaseDataFacade
 
     extractor::ClassData GetClassData(const NodeID edge_based_node_id) const override final
     { return edge_based_node_data.GetClassData(edge_based_node_id); }
+
+    double GetRoadWidth(const NodeID edge_based_node_id) const override final
+    { return edge_based_node_data.GetRoadWidth(edge_based_node_id); }
+
+    double GetMaxRoadHalfWidth() const override final { return m_max_road_half_width; }
 
     bool ExcludeNode(const NodeID edge_based_node_id) const override final
     { return (edge_based_node_data.GetClassData(edge_based_node_id) & exclude_mask) > 0; }

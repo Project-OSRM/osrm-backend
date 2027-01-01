@@ -3,6 +3,7 @@
 
 #include "extractor/class_data.hpp"
 #include "extractor/edge_based_node.hpp"
+#include "extractor/intersection/constants.hpp"
 #include "extractor/node_based_edge.hpp"
 #include "extractor/travel_mode.hpp"
 
@@ -12,6 +13,9 @@
 #include "util/permutation.hpp"
 #include "util/typedefs.hpp"
 #include "util/vector_view.hpp"
+
+#include <algorithm>
+#include <cstdint>
 
 namespace osrm::extractor
 {
@@ -58,15 +62,19 @@ template <storage::Ownership Ownership> class EdgeBasedNodeDataContainerImpl
     }
 
     EdgeBasedNodeDataContainerImpl(Vector<EdgeBasedNode> nodes,
-                                   Vector<NodeBasedEdgeAnnotation> annotation_data)
-        : nodes(std::move(nodes)), annotation_data(std::move(annotation_data))
+                                   Vector<NodeBasedEdgeAnnotation> annotation_data,
+                                   Vector<std::uint16_t> annotation_road_widths = {})
+        : nodes(std::move(nodes)), annotation_data(std::move(annotation_data)),
+          annotation_road_widths(std::move(annotation_road_widths))
     {
     }
 
     EdgeBasedNodeDataContainerImpl(Vector<std::uint64_t> packed,
-                                   Vector<NodeBasedEdgeAnnotation> annotations)
+                                   Vector<NodeBasedEdgeAnnotation> annotations,
+                                   Vector<std::uint16_t> road_widths = {})
         requires(Ownership == storage::Ownership::View)
-        : annotation_data(std::move(annotations)), packed_nodes(std::move(packed))
+        : annotation_data(std::move(annotations)), annotation_road_widths(std::move(road_widths)),
+          packed_nodes(std::move(packed))
     {
     }
 
@@ -87,6 +95,25 @@ template <storage::Ownership Ownership> class EdgeBasedNodeDataContainerImpl
 
     ClassData GetClassData(const NodeID node_id) const
     { return annotation_data[GetNode(node_id).annotation_id].classes; }
+
+    double GetRoadWidth(const NodeID node_id) const
+    {
+        if (annotation_road_widths.empty())
+            return 0.;
+        return annotation_road_widths[GetNode(node_id).annotation_id] / 100.;
+    }
+
+    double ComputeMaxRoadHalfWidth() const
+    {
+        if (annotation_road_widths.empty())
+            return 0.;
+        std::uint16_t max_width = 0;
+        for (const auto width : annotation_road_widths)
+        {
+            max_width = std::max(max_width, width);
+        }
+        return 0.5 * std::min<double>(max_width / 100., intersection::MAX_ROAD_SURFACE_WIDTH);
+    }
 
     friend void serialization::read<Ownership>(storage::tar::FileReader &reader,
                                                const std::string &name,
@@ -126,6 +153,7 @@ template <storage::Ownership Ownership> class EdgeBasedNodeDataContainerImpl
   private:
     Vector<EdgeBasedNode> nodes;
     Vector<NodeBasedEdgeAnnotation> annotation_data;
+    Vector<std::uint16_t> annotation_road_widths;
     Vector<std::uint64_t> packed_nodes;
 };
 } // namespace detail

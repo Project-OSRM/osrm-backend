@@ -3,6 +3,7 @@
 #include "extractor/extraction_containers.hpp"
 #include "extractor/extraction_node.hpp"
 #include "extractor/extraction_way.hpp"
+#include "extractor/intersection/constants.hpp"
 #include "extractor/profile_properties.hpp"
 #include "extractor/query_node.hpp"
 #include "extractor/restriction.hpp"
@@ -18,6 +19,9 @@
 
 #include "osrm/coordinate.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <limits>
 #include <string>
 
@@ -37,6 +41,24 @@ const ByEdgeOrByMeterValue::ValueByMeter ByEdgeOrByMeterValue::by_meter;
 
 namespace osrm::extractor
 {
+namespace
+{
+std::uint16_t encodeRoadWidth(const double road_width, const std::uint8_t number_of_lanes)
+{
+    const double capped_width =
+        road_width > 0. ? std::min(road_width, intersection::MAX_ROAD_SURFACE_WIDTH)
+                        : std::min<double>(number_of_lanes * intersection::ASSUMED_LANE_WIDTH,
+                                           intersection::MAX_ROAD_SURFACE_WIDTH);
+    if (!(capped_width > 0.))
+    {
+        return 0;
+    }
+
+    return static_cast<std::uint16_t>(std::min<double>(std::round(capped_width * 100.),
+                                                       std::numeric_limits<std::uint16_t>::max()));
+}
+} // namespace
+
 ExtractorCallbacks::ExtractorCallbacks(ExtractionContainers &extraction_containers_,
                                        std::unordered_map<std::string, ClassData> &classes_map,
                                        LaneDescriptionMap &lane_description_map,
@@ -391,6 +413,9 @@ void ExtractorCallbacks::ProcessWay(const osmium::Way &input_way, const Extracti
          (turn_lane_id_forward != turn_lane_id_backward) || (forward_classes != backward_classes) ||
          (parsed_way.forward_ref != parsed_way.backward_ref));
 
+    const auto encoded_road_width =
+        encodeRoadWidth(parsed_way.road_width, road_classification.GetNumberOfLanes());
+
     if (in_forward_direction)
     { // add (forward) segments or (forward,backward) for non-split edges in backward direction
         const auto annotation_data_id = external_memory.all_edges_annotation_data_list.size();
@@ -399,6 +424,7 @@ void ExtractorCallbacks::ProcessWay(const osmium::Way &input_way, const Extracti
                                                                   forward_classes,
                                                                   parsed_way.forward_travel_mode,
                                                                   parsed_way.is_left_hand_driving});
+        external_memory.all_edges_road_width_list.push_back(encoded_road_width);
         util::for_each_pair(nodes,
                             [&](const osmium::NodeRef &first_node, const osmium::NodeRef &last_node)
                             {
@@ -434,6 +460,7 @@ void ExtractorCallbacks::ProcessWay(const osmium::Way &input_way, const Extracti
                                                                   backward_classes,
                                                                   parsed_way.backward_travel_mode,
                                                                   parsed_way.is_left_hand_driving});
+        external_memory.all_edges_road_width_list.push_back(encoded_road_width);
         util::for_each_pair(nodes,
                             [&](const osmium::NodeRef &first_node, const osmium::NodeRef &last_node)
                             {

@@ -1,11 +1,13 @@
 #include "util/static_rtree.hpp"
 #include "extractor/edge_based_node_segment.hpp"
+#include "storage/tar.hpp"
 #include "engine/geospatial_query.hpp"
 #include "util/block_delta_encoding.hpp"
 #include "util/coordinate.hpp"
 #include "util/coordinate_calculation.hpp"
 #include "util/exception.hpp"
 #include "util/rectangle.hpp"
+#include "util/serialization.hpp"
 #include "util/std_hash.hpp"
 #include "util/typedefs.hpp"
 
@@ -44,6 +46,26 @@ using TestStaticRTree = StaticRTree<TestData,
                                     TEST_LEAF_NODE_SIZE>;
 using MiniStaticRTree = StaticRTree<TestData, osrm::storage::Ownership::Container, 2, 128>;
 using TestDataFacade = MockDataFacade<osrm::engine::routing_algorithms::ch::Algorithm>;
+
+struct RoadSurfaceDataFacade final
+    : MockBaseDataFacade,
+      MockAlgorithmDataFacade<osrm::engine::routing_algorithms::ch::Algorithm>
+{
+    double GetRoadWidth(const NodeID id) const override final
+    { return id < road_widths.size() ? road_widths[id] : 0.; }
+
+    double GetMaxRoadHalfWidth() const override final
+    {
+        double max_road_half_width = 0.;
+        for (const auto road_width : road_widths)
+        {
+            max_road_half_width = std::max(max_road_half_width, 0.5 * road_width);
+        }
+        return max_road_half_width;
+    }
+
+    std::vector<double> road_widths;
+};
 
 // Chosen by a fair W20 dice roll (this value is completely arbitrary)
 static const int32_t WORLD_MIN_LAT = -85 * COORDINATE_PRECISION;
@@ -333,6 +355,124 @@ BOOST_AUTO_TEST_CASE(radius_regression_test)
             input, osrm::engine::Approach::UNRESTRICTED, 1, 0.01, std::nullopt, true);
         BOOST_CHECK_EQUAL(results.size(), 0);
     }
+}
+
+BOOST_AUTO_TEST_CASE(radius_search_accounts_for_road_width_and_prunes_locally)
+{
+    using Coord = std::pair<FloatLongitude, FloatLatitude>;
+    using Edge = std::tuple<unsigned, unsigned, bool>;
+    std::vector<Coord> coords;
+    std::vector<Edge> raw_edges;
+    std::vector<double> road_widths;
+
+    // 8 wide-road edges near lon 0.0..0.008 and 8 narrow-road edges near lon 1.0..1.008
+    // so MiniStaticRTree (leaf capacity ~6, branching 2) puts them in separate subtrees.
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        const double lon = i * 0.001;
+        const unsigned base = static_cast<unsigned>(coords.size());
+        coords.emplace_back(FloatLongitude{lon}, FloatLatitude{0.0});
+        coords.emplace_back(FloatLongitude{lon + 0.0008}, FloatLatitude{0.0});
+        raw_edges.emplace_back(base, base + 1, true);
+        raw_edges.emplace_back(base + 1, base, true);
+        road_widths.push_back(i == 0 ? 0. : 50.);
+        road_widths.push_back(50.);
+    }
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        const double lon = 1.0 + i * 0.001;
+        const unsigned base = static_cast<unsigned>(coords.size());
+        coords.emplace_back(FloatLongitude{lon}, FloatLatitude{0.0});
+        coords.emplace_back(FloatLongitude{lon + 0.0008}, FloatLatitude{0.0});
+        raw_edges.emplace_back(base, base + 1, true);
+        raw_edges.emplace_back(base + 1, base, true);
+        road_widths.push_back(0.);
+        road_widths.push_back(0.);
+    }
+
+    GraphFixture fixture(coords, raw_edges);
+    RoadSurfaceDataFacade facade;
+    facade.road_widths = road_widths;
+
+    auto get_half_width = [&road_widths](const TestData &edge)
+    {
+        double hw = 0.;
+        if (edge.forward_segment_id.enabled && edge.forward_segment_id.id != SPECIAL_SEGMENTID &&
+            edge.forward_segment_id.id < road_widths.size())
+            hw = std::max(hw, 0.5 * road_widths[edge.forward_segment_id.id]);
+        if (edge.reverse_segment_id.enabled && edge.reverse_segment_id.id != SPECIAL_SEGMENTID &&
+            edge.reverse_segment_id.id < road_widths.size())
+            hw = std::max(hw, 0.5 * road_widths[edge.reverse_segment_id.id]);
+        return hw;
+    };
+
+    TemporaryFile tmp_local;
+    MiniStaticRTree rtree_local(fixture.edges, fixture.coords, tmp_local.path, get_half_width);
+    engine::GeospatialQuery<MiniStaticRTree, RoadSurfaceDataFacade> query_local(
+        rtree_local, fixture.coords, facade);
+
+    const Coordinate near_wide(FloatLongitude{0.0004}, FloatLatitude{0.0002});
+    {
+        auto results = query_local.NearestPhantomNodes(
+            near_wide, osrm::engine::Approach::UNRESTRICTED, 0.01, std::nullopt, true);
+        BOOST_CHECK_EQUAL(results.size(), 2);
+    }
+    {
+        auto results = query_local.NearestPhantomNodes(
+            near_wide, osrm::engine::Approach::UNRESTRICTED, 1, 0.01, std::nullopt, true);
+        BOOST_CHECK_EQUAL(results.size(), 0);
+    }
+
+    // Near the narrow road, ~22 m away with 0.01 m radius: must NOT expand via the distant 50 m
+    // road.
+    const Coordinate near_narrow(FloatLongitude{1.0 + 0.0004}, FloatLatitude{0.0002});
+    std::size_t filter_calls = 0;
+    auto local_hits = rtree_local.SearchInRange(
+        near_narrow,
+        0.01,
+        [&filter_calls](const MiniStaticRTree::CandidateSegment &)
+        {
+            ++filter_calls;
+            return std::make_pair(true, true);
+        },
+        get_half_width,
+        facade.GetMaxRoadHalfWidth());
+    BOOST_CHECK_EQUAL(local_hits.size(), 0);
+    BOOST_CHECK_EQUAL(filter_calls, 0);
+
+    // Round-trip serialization preserves max_road_half_widths.
+    TemporaryFile tmp_tar;
+    {
+        storage::tar::FileWriter writer(tmp_tar.path,
+                                        storage::tar::FileWriter::GenerateFingerprint);
+        util::serialization::write(writer, "/common/rtree", rtree_local);
+    }
+    storage::tar::FileReader reader(tmp_tar.path, storage::tar::FileReader::VerifyFingerprint);
+    BOOST_CHECK(reader.HasEntry("/common/rtree/max_road_half_widths"));
+    MiniStaticRTree rtree_loaded(tmp_local.path, fixture.coords);
+    util::serialization::read(reader, "/common/rtree", rtree_loaded);
+    std::size_t loaded_filter_calls = 0;
+    auto loaded_hits = rtree_loaded.SearchInRange(
+        near_narrow,
+        0.01,
+        [&loaded_filter_calls](const MiniStaticRTree::CandidateSegment &)
+        {
+            ++loaded_filter_calls;
+            return std::make_pair(true, true);
+        },
+        get_half_width,
+        facade.GetMaxRoadHalfWidth());
+    BOOST_CHECK_EQUAL(loaded_hits.size(), 0);
+    BOOST_CHECK_EQUAL(loaded_filter_calls, 0);
+
+    // Fallback: tree without stored half-widths still finds the wide road via GetMaxRoadHalfWidth.
+    TemporaryFile tmp_legacy;
+    auto rtree_legacy = make_rtree<MiniStaticRTree>(tmp_legacy.path, fixture);
+    engine::GeospatialQuery<MiniStaticRTree, RoadSurfaceDataFacade> query_legacy(
+        rtree_legacy, fixture.coords, facade);
+    auto legacy_results = query_legacy.NearestPhantomNodes(
+        near_wide, osrm::engine::Approach::UNRESTRICTED, 0.01, std::nullopt, true);
+    BOOST_CHECK_EQUAL(legacy_results.size(), 2);
 }
 
 BOOST_AUTO_TEST_CASE(permissive_edge_snapping)
