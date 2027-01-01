@@ -222,6 +222,8 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                         const auto is_restriction_via_edge =
                             way_restriction_map.IsViaWayEdge(incoming_edge.node, intersection_node);
 
+                        const auto pre_turn = guidance::TurnBearing::ForIntersection(
+                            intersection[0].perceived_bearing, turn_classification.second);
                         for (const auto &outgoing_edge : outgoing_edges)
                         {
                             auto is_turn_allowed =
@@ -248,12 +250,14 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                             OSRM_ASSERT(turn != intersection.end(),
                                         node_coordinates[intersection_node]);
 
-                            buffer->continuous_turn_data.push_back(guidance::TurnData{
-                                turn->instruction,
-                                turn->lane_data_id,
-                                entry_class_id,
-                                guidance::TurnBearing(intersection[0].perceived_bearing),
-                                guidance::TurnBearing(turn->perceived_bearing)});
+                            const auto post_turn = guidance::TurnBearing::ForIntersection(
+                                turn->perceived_bearing, turn_classification.second);
+                            buffer->continuous_turn_data.push_back(
+                                guidance::TurnData{turn->instruction,
+                                                   turn->lane_data_id,
+                                                   entry_class_id,
+                                                   pre_turn,
+                                                   post_turn});
 
                             // When on the edge of a via-way turn restriction, we need to not only
                             // handle the normal edges for the way, but also add turns for every
@@ -290,23 +294,21 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                                         if (has_unconditional)
                                             continue;
 
-                                        buffer->delayed_turn_data.push_back(guidance::TurnData{
-                                            turn->instruction,
-                                            turn->lane_data_id,
-                                            entry_class_id,
-                                            guidance::TurnBearing(
-                                                intersection[0].perceived_bearing),
-                                            guidance::TurnBearing(turn->perceived_bearing)});
+                                        buffer->delayed_turn_data.push_back(
+                                            guidance::TurnData{turn->instruction,
+                                                               turn->lane_data_id,
+                                                               entry_class_id,
+                                                               pre_turn,
+                                                               post_turn});
                                     }
                                     else
                                     {
-                                        buffer->delayed_turn_data.push_back(guidance::TurnData{
-                                            turn->instruction,
-                                            turn->lane_data_id,
-                                            entry_class_id,
-                                            guidance::TurnBearing(
-                                                intersection[0].perceived_bearing),
-                                            guidance::TurnBearing(turn->perceived_bearing)});
+                                        buffer->delayed_turn_data.push_back(
+                                            guidance::TurnData{turn->instruction,
+                                                               turn->lane_data_id,
+                                                               entry_class_id,
+                                                               pre_turn,
+                                                               post_turn});
                                     }
                                 }
                             }

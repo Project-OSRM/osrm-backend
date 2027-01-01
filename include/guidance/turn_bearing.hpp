@@ -1,6 +1,9 @@
 #ifndef OSRM_INCLUDE_GUIDANCE_TURN_BEARING_HPP_
 #define OSRM_INCLUDE_GUIDANCE_TURN_BEARING_HPP_
 
+#include "util/guidance/bearing_class.hpp"
+
+#include <cmath>
 #include <cstdint>
 
 #include <boost/assert.hpp>
@@ -20,6 +23,31 @@ class TurnBearing
     {
         BOOST_ASSERT_MSG(value >= 0 && value < 360.0,
                          "Bearing value needs to be between 0 and 360 (exclusive)");
+    }
+
+    // Keep the selected road when compact storage and integer decoding move
+    // a bearing across a boundary between adjacent 15-degree bearings.
+    static TurnBearing ForIntersection(double angle, const util::guidance::BearingClass &roads)
+    {
+        using util::guidance::BearingClass;
+        TurnBearing encoded(angle);
+        if (roads.getAvailableBearings().size() < 2)
+            return encoded;
+        const auto rounded = std::round(angle);
+        const auto decoded = static_cast<DiscreteBearing>(encoded.Get());
+        if (BearingClass::getDiscreteBearing(rounded) == BearingClass::getDiscreteBearing(decoded))
+            return encoded;
+
+        const auto intended = roads.findMatchingBearing(rounded);
+        if (roads.findMatchingBearing(decoded) == intended)
+            return encoded;
+
+        // Choose the first code that decodes to at least the rounded degree.
+        // Converting the integer code 256 to uint8_t wraps north to zero.
+        auto next = encoded;
+        const auto code = static_cast<unsigned>(std::ceil(rounded / bearing_scale));
+        next.bearing = static_cast<std::uint8_t>(code);
+        return roads.findMatchingBearing(next.Get()) == intended ? next : encoded;
     }
 
     double Get() const { return bearing * bearing_scale; }
