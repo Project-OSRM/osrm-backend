@@ -4,6 +4,8 @@
 #include "partitioner/bisection_graph_view.hpp"
 #include "partitioner/recursive_bisection_state.hpp"
 
+#include "extractor/heap_pages.hpp"
+
 #include "util/log.hpp"
 #include "util/timing_util.hpp"
 
@@ -73,8 +75,13 @@ RecursiveBisection::RecursiveBisection(BisectionGraph &bisection_graph_,
         end(forest),
         [&](const TreeNode &node, Feeder &feeder)
         {
+            if (node.graph.NumberOfNodes() <= 1)
+                return;
+
             const auto cut =
                 computeInertialFlowCut(node.graph, num_optimizing_cuts, balance, boundary_factor);
+            if (node.graph.NumberOfNodes() >= 100'000)
+                extractor::releaseUnusedHeapPages();
             const auto center = internal_state.ApplyBisection(
                 node.graph.Begin(), node.graph.End(), node.depth, cut.flags);
 

@@ -7,15 +7,38 @@
 #include "extractor/node_data_container.hpp"
 
 #include "partitioner/bisection_to_partition.hpp"
-#include "partitioner/edge_based_graph.hpp"
 
 #include "util/dynamic_graph.hpp"
+#include "util/integer_range.hpp"
+#include "util/permutation.hpp"
 #include "util/static_graph.hpp"
 
 namespace osrm::partitioner
 {
-std::vector<std::uint32_t> makePermutation(const DynamicEdgeBasedGraph &graph,
-                                           const std::vector<Partition> &partitions);
+std::vector<NodeID> makePermutation(const std::vector<LevelID> &border_level,
+                                    const std::vector<Partition> &partitions);
+
+template <typename Graph>
+std::vector<NodeID> makePermutation(const Graph &graph, const std::vector<Partition> &partitions)
+{
+    const auto count = graph.GetNumberOfNodes();
+    std::vector<LevelID> border_level(count, 0);
+    for (const auto level : util::irange<LevelID>(1, partitions.size() + 1))
+    {
+        const auto &partition = partitions[level - 1];
+        for (const auto node : util::irange<NodeID>(0, count))
+            for (const auto edge : graph.GetAdjacentEdgeRange(node))
+            {
+                const auto target = graph.GetTarget(edge);
+                if (partition[node] != partition[target])
+                {
+                    border_level[node] = level;
+                    border_level[target] = level;
+                }
+            }
+    }
+    return makePermutation(border_level, partitions);
+}
 
 template <typename EdgeDataT>
 inline void renumber(util::DynamicGraph<EdgeDataT> &graph,
