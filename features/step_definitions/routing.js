@@ -78,3 +78,26 @@ Given(/^skip waypoints$/, function (callback) {
   this.queryParams['skip_waypoints'] = true;
   callback();
 });
+
+When(/^I check the intersection indices on these routes$/, async function (table) {
+  await this.reprocessAndLoadData();
+  for (const row of table.hashes()) {
+    const nodes = [row.from, row.to].map(name => this.findNodeByName(name));
+    const via = this.findNodeByName(row.via);
+    const body = await new Promise((resolve, reject) => {
+      this.requestRoute(nodes, [], [], { steps: 'true' }, (err, res, data) => {
+        if (err) return reject(err);
+        resolve(data);
+      });
+    });
+    const steps = JSON.parse(body).routes[0].legs[0].steps;
+    const fork = steps.flatMap(step => step.intersections).find(
+      i => i.location[0] === Number(via.lon) && i.location[1] === Number(via.lat),
+    );
+    const context = `${row.from} to ${row.to} via ${row.via}`;
+    assert.ok(fork, context);
+    assert.equal(fork.in, Number(row.in), `${context} incoming index`);
+    assert.equal(fork.out, Number(row.out), `${context} outgoing index`);
+    assert.equal(fork.entry[fork.out], true, `${context} exit allowed`);
+  }
+});

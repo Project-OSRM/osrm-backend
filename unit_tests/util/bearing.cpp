@@ -109,4 +109,20 @@ BOOST_AUTO_TEST_CASE(compact_turn_preserves_intersection_exit)
     }
 }
 
+BOOST_AUTO_TEST_CASE(compact_turn_preserves_narrow_fork_exit)
+{
+    using osrm::guidance::TurnBearing;
+    osrm::util::guidance::BearingClass fork;
+    for (const DiscreteBearing bearing : {35, 38, 39, 270})
+        fork.add(bearing);
+    const auto chosen = TurnBearing::ForIntersection(37.79, fork);
+    BOOST_CHECK_EQUAL(fork.findMatchingBearing(chosen.Get()), 1u);
+
+    osrm::util::guidance::BearingClass same_bucket;
+    for (const DiscreteBearing bearing : {1, 4, 270})
+        same_bucket.add(bearing);
+    const auto exit = TurnBearing::ForIntersection(4.0, same_bucket);
+    BOOST_CHECK_EQUAL(same_bucket.findMatchingBearing(exit.Get()), 1u);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

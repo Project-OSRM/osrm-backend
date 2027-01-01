@@ -26,28 +26,32 @@ class TurnBearing
     }
 
     // Keep the selected road when compact storage and integer decoding move
-    // a bearing across a boundary between adjacent 15-degree bearings.
+    // a bearing across the boundary between two roads, including non-discretized intersections.
     static TurnBearing ForIntersection(double angle, const util::guidance::BearingClass &roads)
     {
-        using util::guidance::BearingClass;
         TurnBearing encoded(angle);
         if (roads.getAvailableBearings().size() < 2)
             return encoded;
         const auto rounded = std::round(angle);
         const auto decoded = static_cast<DiscreteBearing>(encoded.Get());
-        if (BearingClass::getDiscreteBearing(rounded) == BearingClass::getDiscreteBearing(decoded))
+        if (rounded == decoded)
             return encoded;
 
         const auto intended = roads.findMatchingBearing(rounded);
         if (roads.findMatchingBearing(decoded) == intended)
             return encoded;
 
-        // Choose the first code that decodes to at least the rounded degree.
-        // Converting the integer code 256 to uint8_t wraps north to zero.
-        auto next = encoded;
-        const auto code = static_cast<unsigned>(std::ceil(rounded / bearing_scale));
-        next.bearing = static_cast<std::uint8_t>(code);
-        return roads.findMatchingBearing(next.Get()) == intended ? next : encoded;
+        // Decoding truncates to whole degrees. A code just below the rounded
+        // degree can be the only one selecting the correct arm of a narrow fork.
+        const auto upper = static_cast<unsigned>(std::ceil(rounded / bearing_scale));
+        for (unsigned code = encoded.bearing + 1u; code <= upper; ++code)
+        {
+            auto candidate = encoded;
+            candidate.bearing = static_cast<std::uint8_t>(code); // 256 wraps to north.
+            if (roads.findMatchingBearing(candidate.Get()) == intended)
+                return candidate;
+        }
+        return encoded;
     }
 
     double Get() const { return bearing * bearing_scale; }
