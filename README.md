@@ -10,7 +10,7 @@ The following services are available via HTTP API, C++ library interface and Nod
 - Route - Finds the fastest route between coordinates
 - Table - Computes the duration or distances of the fastest route between all pairs of supplied coordinates
 - Match - Snaps noisy GPS traces to the road network in the most plausible way
-- Trip - Solves the Traveling Salesman Problem, exactly for small inputs (up to 15 waypoints) and with a heuristic above that
+- Trip - Solves the Traveling Salesman Problem, exactly for small inputs and with a heuristic for larger ones
 - Tile - Generates Mapbox Vector Tiles with internal routing metadata
 
 To quickly try OSRM use our [demo server](http://map.project-osrm.org) which comes with both the backend and a frontend on top.

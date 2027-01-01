@@ -14,7 +14,7 @@ const JSON_PARSER = 'src/server/api/json_parameters_parser.cpp';
 const NEAREST_GRAMMAR = 'include/server/api/nearest_parameter_grammar.hpp';
 const NEAREST_PARAMETERS = 'include/engine/api/nearest_parameters.hpp';
 const DESCRIPTIONS = 'docs/openapi/descriptions.yaml';
-const COPIED = ['include/server', 'include/engine', 'src/server', 'src/engine', 'src/tools', 'src/util/coordinate.cpp', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'src/python/osrm/osrm_ext.pyi', 'README.md', 'docs/http.md', 'docs/openapi', 'docs/openapi.yaml', 'unit_tests/fixtures/openapi_parameter_cases.json'];
+const COPIED = ['include/server', 'include/engine', 'src/server', 'src/engine', 'src/tools', 'src/util/coordinate.cpp', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'src/python/osrm/osrm_ext.pyi', 'docs/http.md', 'docs/openapi', 'docs/openapi.yaml', 'unit_tests/fixtures/openapi_parameter_cases.json'];
 
 let tree;
 
@@ -78,6 +78,28 @@ test('a new JSON option read with FindMember needs a description', () => {
   assertFails(/parameter 'result_count' \(nearest\) has no description/);
 });
 
+for (const call of ['doc.FindMember ("result_count")', 'doc.FindMember( "result_count" )', 'doc\n.FindMember\n(\n"result_count"\n)']) {
+  test(`a new JSON option read with ${JSON.stringify(call)} needs a description`, () => {
+    addToNearestPost(`if (const auto it = ${call}; it != doc.MemberEnd()) { if (!it->value.IsUint()) return failOpt(error, ""); }`);
+    assertFails(/parameter 'result_count' \(nearest\) has no description/);
+  });
+}
+
+test('spaces in the JSON parser do not change the spec', () => {
+  const path = join(tree, JSON_PARSER);
+  const spaced = readFileSync(path, 'utf8').replace(/(\.|->)((?:FindMember|Is\w+|Get\w+|Size|Empty))\(/g, '$1 $2 (');
+  assert.match(spaced, /FindMember \(/);
+  writeFileSync(path, spaced);
+  const { status, stderr } = generate('--check');
+  assert.equal(status, 0, stderr);
+});
+
+test('a reported line number counts calls that span several lines', () => {
+  addToNearestPost('const auto it = doc\n.FindMember\n(\n"number"\n);\ndoc.HasMember("result_count");');
+  const line = readFileSync(join(tree, JSON_PARSER), 'utf8').split('\n').findIndex((l) => l.startsWith('doc.HasMember')) + 1;
+  assertFails(new RegExp(`json_parameters_parser\\.cpp:${line}: unsupported JSON access HasMember`));
+});
+
 test('a new JSON option read in a new helper needs a description', () => {
   replace(
     JSON_PARSER,
@@ -124,7 +146,7 @@ test('a changed constant is reported in every document that repeats it', () => {
   replace('src/engine/routing_algorithms/map_matching.cpp', 'MAX_BROKEN_STATES = 10', 'MAX_BROKEN_STATES = 8');
   const { status, stderr } = generate('--check');
   assert.equal(status, 1);
-  for (const file of ['README.md', 'docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'src/python/osrm/osrm_ext.pyi']) {
+  for (const file of ['docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'src/python/osrm/osrm_ext.pyi']) {
     assert.ok(stderr.includes(`${file}: "15 waypoints" is out of date, DP_MAX_FEASIBLE is 12`), `${file}\n${stderr}`);
   }
   for (const file of ['docs/http.md', 'src/nodejs/node_osrm.cpp']) {

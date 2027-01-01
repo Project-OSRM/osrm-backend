@@ -402,7 +402,7 @@ const DOCUMENTED_CONSTANTS = [
     name: 'DP_MAX_FEASIBLE',
     sentence: /exact|heuristic/i,
     pattern: /(\d+) (?:waypoints|directional states)/g,
-    files: ['README.md', 'docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'src/python/osrm/osrm_ext.pyi'],
+    files: ['docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'src/python/osrm/osrm_ext.pyi'],
   },
   { name: 'MAX_BROKEN_STATES', sentence: /timestamps/, pattern: /(\d+) times the median time between points/g, files: ['docs/http.md', 'src/nodejs/node_osrm.cpp'] },
 ];
@@ -761,10 +761,20 @@ function checkJsonAccess(file, src) {
   for (const m of blank.matchAll(/[\w)\]]+\s*\[(?!\s*\d+\s*\])[^\]]*\]/g)) reject(m, src.slice(m.index, m.index + m[0].length));
 }
 
+// Writes every rapidjson call as x.Name("literal"), so that all checks below see the same spelling.
+// Line breaks move behind the call, which keeps the line numbers of later code.
+function normalizeCalls(src) {
+  return src.replace(
+    /(?:\s*(\.|->)\s*)?\b([A-Z]\w*)\s*\(\s*("(?:\\.|[^"\\])*"\s*(?=\)))?(\))?/g,
+    (call, access = '', name, literal = '', close = '') =>
+      `${access}${name}(${literal.trimEnd()}${close}${'\n'.repeat(call.split('\n').length - 1)}`,
+  );
+}
+
 // Splits json_parameters_parser.cpp into functions: helpers (by name) and parseJSONParameters
 // specializations (by parameter type).
 function loadJsonParser(file) {
-  const src = stripComments(read(file));
+  const src = normalizeCalls(stripComments(read(file)));
   checkJsonAccess(file, src);
   const helpers = new Map();
   const specializations = new Map();
