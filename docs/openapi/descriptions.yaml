@@ -172,7 +172,7 @@ parameters:
       (`all` in a URL; leave the key out of a JSON body). The list may be shorter than the list of
       coordinates.
     default: {get: all}
-    example: {get: "1;2", post: [1, 2]}
+    example: {get: "1", post: [1]}
   exclude:
     description: |
       Classes to avoid, as defined by the profile (for example `motorway`, `toll`, `ferry`). The

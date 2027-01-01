@@ -930,7 +930,7 @@ components:
                 type: integer
                 minimum: 0
         default: all
-      example: 1;2
+      example: "1"
     exclude:
       name: exclude
       in: query
@@ -2198,7 +2198,6 @@ components:
             coordinates.
           examples:
             - - 1
-              - 2
         exclude:
           type: array
           items:

@@ -82,7 +82,7 @@
       "node --check",
       "eslint --fix"
     ],
-    "{{include,src}/{server,engine}/**/*.{hpp,cpp},src/tools/routed.cpp,src/util/coordinate.cpp,src/nodejs/node_osrm.cpp,src/python/src/osrm_nb.cpp,src/python/osrm/osrm_ext.pyi,docs/http.md,docs/openapi.yaml,docs/openapi/*,scripts/build_openapi.js}": "node scripts/build_openapi.js --check"
+    "{{include,src}/{server,engine}/**/*.{hpp,cpp},src/tools/routed.cpp,src/util/coordinate.cpp,src/nodejs/node_osrm.cpp,src/python/src/osrm_nb.cpp,src/python/osrm/osrm_ext.pyi,docs/http.md,docs/openapi.yaml,docs/openapi/*,scripts/build_openapi.js,unit_tests/fixtures/openapi_parameter_cases.json}": "node scripts/build_openapi.js --check"
   },
   "publishConfig": {
     "access": "public"

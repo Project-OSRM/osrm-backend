@@ -1652,7 +1652,7 @@
    "service": "table",
    "method": "get",
    "parameter": "destinations",
-   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?destinations=1;2",
+   "input": "13.38886,52.517037;13.397634,52.529407?destinations=1",
    "expect": "valid"
   },
   {
@@ -2248,7 +2248,7 @@
    "service": "table",
    "method": "post",
    "parameter": "destinations",
-   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"destinations\":[1,2]}",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"destinations\":[1]}",
    "expect": "valid"
   },
   {

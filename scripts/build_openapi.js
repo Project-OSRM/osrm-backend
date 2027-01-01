@@ -198,10 +198,15 @@ function loadGrammarFile(file) {
     re.lastIndex = end;
   }
   // Parser objects declared with an explicit type, e.g. x3::uint_parser<std::size_t> size_t_{};
-  const typed = /(?:inline\s+)?const\s+x3::(real|uint|int)_parser<[^;]*?>\s+(\w+)\s*\{\s*\}/g;
+  const typed = /(?:inline\s+)?const\s+x3::(real|uint|int)_parser<([^;]*?)>\s+(\w+)\s*\{\s*\}/g;
   for (let m; (m = typed.exec(src)); ) {
     const ns = namespaceAt(nsEvents, m.index);
-    decls.set(`${ns}::${m[2]}`, { file, ns, name: m[2], kind: 'prim', prim: m[1], ...(m[1] === 'uint' ? { bounds: { minimum: 0 } } : {}) });
+    if (!['double, json_policy', 'std::size_t'].includes(m[2])) {
+      // only an error if an option uses it
+      decls.set(`${ns}::${m[3]}`, { file, ns, name: m[3], kind: 'unsupported', text: `unknown range or format of x3::${m[1]}_parser<${m[2]}>` });
+      continue;
+    }
+    decls.set(`${ns}::${m[3]}`, { file, ns, name: m[3], kind: 'prim', prim: m[1], ...(m[1] === 'uint' ? { bounds: { minimum: 0 } } : {}) });
   }
 }
 
@@ -209,9 +214,15 @@ function classifyDeclaration(text) {
   if (/^\[\]\s*\(\s*\)/.test(text) && text.includes('x3::symbols<')) {
     const addAt = text.indexOf('.add(');
     if (addAt < 0) die('symbol table without .add()');
-    if (/\.\s*add\s*\(/.test(text.slice(addAt + 1))) die(`symbol table with more than one .add() statement: ${text.slice(addAt, statementEnd(text, addAt))}`);
+    if (/\badd\s*\(/.test(text.slice(addAt + 5))) die(`symbol table with more than one .add() statement: ${text.slice(addAt, statementEnd(text, addAt))}`);
     const chainEnd = statementEnd(text, addAt);
     const keys = [...text.slice(addAt, chainEnd).matchAll(/\(\s*"((?:\\.|[^"\\])*)"/g)].map((k) => unescapeCpp(k[1]));
+    let entries = 0;
+    for (let i = addAt + 4; i < chainEnd && text[i] === '('; entries++) {
+      i = matchBracket(text, i);
+      while (/\s/.test(text[i])) i++;
+    }
+    if (entries !== keys.length || /\+=/.test(text)) die(`symbol table with a key that is not a string literal: ${text.slice(addAt, chainEnd)}`);
     return { kind: 'symbols', keys };
   }
   let expr = text;
@@ -456,7 +467,7 @@ const astCache = new Map();
 function declAst(decl) {
   const key = `${decl.ns}::${decl.name}`;
   if (!astCache.has(key)) {
-    if (decl.kind !== 'expr') die(`${decl.file}: ${decl.name} is not a parser expression`);
+    if (decl.kind !== 'expr') die(`${decl.file}: ${decl.name} is not a parser expression${decl.kind === 'unsupported' ? `: ${decl.text}` : ''}`);
     astCache.set(key, parseExpression(decl.text, `${decl.file}:${decl.line} ${decl.name}`));
   }
   return astCache.get(key);
@@ -585,7 +596,7 @@ function typedExample(schema, value) {
   const variants = schema.anyOf || [schema];
   if (value === 'true' || value === 'false') {
     if (variants.some((v) => v.type === 'boolean')) return value === 'true';
-  } else if (/^[0-9]+$/.test(value) && variants.some((v) => v.type === 'integer' || v.type === 'number')) {
+  } else if (/^-?[0-9]+$/.test(value) && variants.some((v) => v.type === 'integer' || v.type === 'number')) {
     return Number(value);
   } else if (/^[+-]?[0-9.]+$/.test(value) && variants.some((v) => v.type === 'number')) {
     return Number(value);
@@ -756,25 +767,43 @@ function checkJsonAccess(file, src) {
   }
   for (const m of src.matchAll(/(?:->|\.)\s*value\s*(?:\[\s*\d+\s*\]\s*)?[!=]=|[!=]=\s*\w+\s*(?:->|\.)\s*value\b(?!\s*\.)/g)) reject(m, `comparison "${m[0]}"`);
   for (const m of src.matchAll(/FindMember\s*\((?!"(?:\\.|[^"\\])*"\))[^)]*\)/g)) reject(m, m[0]);
+  const stringViews = [...new Set([...src.matchAll(/\bstring_view (\w+)/g)].map((m) => m[1]))];
+  // checks of a value that the generator does not read, and would otherwise leave out of the spec
+  for (const re of [
+    /!=\s*"|"\s*[!=]=|\.compare\(/g, // strings are compared with == "literal"
+    new RegExp(`(?:\\b(?:${stringViews.join('|')})|\\})\\s*[!=]=\\s*(?!")[\\w:]+`, 'g'), // and not with a constant
+    /\.(?:Size|Get\w+)\(\)\s*(?:[<>]=?)|(?:<|(?<!-)>)=?\s*[\w>-]+\.(?:Size|Get\w+)\(\)/g, // limits belong into IsValid()
+    /\.Get(?!String\b)\w+\(\)\s*[!=]=/g,
+    /if\((?!!)[\w>[\]-]+\.Is\w+\(\)\)\s*\{?\s*return fail/g, // a type that is refused
+  ]) {
+    for (const m of src.matchAll(re)) reject(m, `check "${m[0].trim()}"`);
+  }
   // subscripts: only tuple elements such as value[0]
   const blank = src.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (l) => l[0] + '_'.repeat(l.length - 2) + l[0]);
   for (const m of blank.matchAll(/[\w)\]]+\s*\[(?!\s*\d+\s*\])[^\]]*\]/g)) reject(m, src.slice(m.index, m.index + m[0].length));
 }
 
-// Writes every rapidjson call as x.Name("literal"), so that all checks below see the same spelling.
-// Line breaks move behind the call, which keeps the line numbers of later code.
-function normalizeCalls(src) {
-  return src.replace(
-    /(?:\s*(\.|->)\s*)?\b([A-Z]\w*)\s*\(\s*("(?:\\.|[^"\\])*"\s*(?=\)))?(\))?/g,
-    (call, access = '', name, literal = '', close = '') =>
-      `${access}${name}(${literal.trimEnd()}${close}${'\n'.repeat(call.split('\n').length - 1)}`,
-  );
+// Closes up the white space around . -> :: ( [ and in front of ) ], so that all checks below see the
+// same spelling. Literals stay as they are, and line breaks move behind the next ; { or }, which keeps
+// the line numbers of later statements.
+function normalizeSpacing(src) {
+  let moved = '';
+  return src.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\s*(\.|->|::|[([])\s*|\s*([)\]])|[;{}]/g, (match, open, close) => {
+    if (open || close) {
+      moved += match.replace(/[^\n]/g, '');
+      return open || close;
+    }
+    if (!';{}'.includes(match)) return match; // a literal
+    const lines = moved;
+    moved = '';
+    return match + lines;
+  });
 }
 
 // Splits json_parameters_parser.cpp into functions: helpers (by name) and parseJSONParameters
 // specializations (by parameter type).
 function loadJsonParser(file) {
-  const src = normalizeCalls(stripComments(read(file)));
+  const src = normalizeSpacing(stripComments(read(file)));
   checkJsonAccess(file, src);
   const helpers = new Map();
   const specializations = new Map();
@@ -835,7 +864,8 @@ function analyzeValueCode(code, bindings, levels, jsonParser, lambdas = new Map(
   // string-view parameters of helpers are bound by the caller
   for (const m of code.matchAll(/\b([A-Za-z_][\w>-]*(?:\[\d+\])?)\.(Is\w+)\(\)/g)) {
     const r = receiver(m[1]);
-    if (r !== null) level(r).checks.add(m[2].slice(2));
+    if (r === null) die(`${jsonParser.file}: ${m[0]} checks a value the generator does not follow; use the iterator or the loop variable`);
+    level(r).checks.add(m[2].slice(2));
   }
   for (const m of code.matchAll(/\b([A-Za-z_][\w>-]*)\.Size\(\)\s*[!=]=\s*(\d+)/g)) {
     const r = receiver(m[1]);
@@ -907,8 +937,11 @@ function levelSchema(levels, n) {
 // Returns Map(key -> { schema, required }) for one parameter type, following helper calls.
 function jsonKeys(jsonParser, body, seen = new Set()) {
   const keys = new Map();
+  for (const [, callee] of body.matchAll(/\b([\w:]+)(?:<[^<>()]*>)?\(doc\s*[,)]/g)) {
+    if (!jsonParser.helpers.has(callee)) die(`${jsonParser.file}: ${callee}() gets the JSON body but is not defined in this file`);
+  }
   for (const [callee, helper] of jsonParser.helpers) {
-    if (!helper.body.includes('FindMember(') || seen.has(callee) || !new RegExp(`\\b${callee}\\s*\\(`).test(body)) continue;
+    if (seen.has(callee) || !new RegExp(`\\b${callee}(?:<[^<>()]*>)?\\(`).test(body)) continue;
     seen.add(callee);
     for (const [k, v] of jsonKeys(jsonParser, helper.body, seen)) keys.set(k, v);
   }
@@ -920,7 +953,9 @@ function jsonKeys(jsonParser, body, seen = new Set()) {
     let fragment = body.slice(m.index, end);
     const blockStart = fragment.indexOf('{');
     if (blockStart >= 0 && /^FindMember\([^)]*\);\s*[\w>-]+\s*!=/.test(fragment)) {
-      fragment = fragment.slice(0, matchBracket(fragment, blockStart));
+      const blockEnd = matchBracket(fragment, blockStart);
+      if (/^\s*else\b/.test(fragment.slice(blockEnd))) die(`${jsonParser.file}: the option '${key}' is read in an else branch, which is not supported`);
+      fragment = fragment.slice(0, blockEnd);
     }
     const before = body.slice(Math.max(0, m.index - 80), m.index);
     const bound = /(?:const\s+auto\s+)?(\w+)\s*=\s*\w+\.\s*$/.exec(before);
@@ -938,7 +973,7 @@ function jsonKeys(jsonParser, body, seen = new Set()) {
 // ---------------------------------------------------------------------------------------------
 
 function loadServices() {
-  const handler = read('src/server/service_handler.cpp');
+  const handler = stripComments(read('src/server/service_handler.cpp'));
   const services = [];
   for (const m of handler.matchAll(/service_map\["(\w+)"\]\s*=\s*std::make_unique<service::(\w+)>/g)) {
     const [, name, cls] = m;
@@ -951,6 +986,10 @@ function loadServices() {
     const version = /GetVersion\(\)[^{]*\{\s*return\s+(\d+);/.exec(hpp);
     if (!version) die(`cannot find the version of ${cls}`);
     services.push({ name, cls, version: Number(version[1]), getType: getType[1], jsonType: jsonType && jsonType[1] });
+  }
+  for (const file of listFiles('src/server/service')) {
+    const cls = /(\w+Service)::RunQuery\(/.exec(read(file))?.[1];
+    if (cls && !services.some((s) => s.cls === cls)) die(`${file}: cannot find the registration of ${cls} in src/server/service_handler.cpp`);
   }
   if (!services.length) die('no services found in service_handler.cpp');
   return services;
@@ -976,6 +1015,7 @@ function loadRoutedOptions() {
       if (/^-?\d+(\.\d+)?$/.test(value)) value = Number(value);
       else if (/^"/.test(value)) value = JSON.parse(value);
       else if (value === 'true' || value === 'false') value = value === 'true';
+      else if (isLimitFlag(m[1])) die(`src/tools/routed.cpp: the default of --${m[1]} is not a literal: ${value}`);
     }
     const help = [...m[5].matchAll(/"((?:\\.|[^"\\])*)"/g)].map((h) => unescapeCpp(h[1])).join('');
     options.set(m[1], { type: m[2], default: value, help });
@@ -1014,6 +1054,7 @@ function buildModel() {
       continue;
     }
     svc.get = analyzeRootRule(root);
+    if (!svc.jsonType && jsonParser.specializations.has(svc.getType)) die(`${svc.cls} has a JSON parser, but no call of parseJSONParameters<engine::api::${svc.getType}> was found`);
     if (svc.jsonType) {
       const spec = jsonParser.specializations.get(svc.jsonType);
       if (!spec) die(`${svc.cls} calls parseJSONParameters<${svc.jsonType}> but there is no specialization`);
@@ -1240,6 +1281,24 @@ function checkDescriptions(model, desc) {
       if (!used && example !== undefined) fail(`${DESCRIPTIONS_FILE}: stale example.${method} for '${name}'`);
     }
   }
+  const checkKeys = (where, entry, allowed) => {
+    for (const key of Object.keys(entry || {})) if (!allowed.includes(key)) fail(`${DESCRIPTIONS_FILE}: unknown key '${key}' in ${where}`);
+  };
+  const checkEntry = (where, entry) => {
+    checkKeys(where, entry, ['description', 'default', 'example']);
+    for (const key of ['default', 'example']) {
+      const value = entry?.[key];
+      if (value && typeof value === 'object' && !Array.isArray(value)) checkKeys(`${where}.${key}`, value, ['get', 'post']);
+    }
+  };
+  for (const [name, entry] of Object.entries(desc.parameters || {})) checkEntry(name, entry);
+  for (const [svcName, params] of Object.entries(desc.overrides || {})) {
+    for (const [name, entry] of Object.entries(params)) checkEntry(`${svcName}.${name}`, entry);
+  }
+  const tile = model.services.find((s) => s.tile);
+  checkKeys('tile', desc.tile, [...tile.tile.fields, 'example']);
+  for (const field of tile.tile.fields) if (!desc.tile?.[field]) fail(`${DESCRIPTIONS_FILE}: tile.${field} has no description`);
+  checkKeys('path', desc.path, ['profile', 'coordinates']);
   for (const name of Object.keys(desc.parameters || {})) {
     if (!codeParams.has(name)) fail(`${DESCRIPTIONS_FILE}: stale parameter '${name}' (not accepted by any parser)`);
   }
@@ -1661,7 +1720,7 @@ const CASE_COORDINATES = [[13.38886, 52.517037], [13.397634, 52.529407], [13.428
 //   default    valid, and gives the same parameters as `omitted`, the request without the option
 // Every request is complete: coordinates, per-coordinate lists and indices fit together. Rules that
 // combine options (e.g. skip_unreachable with continue_straight) are checked by the engine, not here.
-function buildCases(spec, model) {
+function buildCases(spec, model, desc) {
   const cases = [];
   const resolveRef = (p) => (p.$ref ? spec.components.parameters[p.$ref.split('/').pop()] : p);
 
@@ -1718,16 +1777,17 @@ function buildCases(spec, model) {
           matchesSchema(params.get('coordinates').schema, path) &&
           (query ? query.split('&') : []).every((q) => {
             const at = q.indexOf('=');
-            const { schema } = params.get(q.slice(0, at));
-            return matchesSchema(schema, typedExample(schema, q.slice(at + 1)));
+            const schema = params.get(q.slice(0, at))?.schema;
+            if (!schema) fail(`${DESCRIPTIONS_FILE}: the example of '${service}' uses the unknown option '${q.slice(0, at)}'`);
+            return !schema || matchesSchema(schema, typedExample(schema, q.slice(at + 1)));
           });
         checkAgainstSpec(c, matches, crossField);
         cases.push(c);
       };
       const coordinates = (n) => CASE_COORDINATES.slice(0, n).map((c) => c.join(',')).join(';');
 
-      const example = item.get.description.match(/`GET \/[^/]+\/v\d+\/[^/]+\/([^`]+)`/)[1];
-      add('(operation example)', ...example.split('?'), 'valid');
+      const [examplePath, exampleQuery = ''] = desc.services[service].example.get.split('?');
+      add('(operation example)', examplePath, exampleQuery, 'valid');
       const { schema: pathSchema, examples } = params.get('coordinates');
       for (const { value } of Object.values(examples)) {
         add('coordinates', value, '', 'valid');
@@ -1856,7 +1916,7 @@ function main() {
     if (errors.length === 0) {
       applyConstraints(model);
       spec = buildSpec(model, desc);
-      cases = buildCases(spec, model);
+      cases = buildCases(spec, model, desc);
     }
   } catch (e) {
     if (!(e instanceof ExtractionError)) throw e;

@@ -87,7 +87,7 @@ for (const call of ['doc.FindMember ("result_count")', 'doc.FindMember( "result_
 
 test('spaces in the JSON parser do not change the spec', () => {
   const path = join(tree, JSON_PARSER);
-  const spaced = readFileSync(path, 'utf8').replace(/(\.|->)((?:FindMember|Is\w+|Get\w+|Size|Empty))\(/g, '$1 $2 (');
+  const spaced = readFileSync(path, 'utf8').replace(/"(?:\\.|[^"\\])*"|\.(?=\D)|->|::|\((?=\S)/g, (m) => (m.startsWith('"') ? m : ` ${m} `));
   assert.match(spaced, /FindMember \(/);
   writeFileSync(path, spaced);
   const { status, stderr } = generate('--check');
@@ -193,6 +193,51 @@ test('an unknown argument does not write files', () => {
 test('the file names added by the commit hook are accepted', () => {
   const { status, stderr } = generate('--check', join(tree, 'docs/openapi.yaml'));
   assert.equal(status, 0, stderr);
+});
+
+for (const [what, file, from, to, message] of [
+  ['a comparison with !=', JSON_PARSER, 'if (v == "split")', 'if (v != "split")', /unsupported JSON access check "!= "/],
+  ['a comparison with a constant', JSON_PARSER, 'value == "any"', 'value == ANY_NAME', /unsupported JSON access check "value == ANY_NAME"/],
+  ['a limit in the JSON parser', JSON_PARSER, 'if (!e.IsString())', 'if (!e.IsString() || it->value.Size() > 8)', /unsupported JSON access check "\.Size\(\) >"/],
+  ['a refused JSON type', JSON_PARSER, 'params.tidy = it->value.GetBool();', 'if (it->value.IsNull()) return failOpt(error, ""); params.tidy = it->value.GetBool();', /unsupported JSON access check "if/],
+  ['a check of an alias', JSON_PARSER, 'params.tidy = it->value.GetBool();', 'const auto &alias = it->value; if (!alias.IsBool()) return failOpt(error, ""); params.tidy = it->value.GetBool();', /alias\.IsBool\(\) checks a value the generator does not follow/],
+  ['a constant as key of a symbol table', 'include/server/api/base_parameters_grammar.hpp', '("curb", engine::Approach::CURB)', '(CURB_NAME, engine::Approach::CURB)', /symbol table with a key that is not a string literal/],
+  ['an unknown number parser', 'include/server/api/route_parameters_grammar.hpp', 'x3::uint_parser<std::size_t>', 'x3::uint_parser<std::size_t, 16>', /unknown range or format of x3::uint_parser<std::size_t, 16>/],
+  ['a computed default of a limit', 'src/tools/routed.cpp', 'max_locations_viaroute)->default_value(500)', 'max_locations_viaroute)->default_value(DEFAULT_SIZE)', /the default of --max-viaroute-size is not a literal/],
+  ['an unregistered service', 'src/server/service_handler.cpp', 'service_map["trip"] = ', 'service_map[TRIP] = ', /cannot find the registration of TripService/],
+  ['an unread JSON parser call', 'src/server/service/nearest_service.cpp', 'parseJSONParameters<engine::api::NearestParameters>', 'parseJSONParameters<osrm::engine::api::NearestParameters>', /NearestService has a JSON parser, but no call/],
+  ['an unknown key', DESCRIPTIONS, 'default: {get: all}\n    example: {get: "1"', 'default: {gett: all}\n    example: {get: "1"', /unknown key 'gett' in destinations\.default/],
+  ['a missing tile description', DESCRIPTIONS, '  z: Zoom level.', '  zoom: Zoom level.', /tile\.z has no description/],
+  ['an unknown option in an example', DESCRIPTIONS, '13.428555,52.523219?overview=false', '13.428555,52.523219?overvieww=false', /the example of 'route' uses the unknown option 'overvieww'/],
+]) {
+  test(`${what} is reported`, () => {
+    replace(file, from, to);
+    assertFails(message);
+  });
+}
+
+test('an example without options is accepted', () => {
+  replace(DESCRIPTIONS, '13.428555,52.523219?overview=false', '13.428555,52.523219');
+  const { status, stderr } = generate();
+  assert.equal(status, 0, stderr);
+});
+
+test('a JSON option read through nested helpers needs a description', () => {
+  const helper = (name, body) => `bool ${name}(const rj::Value &doc, std::string &error)\n{\n${body}\n    return true;\n}\n\n`;
+  replace(JSON_PARSER, 'bool parseIndexArray(', `${helper('parseInner', '    if (const auto it = doc.FindMember("result_count"); it != doc.MemberEnd()) { if (!it->value.IsUint()) return fail(error, ""); }')}${helper('parseOuter', '    if (!parseInner(doc, error)) return false;')}bool parseIndexArray(`);
+  addToNearestPost('if (!parseOuter(doc, error)) return std::nullopt;');
+  assertFails(/parameter 'result_count' \(nearest\) has no description/);
+});
+
+test('a JSON helper from another file is reported', () => {
+  addToNearestPost('params.number_of_results = util::json::readUint(doc, "result_count");');
+  assertFails(/util::json::readUint\(\) gets the JSON body but is not defined in this file/);
+});
+
+test('a space inside a literal is kept', () => {
+  replace(JSON_PARSER, 'poly6_prefix = "polyline6("', 'poly6_prefix = "LINESTRING ("');
+  assert.equal(generate().status, 0);
+  assert.match(readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8'), /LINESTRING \\\(/);
 });
 
 test('a switch without a documented default is reported', () => {
