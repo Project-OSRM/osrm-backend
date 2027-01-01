@@ -49,6 +49,14 @@ Feature: Bike - Surfaces
             | residential | laterite | 5 km/h  |
             | residential | mud      | 3 km/h  |
 
+    Scenario: Bicycle - Unhewn cobblestone has the same speed cap as cobblestone
+        Then routability should be
+            | highway     | surface            | bothw         |
+            | residential | asphalt            | 48 s +-0.2    |
+            | residential | cobblestone        | 102.9 s +-0.2 |
+            | residential | unhewn_cobblestone | 102.9 s +-0.2 |
+            | residential | sett               | 80 s +-0.2    |
+
     Scenario: Bicycle - Concrete lanes cap a faster configured cycling speed
         Given the profile file "bicycle" initialized with
         """

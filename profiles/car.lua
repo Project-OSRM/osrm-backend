@@ -279,6 +279,7 @@ function setup()
       tartan = 40,
 
       cobblestone = 30,
+      unhewn_cobblestone = 30,
       clay = 30,
 
       earth = 20,

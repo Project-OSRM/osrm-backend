@@ -192,6 +192,7 @@ function setup()
       bricks = 10,
       compacted = 10,
       cobblestone = 7,
+      unhewn_cobblestone = 7,
       unpaved = 6,
       fine_gravel = 10,
       gravel = 6,
