@@ -5,7 +5,7 @@
 # The generator fails if a parameter accepted by a parser has no entry here, or if an entry here
 # no longer matches anything in the code. The defaults given here are checked against the C++ code by
 # the openapi_parameters unit test. {{NAME}} stands for the value of a C++ constant, and can be a
-# product such as {{NAME * OTHER_NAME}}; {{bearings[0]}} is the range of the first number of a bearing.
+# product such as {{NAME * OTHER_NAME}} or a quotient, rounded up, such as {{NAME / 2}}; {{bearings[0]}} is the range of the first number of a bearing.
 
 info:
   title: OSRM HTTP API
@@ -24,9 +24,12 @@ info:
     Every service accepts `GET` with the coordinates and options in the URL. `route`, `table`,
     `match` and `nearest` also accept `POST` with a JSON body (`Content-Type: application/json`).
 
-    List-valued URL options are separated by `;` (one element per coordinate, empty elements use
-    the default) or `,` (see `x-osrm-list` on each parameter). OpenAPI has no style for `;`
-    separated values, so these parameters are typed as strings with a pattern.
+    List-valued URL options are separated by `;` or `,` (see `x-osrm-list` on each parameter, which
+    also tells whether elements can be empty). OpenAPI has no style for `;` separated values, so
+    these parameters are typed as strings with a pattern. `approaches`, `bearings` and `hints` take
+    one element per coordinate, and an empty element means no restriction or hint for it.
+
+    Numbers in a URL are plain decimals: a leading `+` and exponents such as `1e-05` are rejected.
 
     Request parameters are covered; response objects are described in the
     [HTTP API documentation](./http) and will be added to this specification later.
@@ -82,11 +85,14 @@ services:
   match:
     summary: Map-match a GPS trace
     description: |
-      Matches GPS points to the road network in the most plausible way. The trace may be split
-      into several sub-traces if no complete matching is found: at improbable transitions and at
-      gaps longer than {{MAX_BROKEN_STATES}} times the median time between points. Without timestamps
-      or with `gaps=ignore`, a gap is more than {{MAX_BROKEN_STATES}} points that could not be matched.
-      Outliers that cannot be matched are removed.
+      Matches GPS points to the road network in the most plausible way. Points that cannot be
+      matched, or only with an improbable transition, are removed, and each of them also removes the
+      last matched point before it.
+
+      The trace is split into several matchings where no matched point remains before the removed
+      ones, and at gaps between the remaining points. With timestamps, a gap is a pause longer than
+      {{MAX_BROKEN_STATES}} times the median time between points, even if every point can be matched.
+      Without timestamps or with `gaps=ignore`, {{MAX_BROKEN_STATES / 2}} removed points in a row are a gap.
     example:
       get: 13.388860,52.517037;13.397634,52.529407;13.428555,52.523219?timestamps=1424684612;1424684616;1424684620&gaps=ignore
       post:
@@ -170,7 +176,9 @@ parameters:
   exclude:
     description: |
       Classes to avoid, as defined by the profile (for example `motorway`, `toll`, `ferry`). The
-      order does not matter.
+      order does not matter. Only the combinations listed as `excludable` in the profile are accepted,
+      others are rejected with `InvalidValue`: the supplied car profile lists each of these classes
+      alone, so two of them cannot be avoided together.
     example: {get: motorway, post: [motorway]}
   fallback_coordinate:
     description: |
@@ -279,9 +287,9 @@ parameters:
   waypoints:
     description: |
       Indices of the input coordinates at which the legs of the returned route start and end; the
-      others are via points within a leg. By default every coordinate starts or ends a leg. Must
-      include the first and last coordinate. The `waypoints` array of the response still lists every
-      coordinate.
+      others are via points within a leg. By default every coordinate starts or ends a leg. The list
+      must start with the first and end with the last coordinate. The `waypoints` array of the
+      response still lists every coordinate.
     example: {get: "0;1", post: [0, 1]}
 
 # Per-service text that replaces the shared entry above.
@@ -303,15 +311,19 @@ overrides:
         it is `false`, whatever the profile's setting is.
     waypoints:
       description: |
-        Accepted, but has no effect: every input coordinate is a waypoint of the trip.
+        Accepted, but has no effect: every input coordinate is a waypoint of the trip. Indices that
+        are out of range are still rejected with `InvalidOptions`.
   match:
+    approaches:
+      description: |
+        Accepted, but has no effect: `match` ignores the approach of each coordinate.
     waypoints:
       description: |
         Indices of the input coordinates at which the legs of the returned matching start and end; the
         others are via points within a leg. By default every coordinate starts or ends a leg. Must
         include the first and last coordinate. The `tracepoints` array of the response still has an
         entry for every coordinate; `waypoint_index` is `null` for the others. Fails with `NoMatch`
-        if the trace is split.
+        if the trace is split or one of the listed coordinates cannot be matched.
     snapping:
       description: |
         Accepted, but has no effect: `match` always considers any edge in the graph.
@@ -321,6 +333,8 @@ overrides:
         accuracy reported by the device if available. The search radius is {{RADIUS_MULTIPLIER}} times this value.
         Without a value it is the server's `--default-radius` if set, otherwise
         {{DEFAULT_GPS_PRECISION * RADIUS_MULTIPLIER}} m (a precision of {{DEFAULT_GPS_PRECISION}} m). Larger values consider more candidates and penalize distant candidates less.
+        `unlimited` is accepted, but a coordinate with it is never matched.
+      example: {get: "50;20", post: [50, 20]}
     alternatives:
       description: |
         Has no effect. Accepted by the JSON parser because `match` shares the route options

@@ -14,7 +14,7 @@ const JSON_PARSER = 'src/server/api/json_parameters_parser.cpp';
 const NEAREST_GRAMMAR = 'include/server/api/nearest_parameter_grammar.hpp';
 const NEAREST_PARAMETERS = 'include/engine/api/nearest_parameters.hpp';
 const DESCRIPTIONS = 'docs/openapi/descriptions.yaml';
-const COPIED = ['include/server', 'include/engine', 'src/server', 'src/engine', 'src/tools', 'src/util/coordinate.cpp', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'README.md', 'docs/http.md', 'docs/openapi', 'docs/openapi.yaml', 'unit_tests/fixtures/openapi_parameter_cases.json'];
+const COPIED = ['include/server', 'include/engine', 'src/server', 'src/engine', 'src/tools', 'src/util/coordinate.cpp', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'src/python/osrm/osrm_ext.pyi', 'README.md', 'docs/http.md', 'docs/openapi', 'docs/openapi.yaml', 'unit_tests/fixtures/openapi_parameter_cases.json'];
 
 let tree;
 
@@ -124,7 +124,7 @@ test('a changed constant is reported in every document that repeats it', () => {
   replace('src/engine/routing_algorithms/map_matching.cpp', 'MAX_BROKEN_STATES = 10', 'MAX_BROKEN_STATES = 8');
   const { status, stderr } = generate('--check');
   assert.equal(status, 1);
-  for (const file of ['README.md', 'docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp']) {
+  for (const file of ['README.md', 'docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'src/python/osrm/osrm_ext.pyi']) {
     assert.ok(stderr.includes(`${file}: "15 waypoints" is out of date, DP_MAX_FEASIBLE is 12`), `${file}\n${stderr}`);
   }
   for (const file of ['docs/http.md', 'src/nodejs/node_osrm.cpp']) {
@@ -132,9 +132,45 @@ test('a changed constant is reported in every document that repeats it', () => {
   }
 });
 
-test('error codes are found however the code is written', () => {
-  const spec = readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8');
-  for (const code of ['InternalError', 'InvalidUrl', 'NoSegment', 'NoTrips']) assert.ok(spec.includes(`\`${code}\``), code);
+test('a number of waypoints in an unrelated sentence is not compared', () => {
+  writeFileSync(join(tree, 'docs/http.md'), `${readFileSync(join(tree, 'docs/http.md'), 'utf8')}\nA request with 3 waypoints returns two legs.\n`);
+  const { status, stderr } = generate('--check');
+  assert.equal(status, 0, stderr);
+});
+
+test('an error code in a literal JSON body is found', () => {
+  replace('include/server/request_handler.hpp', '\\"InternalError\\"', '\\"RenamedError\\"');
+  assert.equal(generate().status, 0);
+  assert.match(readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8'), /Error code, one of .*`RenamedError`/);
+});
+
+test('a second add() statement of a symbol table is reported', () => {
+  replace('include/server/api/base_parameters_grammar.hpp', '"opposite", engine::Approach::OPPOSITE);', '"opposite", engine::Approach::OPPOSITE);\n    sym.add("left", engine::Approach::CURB);');
+  assertFails(/symbol table with more than one \.add\(\) statement/);
+});
+
+test('a JSON value compared without GetString() is reported', () => {
+  addToNearestPost('if (const auto it = doc.FindMember("snapping"); it != doc.MemberEnd() && it->value == "some") params.number_of_results = 1;');
+  assertFails(/unsupported JSON access comparison/);
+});
+
+test('a server option with a computed help text is reported', () => {
+  replace('src/tools/routed.cpp', '("max-trip-size",', '("max-new-size", value<int>(&config.max_locations_trip), help.c_str()) //\n        ("max-trip-size",');
+  assertFails(/cannot read the option --max-new-size/);
+});
+
+test('an unknown argument does not write files', () => {
+  replace('include/engine/bearing.hpp', 'range <= 180', 'range <= 90');
+  const before = readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8');
+  const { status, stderr } = generate('--chekc');
+  assert.equal(status, 1);
+  assert.match(stderr, /unknown argument --chekc/);
+  assert.equal(readFileSync(join(tree, 'docs/openapi.yaml'), 'utf8'), before);
+});
+
+test('the file names added by the commit hook are accepted', () => {
+  const { status, stderr } = generate('--check', join(tree, 'docs/openapi.yaml'));
+  assert.equal(status, 0, stderr);
 });
 
 test('a switch without a documented default is reported', () => {

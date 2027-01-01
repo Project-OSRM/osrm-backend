@@ -209,6 +209,7 @@ function classifyDeclaration(text) {
   if (/^\[\]\s*\(\s*\)/.test(text) && text.includes('x3::symbols<')) {
     const addAt = text.indexOf('.add(');
     if (addAt < 0) die('symbol table without .add()');
+    if (/\.\s*add\s*\(/.test(text.slice(addAt + 1))) die(`symbol table with more than one .add() statement: ${text.slice(addAt, statementEnd(text, addAt))}`);
     const chainEnd = statementEnd(text, addAt);
     const keys = [...text.slice(addAt, chainEnd).matchAll(/\(\s*"((?:\\.|[^"\\])*)"/g)].map((k) => unescapeCpp(k[1]));
     return { kind: 'symbols', keys };
@@ -382,12 +383,13 @@ function resolveConstant(name) {
 }
 
 // Fills placeholders in the hand-written text with values from the code: {{CONSTANT}},
-// {{CONSTANT * CONSTANT}}, or a name in `known`.
+// {{CONSTANT * CONSTANT}}, {{CONSTANT / 2}} (rounded up), or a name in `known`.
 function fillConstants(value, known) {
   if (typeof value === 'string') {
-    return value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, product) =>
-      known.get(product) ?? String(product.split('*').reduce((n, name) => n * resolveConstant(name.trim()), 1)),
-    );
+    return value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, expression) => {
+      const [product, divisor = '1'] = expression.split('/');
+      return known.get(expression) ?? String(Math.ceil(product.split('*').reduce((n, name) => n * resolveConstant(name.trim()), 1) / Number(divisor)));
+    });
   }
   if (Array.isArray(value)) return value.map((v) => fillConstants(v, known));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillConstants(v, known)]));
@@ -398,19 +400,21 @@ function fillConstants(value, known) {
 const DOCUMENTED_CONSTANTS = [
   {
     name: 'DP_MAX_FEASIBLE',
+    sentence: /exact|heuristic/i,
     pattern: /(\d+) (?:waypoints|directional states)/g,
-    files: ['README.md', 'docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp'],
+    files: ['README.md', 'docs/http.md', 'src/nodejs/node_osrm.cpp', 'src/python/src/osrm_nb.cpp', 'src/python/osrm/osrm_ext.pyi'],
   },
-  { name: 'MAX_BROKEN_STATES', pattern: /(\d+) times the median time between points/g, files: ['docs/http.md', 'src/nodejs/node_osrm.cpp'] },
+  { name: 'MAX_BROKEN_STATES', sentence: /timestamps/, pattern: /(\d+) times the median time between points/g, files: ['docs/http.md', 'src/nodejs/node_osrm.cpp'] },
 ];
 
 function checkDocumentedConstants() {
-  for (const { name, pattern, files } of DOCUMENTED_CONSTANTS) {
+  for (const { name, sentence, pattern, files } of DOCUMENTED_CONSTANTS) {
     const value = resolveConstant(name);
     for (const file of files) {
       // join wrapped comment lines and adjacent string literals
-      const text = read(file).replace(/"\s*\n\s*"/g, '').replace(/\n \* /g, ' ').replace(/\s+/g, ' ');
-      const found = [...text.matchAll(pattern)];
+      const source = read(file);
+      const text = file.endsWith('.cpp') ? source.replace(/"\s*\n\s*"/g, '').replace(/\r?\n \* /g, ' ') : source;
+      const found = text.split(/\n|(?<=\.)\s/).filter((s) => sentence.test(s)).flatMap((s) => [...s.matchAll(pattern)]);
       if (!found.length) fail(`${file}: no text matches ${pattern}; update DOCUMENTED_CONSTANTS in scripts/build_openapi.js`);
       for (const m of found) if (Number(m[1]) !== value) fail(`${file}: "${m[0]}" is out of date, ${name} is ${value}`);
     }
@@ -502,10 +506,19 @@ function upToRegex(max) {
   return `(?:${options.join('|')})`;
 }
 
+// Whether the URL grammar, which runs before the grammars of the services, lets a character through.
+function urlAllows(char) {
+  const src = stripComments(read('src/server/api/url_parser.cpp'));
+  const sets = ['polyline_chars', 'all_chars'].map((name) => new RegExp(`const auto ${name} =[^;]*?x3::char_\\(("(?:\\\\.|[^"\\\\])*")\\)`).exec(src)?.[1]);
+  if (sets.includes(undefined)) die('cannot find the characters allowed by src/server/api/url_parser.cpp');
+  return sets.some((set) => new RegExp(charClass(spiritCharSet(unescapeCpp(set.slice(1, -1))))).test(char));
+}
+
 function integerRegex({ prim, bounds = {} }) {
   const bounded = bounds.minimum === 0 && bounds.maximum !== undefined;
   if (prim === 'uint') return bounded ? `0*${upToRegex(bounds.maximum)}` : '[0-9]+';
-  return bounded ? `(?:\\+?0*${upToRegex(bounds.maximum)}|-0+)` : '[+-]?[0-9]+';
+  const plus = urlAllows('+');
+  return bounded ? `(?:${plus ? '\\+?' : ''}0*${upToRegex(bounds.maximum)}|-0+)` : `${plus ? '[+-]' : '-'}?[0-9]+`;
 }
 
 // Regular expression for the language a (resolved) node accepts. Spirit is a PEG parser, so for
@@ -525,7 +538,7 @@ function toRegex(node) {
       bool: '(?:true|false)',
       uint: integerRegex(node),
       int: integerRegex(node),
-      real: '[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)',
+      real: `${urlAllows('+') ? '[+-]' : '-'}?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)`,
     }[node.prim];
   case 'charset':
     return charClass(node.chars);
@@ -658,7 +671,9 @@ function constrainSchema(schema, constraint, where) {
     if (s.anyOf) return { ...s, anyOf: s.anyOf.map(tuple) };
     if (s.type !== 'array' || s.minItems !== elements.length) return s;
     applied = true;
-    return { ...s, prefixItems: elements.map((e) => ({ ...s.items, ...e })), items: false };
+    // no `items: false`: maxItems says the same, and some tools do not read boolean schemas
+    const { items, ...rest } = s;
+    return { ...rest, prefixItems: elements.map((e) => ({ ...items, ...e })) };
   };
   const visit = (s) => {
     if (s.anyOf) return { ...s, anyOf: s.anyOf.map(visit) };
@@ -739,6 +754,7 @@ function checkJsonAccess(file, src) {
   for (const m of src.matchAll(/\b(?:rj|rapidjson)::(\w+)/g)) {
     if (!RAPIDJSON_NAMES.has(m[1])) reject(m, m[0]);
   }
+  for (const m of src.matchAll(/(?:->|\.)\s*value\s*(?:\[\s*\d+\s*\]\s*)?[!=]=|[!=]=\s*\w+\s*(?:->|\.)\s*value\b(?!\s*\.)/g)) reject(m, `comparison "${m[0]}"`);
   for (const m of src.matchAll(/FindMember\s*\((?!"(?:\\.|[^"\\])*"\))[^)]*\)/g)) reject(m, m[0]);
   // subscripts: only tuple elements such as value[0]
   const blank = src.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (l) => l[0] + '_'.repeat(l.length - 2) + l[0]);
@@ -953,6 +969,9 @@ function loadRoutedOptions() {
     }
     const help = [...m[5].matchAll(/"((?:\\.|[^"\\])*)"/g)].map((h) => unescapeCpp(h[1])).join('');
     options.set(m[1], { type: m[2], default: value, help });
+  }
+  for (const m of src.matchAll(/\(\s*"([\w-]+)(?:,\w)?"\s*,\s*(?:\w+::)*value\s*</g)) {
+    if (!options.has(m[1])) die(`src/tools/routed.cpp: cannot read the option --${m[1]}; its help must be a string literal`);
   }
   if (!options.has('port')) die('cannot parse program options in src/tools/routed.cpp');
   return options;
@@ -1712,6 +1731,9 @@ function buildCases(spec, model) {
         add('coordinates', `${pair.join(',')};${coordinates(1)}`, '', expect, { crossField: expect === 'rejected' });
       }
 
+      // the URL grammar refuses a leading +
+      add('coordinates', `+1,+1;${coordinates(1)}`, '', 'unparsable');
+
       for (const [name, p] of params) {
         if (p.in !== 'query') continue;
         const list = p.schema['x-osrm-list'];
@@ -1732,6 +1754,11 @@ function buildCases(spec, model) {
           for (const [v, expect] of boundaryNumbers(numberSchema(p.schema).schema)) addValue(spread(String(v)), expect);
         }
         for (const [tuple, expect] of boundaryTuples(svc.rules.constraints.get(name)?.elements || [])) addValue(spread(tuple.join(',')), expect);
+        // spellings of a number that only the description rules out
+        const isNumber = variantsOf(p.schema).some((s) => ['integer', 'number'].includes(s.type));
+        if (svc.rules.constraints.get(name)?.elements) addValue(spread('+1,+1'), 'unparsable');
+        else if (numberSchema(p.schema)) addValue(spread('+1'), 'unparsable', { crossField: isNumber });
+        if (variantsOf(p.schema).some((s) => s.type === 'number')) addValue('1e-05', 'unparsable', { crossField: true });
         // rules that relate the option to the coordinates
         if (svc.rules.perCoordinate.has(name)) add(name, coordinates(3), `${name}=${p.example}`, 'rejected', { crossField: true });
         else if (isIndexList) add(name, coordinates(2), `${name}=2`, 'rejected', { crossField: true });
@@ -1802,6 +1829,12 @@ function buildCases(spec, model) {
 // ---------------------------------------------------------------------------------------------
 
 function main() {
+  // lint-staged appends the names of the staged files, which are ignored
+  const unknown = process.argv.slice(2).filter((arg) => arg.startsWith('-') && arg !== '--check' && !arg.startsWith('--root='));
+  if (unknown.length) {
+    console.error(`error: unknown argument ${unknown.join(' ')}; use --check and --root=DIR`);
+    process.exit(1);
+  }
   const check = process.argv.includes('--check');
   let spec;
   let cases;
@@ -1823,7 +1856,7 @@ function main() {
   if (errors.length === 0) {
     const header = `# Generated by scripts/build_openapi.js from the osrm-routed sources and ${DESCRIPTIONS_FILE}.\n# Do not edit by hand: run \`npm run openapi\`.\n`;
     const outputs = [
-      [SPEC_FILE, header + YAML.stringify(spec, { lineWidth: 0, aliasDuplicateObjects: false })],
+      [SPEC_FILE, header + YAML.stringify(spec, { lineWidth: 0, aliasDuplicateObjects: false, compat: 'yaml-1.1' })],
       [CASES_FILE, `${JSON.stringify({ generated_by: 'scripts/build_openapi.js', source: SPEC_FILE, cases }, null, 1)}\n`],
     ];
     for (const [file, content] of outputs) {

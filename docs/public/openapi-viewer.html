@@ -14,13 +14,15 @@
     <div id="redoc"></div>
     <script>
       // Tell the embedding page which section is shown, so that its address can be shared.
+      const reportSection = () => parent.postMessage({ openapiHash: location.hash }, location.origin);
       for (const name of ['pushState', 'replaceState']) {
         const original = history[name];
         history[name] = function (...args) {
           original.apply(this, args);
-          parent.postMessage({ openapiHash: location.hash }, location.origin);
+          reportSection();
         };
       }
+      addEventListener('hashchange', reportSection); // the Back and Forward buttons
       // Links to other pages leave the frame.
       document.addEventListener('click', (event) => {
         const link = event.target.closest('a[href]');

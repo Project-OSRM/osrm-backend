@@ -5,6 +5,7 @@
 
 #include "server/api/json_parameters_parser.hpp"
 #include "server/api/parameters_parser.hpp"
+#include "server/api/url_parser.hpp"
 
 #include "engine/api/match_parameters.hpp"
 #include "engine/api/nearest_parameters.hpp"
@@ -58,14 +59,20 @@ ParserResult check(const ParserT &parser, const std::string &input, const std::s
             !omitted.empty() && parameters == parser(omitted)};
 }
 
+// Like the server, parses the whole URL first: it allows fewer characters than the parameters do.
+template <typename ParametersT> std::optional<ParametersT> parseRequest(const std::string &input)
+{
+    std::string url = "/service/v1/profile/" + input;
+    auto iter = url.begin();
+    const auto parsed = osrm::server::api::parseURL(iter, url.end());
+    if (!parsed)
+        return std::nullopt;
+    return osrm::server::api::parseParameters<ParametersT>(parsed->query);
+}
+
 template <typename ParametersT>
 ParserResult parseGet(const std::string &input, const std::string &omitted)
-{
-    return check<ParametersT>([](const std::string &request)
-                              { return osrm::server::api::parseParameters<ParametersT>(request); },
-                              input,
-                              omitted);
-}
+{ return check<ParametersT>(parseRequest<ParametersT>, input, omitted); }
 
 template <typename ParametersT>
 ParserResult parsePost(const std::string &input, const std::string &omitted)
@@ -82,7 +89,7 @@ ParserResult parsePost(const std::string &input, const std::string &omitted)
 
 ParserResult parseTile(const std::string &input)
 {
-    const auto parameters = osrm::server::api::parseParameters<api::TileParameters>(input);
+    const auto parameters = parseRequest<api::TileParameters>(input);
     return {parameters.has_value(), parameters && parameters->IsValid(), false};
 }
 

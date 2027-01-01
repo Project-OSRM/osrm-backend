@@ -125,6 +125,13 @@
   {
    "service": "route",
    "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
    "parameter": "alternatives",
    "input": "13.38886,52.517037;13.397634,52.529407?alternatives=2",
    "expect": "valid"
@@ -185,6 +192,13 @@
    "parameter": "alternatives",
    "input": "13.38886,52.517037;13.397634,52.529407?alternatives=4294967296",
    "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=+1",
+   "expect": "unparsable"
   },
   {
    "service": "route",
@@ -361,6 +375,13 @@
    "parameter": "bearings",
    "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,181;0,181",
    "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
   },
   {
    "service": "route",
@@ -661,6 +682,13 @@
    "method": "get",
    "parameter": "waypoints",
    "input": "13.38886,52.517037;13.397634,52.529407?waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=+1",
    "expect": "unparsable"
   },
   {
@@ -1468,6 +1496,13 @@
   {
    "service": "table",
    "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
    "parameter": "annotations",
    "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration,distance",
    "expect": "valid"
@@ -1603,6 +1638,13 @@
    "service": "table",
    "method": "get",
    "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
    "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?bearings=0,20;180,20",
    "expect": "rejected"
   },
@@ -1633,6 +1675,13 @@
    "method": "get",
    "parameter": "destinations",
    "input": "13.38886,52.517037;13.397634,52.529407?destinations=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "destinations",
+   "input": "13.38886,52.517037;13.397634,52.529407?destinations=+1",
    "expect": "unparsable"
   },
   {
@@ -1705,6 +1754,20 @@
    "parameter": "fallback_speed",
    "input": "13.38886,52.517037;13.397634,52.529407?fallback_speed=0",
    "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_speed",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_speed=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_speed",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_speed=1e-05",
+   "expect": "unparsable"
   },
   {
    "service": "table",
@@ -1816,6 +1879,20 @@
   {
    "service": "table",
    "method": "get",
+   "parameter": "scale_factor",
+   "input": "13.38886,52.517037;13.397634,52.529407?scale_factor=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "scale_factor",
+   "input": "13.38886,52.517037;13.397634,52.529407?scale_factor=1e-05",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
    "parameter": "skip_waypoints",
    "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=true",
    "expect": "valid"
@@ -1898,6 +1975,13 @@
    "method": "get",
    "parameter": "sources",
    "input": "13.38886,52.517037;13.397634,52.529407?sources=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "sources",
+   "input": "13.38886,52.517037;13.397634,52.529407?sources=+1",
    "expect": "unparsable"
   },
   {
@@ -2576,6 +2660,13 @@
   {
    "service": "nearest",
    "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
    "parameter": "approaches",
    "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;",
    "expect": "valid"
@@ -2670,6 +2761,13 @@
    "parameter": "bearings",
    "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,181;0,181",
    "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
   },
   {
    "service": "nearest",
@@ -2777,6 +2875,13 @@
    "parameter": "number",
    "input": "13.38886,52.517037;13.397634,52.529407?number=4294967296",
    "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "number",
+   "input": "13.38886,52.517037;13.397634,52.529407?number=+1",
+   "expect": "unparsable"
   },
   {
    "service": "nearest",
@@ -3405,6 +3510,13 @@
   {
    "service": "trip",
    "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
    "parameter": "annotations",
    "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration,distance",
    "expect": "valid"
@@ -3577,6 +3689,13 @@
    "parameter": "bearings",
    "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,181;0,181",
    "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
   },
   {
    "service": "trip",
@@ -3999,6 +4118,13 @@
    "service": "trip",
    "method": "get",
    "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "waypoints",
    "input": "13.38886,52.517037;13.397634,52.529407?waypoints=2",
    "expect": "rejected"
   },
@@ -4121,6 +4247,13 @@
    "parameter": "coordinates",
    "input": "-180,91;13.38886,52.517037",
    "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
   },
   {
    "service": "match",
@@ -4302,6 +4435,13 @@
    "service": "match",
    "method": "get",
    "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
    "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?bearings=0,20;180,20",
    "expect": "rejected"
   },
@@ -4467,7 +4607,7 @@
    "service": "match",
    "method": "get",
    "parameter": "radiuses",
-   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=50;unlimited",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=50;20",
    "expect": "valid"
   },
   {
@@ -4488,7 +4628,7 @@
    "service": "match",
    "method": "get",
    "parameter": "radiuses",
-   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?radiuses=50;unlimited",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?radiuses=50;20",
    "expect": "rejected"
   },
   {
@@ -4653,6 +4793,13 @@
    "service": "match",
    "method": "get",
    "parameter": "timestamps",
+   "input": "13.38886,52.517037;13.397634,52.529407?timestamps=+1;+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "timestamps",
    "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?timestamps=1424684612;1424684616",
    "expect": "rejected"
   },
@@ -4668,6 +4815,13 @@
    "method": "get",
    "parameter": "waypoints",
    "input": "13.38886,52.517037;13.397634,52.529407?waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=+1",
    "expect": "unparsable"
   },
   {
@@ -5249,7 +5403,7 @@
    "service": "match",
    "method": "post",
    "parameter": "radiuses",
-   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[50,\"unlimited\"]}",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[50,20]}",
    "expect": "valid"
   },
   {
@@ -5270,7 +5424,7 @@
    "service": "match",
    "method": "post",
    "parameter": "radiuses",
-   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"radiuses\":[50,\"unlimited\"]}",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"radiuses\":[50,20]}",
    "expect": "rejected"
   },
   {

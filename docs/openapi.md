@@ -9,6 +9,7 @@ import { withBase } from 'vitepress'
 
 const specUrl = withBase('/openapi.yaml')
 const viewerUrl = ref('')
+const viewer = ref(null)
 
 // Keeps the section shown by Redoc in the address of this page.
 function onMessage({ origin, data }) {
@@ -17,11 +18,21 @@ function onMessage({ origin, data }) {
   }
 }
 
+// Shows the section of a link to this page that is opened while the page is shown.
+function onHashChange() {
+  const target = viewer.value?.contentWindow.location
+  if (target && target.hash !== location.hash) target.replace(target.pathname + location.hash)
+}
+
 onMounted(() => {
   window.addEventListener('message', onMessage)
+  window.addEventListener('hashchange', onHashChange)
   viewerUrl.value = withBase('/openapi-viewer.html') + location.hash
 })
-onBeforeUnmount(() => window.removeEventListener('message', onMessage))
+onBeforeUnmount(() => {
+  window.removeEventListener('message', onMessage)
+  window.removeEventListener('hashchange', onHashChange)
+})
 </script>
 
 <div class="openapi-intro">
@@ -33,7 +44,7 @@ the request parameters of all services; response objects are described on the
 
 </div>
 
-<iframe v-if="viewerUrl" :src="viewerUrl" class="openapi-viewer" title="HTTP API reference"></iframe>
+<iframe v-if="viewerUrl" ref="viewer" :src="viewerUrl" class="openapi-viewer" title="HTTP API reference"></iframe>
 
 <style>
 .openapi-viewer {

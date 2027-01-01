@@ -15,9 +15,12 @@ info:
     Every service accepts `GET` with the coordinates and options in the URL. `route`, `table`,
     `match` and `nearest` also accept `POST` with a JSON body (`Content-Type: application/json`).
 
-    List-valued URL options are separated by `;` (one element per coordinate, empty elements use
-    the default) or `,` (see `x-osrm-list` on each parameter). OpenAPI has no style for `;`
-    separated values, so these parameters are typed as strings with a pattern.
+    List-valued URL options are separated by `;` or `,` (see `x-osrm-list` on each parameter, which
+    also tells whether elements can be empty). OpenAPI has no style for `;` separated values, so
+    these parameters are typed as strings with a pattern. `approaches`, `bearings` and `hints` take
+    one element per coordinate, and an empty element means no restriction or hint for it.
+
+    Numbers in a URL are plain decimals: a leading `+` and exponents such as `1e-05` are rejected.
 
     Request parameters are covered; response objects are described in the
     [HTTP API documentation](./http) and will be added to this specification later.
@@ -59,11 +62,14 @@ tags:
       `roundtrip=false` needs `source=first` or `destination=last`.
   - name: match
     description: |-
-      Matches GPS points to the road network in the most plausible way. The trace may be split
-      into several sub-traces if no complete matching is found: at improbable transitions and at
-      gaps longer than 10 times the median time between points. Without timestamps
-      or with `gaps=ignore`, a gap is more than 10 points that could not be matched.
-      Outliers that cannot be matched are removed.
+      Matches GPS points to the road network in the most plausible way. Points that cannot be
+      matched, or only with an improbable transition, are removed, and each of them also removes the
+      last matched point before it.
+
+      The trace is split into several matchings where no matched point remains before the removed
+      ones, and at gaps between the remaining points. With timestamps, a gap is a pause longer than
+      10 times the median time between points, even if every point can be matched.
+      Without timestamps or with `gaps=ignore`, 5 removed points in a row are a gap.
   - name: tile
     description: |-
       Returns a Mapbox Vector Tile with the road geometries and metadata of the routing graph, so
@@ -99,7 +105,7 @@ paths:
             Server option `--max-viaroute-size` (default `500`): Max. locations supported in viaroute query.
           schema:
             type: string
-            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
+            pattern: ^(?:(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
             x-osrm-format-suffix:
               - .json
               - .flatbuffers
@@ -114,7 +120,7 @@ paths:
               description: Max. locations supported in viaroute query
         - $ref: "#/components/parameters/alternatives"
         - $ref: "#/components/parameters/annotations.route-trip-match"
-        - $ref: "#/components/parameters/approaches"
+        - $ref: "#/components/parameters/approaches.route-table-nearest-trip"
         - $ref: "#/components/parameters/bearings"
         - $ref: "#/components/parameters/continue_straight.route"
         - $ref: "#/components/parameters/exclude"
@@ -228,7 +234,7 @@ paths:
             Server option `--max-table-size` (default `100`): Max. locations supported in distance table query. Limits sources x destinations to the square of this value.
           schema:
             type: string
-            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
+            pattern: ^(?:(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
             x-osrm-format-suffix:
               - .json
               - .flatbuffers
@@ -243,7 +249,7 @@ paths:
               description: Max. locations supported in distance table query
               note: Limits sources x destinations to the square of this value.
         - $ref: "#/components/parameters/annotations.table"
-        - $ref: "#/components/parameters/approaches"
+        - $ref: "#/components/parameters/approaches.route-table-nearest-trip"
         - $ref: "#/components/parameters/bearings"
         - $ref: "#/components/parameters/destinations"
         - $ref: "#/components/parameters/exclude"
@@ -357,7 +363,7 @@ paths:
             Server option `--max-nearest-locations` (default `10`): Max. locations supported in nearest query.
           schema:
             type: string
-            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)))*|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
+            pattern: ^(?:(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)))*|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
             x-osrm-format-suffix:
               - .json
               - .flatbuffers
@@ -370,7 +376,7 @@ paths:
             - flag: --max-nearest-locations
               default: 10
               description: Max. locations supported in nearest query
-        - $ref: "#/components/parameters/approaches"
+        - $ref: "#/components/parameters/approaches.route-table-nearest-trip"
         - $ref: "#/components/parameters/bearings"
         - $ref: "#/components/parameters/exclude"
         - $ref: "#/components/parameters/generate_hints"
@@ -487,7 +493,7 @@ paths:
             Server option `--max-trip-size` (default `100`): Max. locations supported in trip query.
           schema:
             type: string
-            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
+            pattern: ^(?:(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
             x-osrm-format-suffix:
               - .json
               - .flatbuffers
@@ -501,7 +507,7 @@ paths:
               default: 100
               description: Max. locations supported in trip query
         - $ref: "#/components/parameters/annotations.route-trip-match"
-        - $ref: "#/components/parameters/approaches"
+        - $ref: "#/components/parameters/approaches.route-table-nearest-trip"
         - $ref: "#/components/parameters/bearings"
         - $ref: "#/components/parameters/continue_straight.trip"
         - $ref: "#/components/parameters/destination"
@@ -547,11 +553,14 @@ paths:
       operationId: matchGet
       summary: Map-match a GPS trace
       description: |-
-        Matches GPS points to the road network in the most plausible way. The trace may be split
-        into several sub-traces if no complete matching is found: at improbable transitions and at
-        gaps longer than 10 times the median time between points. Without timestamps
-        or with `gaps=ignore`, a gap is more than 10 points that could not be matched.
-        Outliers that cannot be matched are removed.
+        Matches GPS points to the road network in the most plausible way. Points that cannot be
+        matched, or only with an improbable transition, are removed, and each of them also removes the
+        last matched point before it.
+
+        The trace is split into several matchings where no matched point remains before the removed
+        ones, and at gaps between the remaining points. With timestamps, a gap is a pause longer than
+        10 times the median time between points, even if every point can be matched.
+        Without timestamps or with `gaps=ignore`, 5 removed points in a row are a gap.
 
         Example: `GET /match/v1/driving/13.388860,52.517037;13.397634,52.529407;13.428555,52.523219?timestamps=1424684612;1424684616;1424684620&gaps=ignore`
 
@@ -573,7 +582,7 @@ paths:
             Server option `--max-matching-size` (default `100`): Max. locations supported in map matching query.
           schema:
             type: string
-            pattern: ^(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
+            pattern: ^(?:(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:;(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+),-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))){1,}|polyline\((?:[%\-0-9?-~])+\)|polyline6\((?:[%\-0-9?-~])+\))(?:(?:\.flatbuffers|\.json))?$
             x-osrm-format-suffix:
               - .json
               - .flatbuffers
@@ -587,7 +596,7 @@ paths:
               default: 100
               description: Max. locations supported in map matching query
         - $ref: "#/components/parameters/annotations.route-trip-match"
-        - $ref: "#/components/parameters/approaches"
+        - $ref: "#/components/parameters/approaches.match"
         - $ref: "#/components/parameters/bearings"
         - $ref: "#/components/parameters/exclude"
         - $ref: "#/components/parameters/gaps"
@@ -631,11 +640,14 @@ paths:
       operationId: matchPost
       summary: Map-match a GPS trace (JSON body)
       description: |-
-        Matches GPS points to the road network in the most plausible way. The trace may be split
-        into several sub-traces if no complete matching is found: at improbable transitions and at
-        gaps longer than 10 times the median time between points. Without timestamps
-        or with `gaps=ignore`, a gap is more than 10 points that could not be matched.
-        Outliers that cannot be matched are removed.
+        Matches GPS points to the road network in the most plausible way. Points that cannot be
+        matched, or only with an improbable transition, are removed, and each of them also removes the
+        last matched point before it.
+
+        The trace is split into several matchings where no matched point remains before the removed
+        ones, and at gaps between the remaining points. With timestamps, a gap is a pause longer than
+        10 times the median time between points, even if every point can be matched.
+        Without timestamps or with `gaps=ignore`, 5 removed points in a row are a gap.
 
         The URL carries only the service, version and profile (a trailing `/` is allowed); coordinates and options go in a JSON body.
 
@@ -697,7 +709,7 @@ paths:
             minimum: 0
             maximum: 524287
           example: 1310
-        - name: y
+        - name: "y"
           in: path
           required: true
           description: Tile row, less than 2^z.
@@ -797,7 +809,25 @@ components:
               - distance
         default: duration
       example: duration,distance
-    approaches:
+    approaches.match:
+      name: approaches
+      in: query
+      required: false
+      description: "Accepted, but has no effect: `match` ignores the approach of each coordinate."
+      schema:
+        type: string
+        pattern: ^(?:(?:(?:unrestricted|opposite|curb))?)(?:;(?:(?:(?:unrestricted|opposite|curb))?))*$
+        x-osrm-list:
+          separator: ;
+          emptyItems: true
+          items:
+            type: string
+            enum:
+              - unrestricted
+              - curb
+              - opposite
+      example: curb;
+    approaches.route-table-nearest-trip:
       name: approaches
       in: query
       required: false
@@ -827,13 +857,13 @@ components:
         values outside these ranges are rejected with `InvalidOptions`.
       schema:
         type: string
-        pattern: ^(?:(?:(?:\+?0*(?:360|3[0-5][0-9]|[1-2][0-9]{2}|[0-9]{1,2})|-0+),(?:\+?0*(?:180|1[0-7][0-9]|[0-9]{1,2})|-0+))?)(?:;(?:(?:(?:\+?0*(?:360|3[0-5][0-9]|[1-2][0-9]{2}|[0-9]{1,2})|-0+),(?:\+?0*(?:180|1[0-7][0-9]|[0-9]{1,2})|-0+))?))*$
+        pattern: ^(?:(?:(?:0*(?:360|3[0-5][0-9]|[1-2][0-9]{2}|[0-9]{1,2})|-0+),(?:0*(?:180|1[0-7][0-9]|[0-9]{1,2})|-0+))?)(?:;(?:(?:(?:0*(?:360|3[0-5][0-9]|[1-2][0-9]{2}|[0-9]{1,2})|-0+),(?:0*(?:180|1[0-7][0-9]|[0-9]{1,2})|-0+))?))*$
         x-osrm-list:
           separator: ;
           emptyItems: true
           items:
             type: string
-            pattern: ^(?:\+?0*(?:360|3[0-5][0-9]|[1-2][0-9]{2}|[0-9]{1,2})|-0+),(?:\+?0*(?:180|1[0-7][0-9]|[0-9]{1,2})|-0+)$
+            pattern: ^(?:0*(?:360|3[0-5][0-9]|[1-2][0-9]{2}|[0-9]{1,2})|-0+),(?:0*(?:180|1[0-7][0-9]|[0-9]{1,2})|-0+)$
       example: 0,20;180,20
     continue_straight.route:
       name: continue_straight
@@ -907,7 +937,9 @@ components:
       required: false
       description: |-
         Classes to avoid, as defined by the profile (for example `motorway`, `toll`, `ferry`). The
-        order does not matter.
+        order does not matter. Only the combinations listed as `excludable` in the profile are accepted,
+        others are rejected with `InvalidValue`: the supplied car profile lists each of these classes
+        alone, so two of them cannot be avoided together.
       schema:
         type: string
         pattern: ^(?:(?:[0-9A-Za-z])+)(?:,(?:(?:[0-9A-Za-z])+))*$
@@ -1050,13 +1082,14 @@ components:
         accuracy reported by the device if available. The search radius is 3 times this value.
         Without a value it is the server's `--default-radius` if set, otherwise
         15 m (a precision of 5 m). Larger values consider more candidates and penalize distant candidates less.
+        `unlimited` is accepted, but a coordinate with it is never matched.
 
         Server option `--max-matching-radius`: Max. radius size supported in map matching query. Default: unlimited.
 
         Server option `--default-radius`: Default radius size for queries. Default: unlimited. If unset, `match` searches within 15 m.
       schema:
         type: string
-        pattern: ^(?:(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|unlimited))?)(?:;(?:(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|unlimited))?))*$
+        pattern: ^(?:(?:(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|unlimited))?)(?:;(?:(?:(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|unlimited))?))*$
         x-osrm-list:
           separator: ;
           emptyItems: true
@@ -1066,7 +1099,7 @@ components:
               - type: string
                 enum:
                   - unlimited
-      example: 50;unlimited
+      example: 50;20
       x-osrm-config:
         - flag: --max-matching-radius
           default: -1
@@ -1087,7 +1120,7 @@ components:
         Server option `--default-radius`: Default radius size for queries. Default: unlimited.
       schema:
         type: string
-        pattern: ^(?:(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|unlimited))?)(?:;(?:(?:(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|unlimited))?))*$
+        pattern: ^(?:(?:(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|unlimited))?)(?:;(?:(?:(?:-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|unlimited))?))*$
         x-osrm-list:
           separator: ;
           emptyItems: true
@@ -1262,7 +1295,7 @@ components:
         others are via points within a leg. By default every coordinate starts or ends a leg. Must
         include the first and last coordinate. The `tracepoints` array of the response still has an
         entry for every coordinate; `waypoint_index` is `null` for the others. Fails with `NoMatch`
-        if the trace is split.
+        if the trace is split or one of the listed coordinates cannot be matched.
       schema:
         type: string
         pattern: ^(?:[0-9]+)(?:;(?:[0-9]+))*$
@@ -1279,9 +1312,9 @@ components:
       required: false
       description: |-
         Indices of the input coordinates at which the legs of the returned route start and end; the
-        others are via points within a leg. By default every coordinate starts or ends a leg. Must
-        include the first and last coordinate. The `waypoints` array of the response still lists every
-        coordinate.
+        others are via points within a leg. By default every coordinate starts or ends a leg. The list
+        must start with the first and end with the last coordinate. The `waypoints` array of the
+        response still lists every coordinate.
       schema:
         type: string
         pattern: ^(?:[0-9]+)(?:;(?:[0-9]+))*$
@@ -1296,7 +1329,9 @@ components:
       name: waypoints
       in: query
       required: false
-      description: "Accepted, but has no effect: every input coordinate is a waypoint of the trip."
+      description: |-
+        Accepted, but has no effect: every input coordinate is a waypoint of the trip. Indices that
+        are out of range are still rejected with `InvalidOptions`.
       schema:
         type: string
         pattern: ^(?:[0-9]+)(?:;(?:[0-9]+))*$
@@ -1366,9 +1401,7 @@ components:
                   - unrestricted
                   - curb
                   - opposite
-          description: |-
-            Restricts the direction on the road network at each waypoint, relative to the input
-            coordinate. One element per coordinate; `unrestricted` is the default.
+          description: "Accepted, but has no effect: `match` ignores the approach of each coordinate."
           examples:
             - - curb
               - null
@@ -1378,7 +1411,6 @@ components:
             anyOf:
               - type: "null"
               - type: array
-                items: false
                 minItems: 2
                 maxItems: 2
                 prefixItems:
@@ -1416,7 +1448,6 @@ components:
             - type: array
               items:
                 type: array
-                items: false
                 minItems: 2
                 maxItems: 2
                 prefixItems:
@@ -1452,7 +1483,9 @@ components:
             type: string
           description: |-
             Classes to avoid, as defined by the profile (for example `motorway`, `toll`, `ferry`). The
-            order does not matter.
+            order does not matter. Only the combinations listed as `excludable` in the profile are accepted,
+            others are rejected with `InvalidValue`: the supplied car profile lists each of these classes
+            alone, so two of them cannot be avoided together.
           examples:
             - - motorway
         format:
@@ -1531,13 +1564,14 @@ components:
             accuracy reported by the device if available. The search radius is 3 times this value.
             Without a value it is the server's `--default-radius` if set, otherwise
             15 m (a precision of 5 m). Larger values consider more candidates and penalize distant candidates less.
+            `unlimited` is accepted, but a coordinate with it is never matched.
 
             Server option `--max-matching-radius`: Max. radius size supported in map matching query. Default: unlimited.
 
             Server option `--default-radius`: Default radius size for queries. Default: unlimited. If unset, `match` searches within 15 m.
           examples:
             - - 50
-              - unlimited
+              - 20
           x-osrm-config:
             - flag: --max-matching-radius
               default: -1
@@ -1595,7 +1629,7 @@ components:
             others are via points within a leg. By default every coordinate starts or ends a leg. Must
             include the first and last coordinate. The `tracepoints` array of the response still has an
             entry for every coordinate; `waypoint_index` is `null` for the others. Fails with `NoMatch`
-            if the trace is split.
+            if the trace is split or one of the listed coordinates cannot be matched.
           examples:
             - - 0
               - 1
@@ -1640,7 +1674,6 @@ components:
             anyOf:
               - type: "null"
               - type: array
-                items: false
                 minItems: 2
                 maxItems: 2
                 prefixItems:
@@ -1666,7 +1699,6 @@ components:
             - type: array
               items:
                 type: array
-                items: false
                 minItems: 2
                 maxItems: 2
                 prefixItems:
@@ -1700,7 +1732,9 @@ components:
             type: string
           description: |-
             Classes to avoid, as defined by the profile (for example `motorway`, `toll`, `ferry`). The
-            order does not matter.
+            order does not matter. Only the combinations listed as `excludable` in the profile are accepted,
+            others are rejected with `InvalidValue`: the supplied car profile lists each of these classes
+            alone, so two of them cannot be avoided together.
           examples:
             - - motorway
         format:
@@ -1859,7 +1893,6 @@ components:
             anyOf:
               - type: "null"
               - type: array
-                items: false
                 minItems: 2
                 maxItems: 2
                 prefixItems:
@@ -1897,7 +1930,6 @@ components:
             - type: array
               items:
                 type: array
-                items: false
                 minItems: 2
                 maxItems: 2
                 prefixItems:
@@ -1933,7 +1965,9 @@ components:
             type: string
           description: |-
             Classes to avoid, as defined by the profile (for example `motorway`, `toll`, `ferry`). The
-            order does not matter.
+            order does not matter. Only the combinations listed as `excludable` in the profile are accepted,
+            others are rejected with `InvalidValue`: the supplied car profile lists each of these classes
+            alone, so two of them cannot be avoided together.
           examples:
             - - motorway
         format:
@@ -2041,9 +2075,9 @@ components:
             minimum: 0
           description: |-
             Indices of the input coordinates at which the legs of the returned route start and end; the
-            others are via points within a leg. By default every coordinate starts or ends a leg. Must
-            include the first and last coordinate. The `waypoints` array of the response still lists every
-            coordinate.
+            others are via points within a leg. By default every coordinate starts or ends a leg. The list
+            must start with the first and end with the last coordinate. The `waypoints` array of the
+            response still lists every coordinate.
           examples:
             - - 0
               - 1
@@ -2098,7 +2132,6 @@ components:
             anyOf:
               - type: "null"
               - type: array
-                items: false
                 minItems: 2
                 maxItems: 2
                 prefixItems:
@@ -2124,7 +2157,6 @@ components:
             - type: array
               items:
                 type: array
-                items: false
                 minItems: 2
                 maxItems: 2
                 prefixItems:
@@ -2173,7 +2205,9 @@ components:
             type: string
           description: |-
             Classes to avoid, as defined by the profile (for example `motorway`, `toll`, `ferry`). The
-            order does not matter.
+            order does not matter. Only the combinations listed as `excludable` in the profile are accepted,
+            others are rejected with `InvalidValue`: the supplied car profile lists each of these classes
+            alone, so two of them cannot be avoided together.
           examples:
             - - motorway
         fallback_coordinate:
