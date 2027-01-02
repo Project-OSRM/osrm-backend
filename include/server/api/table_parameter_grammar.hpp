@@ -10,7 +10,7 @@ namespace osrm::server::api::table_grammar
 {
 
 namespace x3 = boost::spirit::x3;
-using json_policy = no_trailing_dot_policy<double, 'j', 's', 'o', 'n'>;
+using json_policy = no_trailing_dot_policy<double>;
 inline const x3::real_parser<double, json_policy> json_double{};
 inline const x3::uint_parser<std::size_t> size_t_{};
 
