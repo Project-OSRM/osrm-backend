@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OSRM HTTP API</title>
+    <style>
+      body { margin: 0; background: #fff; color: #333; font-family: sans-serif; }
+    </style>
+  </head>
+  <body>
+    <!-- Embedded by docs/openapi.md. Redoc has no way to remove its scroll and history listeners, so
+         it gets a document of its own that goes away with the page. -->
+    <div id="redoc"></div>
+    <script>
+      // Tell the embedding page which section is shown, so that its address can be shared.
+      const reportSection = () => parent.postMessage({ openapiHash: location.hash }, location.origin);
+      for (const name of ['pushState', 'replaceState']) {
+        const original = history[name];
+        history[name] = function (...args) {
+          original.apply(this, args);
+          reportSection();
+        };
+      }
+      addEventListener('hashchange', reportSection); // the Back and Forward buttons
+      // Links to other pages leave the frame.
+      document.addEventListener('click', (event) => {
+        const link = event.target.closest('a[href]');
+        if (link && !link.getAttribute('href').startsWith('#') && !link.target && !link.download) link.target = '_parent';
+      }, true);
+      function showError() {
+        document.getElementById('redoc').innerHTML = '<p style="padding: 24px">Redoc could not be loaded. Download the <a href="openapi.yaml" download>OpenAPI document</a> instead.</p>';
+      }
+    </script>
+    <!-- Pinned Redoc release, loaded from the CDN with Subresource Integrity. -->
+    <script
+      src="https://cdn.jsdelivr.net/npm/redoc@2.5.4/bundles/redoc.standalone.js"
+      integrity="sha384-w447zOpYfw/1Tv/5AK9NfHTlQIqE3RVR6KY62jCyy9zNDgO64cMwGGP1Fj0zJVf5"
+      crossorigin="anonymous"
+      onerror="showError()"
+    ></script>
+    <script>
+      if (window.Redoc) Redoc.init('openapi.yaml', { hideHostname: true, expandResponses: '200' }, document.getElementById('redoc'));
+    </script>
+  </body>
+</html>

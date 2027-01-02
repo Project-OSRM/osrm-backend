@@ -1,0 +1,5708 @@
+{
+ "generated_by": "scripts/build_openapi.js",
+ "source": "docs/openapi.yaml",
+ "cases": [
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "(operation example)",
+   "input": "13.388860,52.517037;13.397634,52.529407;13.428555,52.523219?overview=false",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.388860,52.517037;13.397634,52.529407",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.json",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E)",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).json",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.38886,52.517037;13.397634,52.529407.json",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.38886,52.517037;13.397634,52.529407",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=2",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=true",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=false",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=0",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=-1",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=4294967295",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=4294967296",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "alternatives",
+   "input": "13.38886,52.517037;13.397634,52.529407?alternatives=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration,distance",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=true",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=false",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=nodes",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=distance",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=weight",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=datasources",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=speed",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=unrestricted;unrestricted",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;curb",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=opposite;opposite",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?approaches=curb;",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,20;180,20",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,0;0,0",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=-1,0;-1,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=360,0;360,0",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=361,0;361,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,-1;0,-1",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,180;0,180",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,181;0,181",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?bearings=0,20;180,20",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=true",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=default",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=false",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=default",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "exclude",
+   "input": "13.38886,52.517037;13.397634,52.529407?exclude=motorway",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=geojson",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=polyline",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=polyline6",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=polyline",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?hints=;",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?hints=;",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=full",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=simplified",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=false",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=by_legs",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=simplified",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=50;unlimited",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=unlimited;unlimited",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?radiuses=50;unlimited",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=any",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=true",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=false",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=0;1",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=2",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "(operation example)",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"overview\":\"false\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":\"polyline(ofp_Ik_vpAilAyu@te@g`E)\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,-90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-181,-90],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[180,-90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[181,-90],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,-91],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,91],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":2}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":0}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":-1}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":4294967295}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":4294967296}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"duration\",\"distance\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"duration\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"nodes\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"distance\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"weight\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"datasources\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"speed\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"curb\",null]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"unrestricted\",\"unrestricted\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"curb\",\"curb\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"opposite\",\"opposite\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"approaches\":[\"curb\",null]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,20],[180,20]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,0],[0,0]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[-1,0],[-1,0]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[360,0],[360,0]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[361,0],[361,0]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,-1],[0,-1]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,180],[0,180]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,181],[0,181]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"bearings\":[[0,20],[180,20]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":\"default\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":\"default\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "exclude",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"exclude\":[\"motorway\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"json\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"flatbuffers\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"json\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":true}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"geojson\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"polyline\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"polyline6\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"polyline\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"hints\":[null,null]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"hints\":[null,null]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"full\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"simplified\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"false\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"by_legs\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"simplified\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[50,\"unlimited\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[\"unlimited\",\"unlimited\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"radiuses\":[50,\"unlimited\"]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"any\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"default\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"default\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "steps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"steps\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "steps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"steps\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "steps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"steps\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "steps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"steps\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"waypoints\":[0,1]}",
+   "expect": "valid"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"waypoints\":[\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "route",
+   "method": "post",
+   "parameter": "waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"waypoints\":[2]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "(operation example)",
+   "input": "13.388860,52.517037;13.397634,52.529407;13.428555,52.523219?sources=0&annotations=duration,distance",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.388860,52.517037;13.397634,52.529407",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.json",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E)",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).json",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.38886,52.517037;13.397634,52.529407.json",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.38886,52.517037;13.397634,52.529407",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration,distance",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=distance",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=unrestricted;unrestricted",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;curb",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=opposite;opposite",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?approaches=curb;",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,20;180,20",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,0;0,0",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=-1,0;-1,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=360,0;360,0",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=361,0;361,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,-1;0,-1",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,180;0,180",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,181;0,181",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?bearings=0,20;180,20",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "destinations",
+   "input": "13.38886,52.517037;13.397634,52.529407?destinations=1",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "destinations",
+   "input": "13.38886,52.517037;13.397634,52.529407?destinations=all",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "destinations",
+   "input": "13.38886,52.517037;13.397634,52.529407?destinations=all",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "destinations",
+   "input": "13.38886,52.517037;13.397634,52.529407?destinations=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "destinations",
+   "input": "13.38886,52.517037;13.397634,52.529407?destinations=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "destinations",
+   "input": "13.38886,52.517037;13.397634,52.529407?destinations=2",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "exclude",
+   "input": "13.38886,52.517037;13.397634,52.529407?exclude=motorway",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_coordinate",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_coordinate=snapped",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_coordinate",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_coordinate=input",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_coordinate",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_coordinate=input",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_coordinate",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_coordinate=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_speed",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_speed=13.9",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_speed",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_speed=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_speed",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_speed=0.001",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_speed",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_speed=0",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_speed",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_speed=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "fallback_speed",
+   "input": "13.38886,52.517037;13.397634,52.529407?fallback_speed=1e-05",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?hints=;",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?hints=;",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=50;unlimited",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=unlimited;unlimited",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?radiuses=50;unlimited",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "scale_factor",
+   "input": "13.38886,52.517037;13.397634,52.529407?scale_factor=1.2",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "scale_factor",
+   "input": "13.38886,52.517037;13.397634,52.529407?scale_factor=1",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "scale_factor",
+   "input": "13.38886,52.517037;13.397634,52.529407?scale_factor=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "scale_factor",
+   "input": "13.38886,52.517037;13.397634,52.529407?scale_factor=0.001",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "scale_factor",
+   "input": "13.38886,52.517037;13.397634,52.529407?scale_factor=0",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "scale_factor",
+   "input": "13.38886,52.517037;13.397634,52.529407?scale_factor=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "scale_factor",
+   "input": "13.38886,52.517037;13.397634,52.529407?scale_factor=1e-05",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=any",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "sources",
+   "input": "13.38886,52.517037;13.397634,52.529407?sources=0",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "sources",
+   "input": "13.38886,52.517037;13.397634,52.529407?sources=all",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "sources",
+   "input": "13.38886,52.517037;13.397634,52.529407?sources=all",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "sources",
+   "input": "13.38886,52.517037;13.397634,52.529407?sources=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "sources",
+   "input": "13.38886,52.517037;13.397634,52.529407?sources=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "get",
+   "parameter": "sources",
+   "input": "13.38886,52.517037;13.397634,52.529407?sources=2",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "(operation example)",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"sources\":[0],\"annotations\":[\"duration\",\"distance\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":\"polyline(ofp_Ik_vpAilAyu@te@g`E)\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,-90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-181,-90],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[180,-90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[181,-90],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,-91],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,91],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"duration\",\"distance\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"duration\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"distance\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"duration\"]}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"curb\",null]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"unrestricted\",\"unrestricted\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"curb\",\"curb\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"opposite\",\"opposite\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"approaches\":[\"curb\",null]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,20],[180,20]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,0],[0,0]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[-1,0],[-1,0]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[360,0],[360,0]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[361,0],[361,0]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,-1],[0,-1]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,180],[0,180]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,181],[0,181]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"bearings\":[[0,20],[180,20]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "destinations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"destinations\":[1]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "destinations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"destinations\":[\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "destinations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"destinations\":[2]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "exclude",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"exclude\":[\"motorway\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "fallback_coordinate",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"fallback_coordinate\":\"snapped\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "fallback_coordinate",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"fallback_coordinate\":\"input\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "fallback_coordinate",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"fallback_coordinate\":\"input\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "fallback_coordinate",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"fallback_coordinate\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "fallback_speed",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"fallback_speed\":13.9}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "fallback_speed",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"fallback_speed\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "fallback_speed",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"fallback_speed\":0.001}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "fallback_speed",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"fallback_speed\":0}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"json\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"flatbuffers\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"json\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":true}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"hints\":[null,null]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"hints\":[null,null]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[50,\"unlimited\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[\"unlimited\",\"unlimited\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"radiuses\":[50,\"unlimited\"]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "scale_factor",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"scale_factor\":1.2}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "scale_factor",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"scale_factor\":1}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "scale_factor",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"scale_factor\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "scale_factor",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"scale_factor\":0.001}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "scale_factor",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"scale_factor\":0}",
+   "expect": "rejected"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"any\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"default\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"default\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "sources",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"sources\":[0]}",
+   "expect": "valid"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "sources",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"sources\":[\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "table",
+   "method": "post",
+   "parameter": "sources",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"sources\":[2]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "(operation example)",
+   "input": "13.388860,52.517037?number=3&bearings=0,20",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.388860,52.517037;13.397634,52.529407",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.json",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E)",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).json",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.38886,52.517037;13.397634,52.529407.json",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=unrestricted;unrestricted",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;curb",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=opposite;opposite",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?approaches=curb;",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,20;180,20",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,0;0,0",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=-1,0;-1,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=360,0;360,0",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=361,0;361,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,-1;0,-1",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,180;0,180",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,181;0,181",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?bearings=0,20;180,20",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "exclude",
+   "input": "13.38886,52.517037;13.397634,52.529407?exclude=motorway",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?hints=;",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?hints=;",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "number",
+   "input": "13.38886,52.517037;13.397634,52.529407?number=3",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "number",
+   "input": "13.38886,52.517037;13.397634,52.529407?number=1",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "number",
+   "input": "13.38886,52.517037;13.397634,52.529407?number=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "number",
+   "input": "13.38886,52.517037;13.397634,52.529407?number=1",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "number",
+   "input": "13.38886,52.517037;13.397634,52.529407?number=0",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "number",
+   "input": "13.38886,52.517037;13.397634,52.529407?number=4294967295",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "number",
+   "input": "13.38886,52.517037;13.397634,52.529407?number=4294967296",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "number",
+   "input": "13.38886,52.517037;13.397634,52.529407?number=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=50;unlimited",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=unlimited;unlimited",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?radiuses=50;unlimited",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=any",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "nearest",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "(operation example)",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"number\":1}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":\"polyline(ofp_Ik_vpAilAyu@te@g`E)\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,-90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-181,-90],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[180,-90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[181,-90],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,-91],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,91],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"curb\",null]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"unrestricted\",\"unrestricted\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"curb\",\"curb\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"opposite\",\"opposite\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"approaches\":[\"curb\",null]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,20],[180,20]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,0],[0,0]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[-1,0],[-1,0]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[360,0],[360,0]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[361,0],[361,0]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,-1],[0,-1]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,180],[0,180]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,181],[0,181]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"bearings\":[[0,20],[180,20]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "exclude",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"exclude\":[\"motorway\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"json\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"flatbuffers\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"json\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":true}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"hints\":[null,null]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"hints\":[null,null]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "number",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"number\":3}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "number",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"number\":1}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "number",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"number\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "number",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"number\":1}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "number",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"number\":0}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "number",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"number\":4294967295}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "number",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"number\":4294967296}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[50,\"unlimited\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[\"unlimited\",\"unlimited\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"radiuses\":[50,\"unlimited\"]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"any\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"default\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"default\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "nearest",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "(operation example)",
+   "input": "13.388860,52.517037;13.397634,52.529407;13.428555,52.523219;13.418555,52.523215?source=first&destination=last",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.388860,52.517037;13.397634,52.529407",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.json",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E)",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).json",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.38886,52.517037;13.397634,52.529407.json",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.38886,52.517037;13.397634,52.529407",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration,distance",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=true",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=false",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=nodes",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=distance",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=weight",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=datasources",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=speed",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=unrestricted;unrestricted",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;curb",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=opposite;opposite",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?approaches=curb;",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,20;180,20",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,0;0,0",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=-1,0;-1,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=360,0;360,0",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=361,0;361,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,-1;0,-1",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,180;0,180",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,181;0,181",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?bearings=0,20;180,20",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=true",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=default",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=false",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=default",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "continue_straight",
+   "input": "13.38886,52.517037;13.397634,52.529407?continue_straight=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "destination",
+   "input": "13.38886,52.517037;13.397634,52.529407?destination=last",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "destination",
+   "input": "13.38886,52.517037;13.397634,52.529407?destination=any",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "destination",
+   "input": "13.38886,52.517037;13.397634,52.529407?destination=any",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "destination",
+   "input": "13.38886,52.517037;13.397634,52.529407?destination=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "exclude",
+   "input": "13.38886,52.517037;13.397634,52.529407?exclude=motorway",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=geojson",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=polyline",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=polyline6",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=polyline",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?hints=;",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?hints=;",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=full",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=simplified",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=false",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=by_legs",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=simplified",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=50;unlimited",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=unlimited;unlimited",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?radiuses=50;unlimited",
+   "expect": "rejected"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "roundtrip",
+   "input": "13.38886,52.517037;13.397634,52.529407?roundtrip=false",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "roundtrip",
+   "input": "13.38886,52.517037;13.397634,52.529407?roundtrip=true",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "roundtrip",
+   "input": "13.38886,52.517037;13.397634,52.529407?roundtrip=true",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "roundtrip",
+   "input": "13.38886,52.517037;13.397634,52.529407?roundtrip=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "skip_unreachable",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_unreachable=true",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "skip_unreachable",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_unreachable=false",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "skip_unreachable",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_unreachable=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "skip_unreachable",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_unreachable=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=any",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "source",
+   "input": "13.38886,52.517037;13.397634,52.529407?source=first",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "source",
+   "input": "13.38886,52.517037;13.397634,52.529407?source=any",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "source",
+   "input": "13.38886,52.517037;13.397634,52.529407?source=any",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "source",
+   "input": "13.38886,52.517037;13.397634,52.529407?source=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=true",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=false",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=0;1",
+   "expect": "valid"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "trip",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=2",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "(operation example)",
+   "input": "13.388860,52.517037;13.397634,52.529407;13.428555,52.523219?timestamps=1424684612;1424684616;1424684620&gaps=ignore",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.388860,52.517037;13.397634,52.529407",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.json",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.388860,52.517037;13.397634,52.529407.flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E)",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).json",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "format",
+   "input": "polyline(ofp_Ik_vpAilAyu@te@g`E).flatbuffers",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "format",
+   "input": "13.38886,52.517037;13.397634,52.529407.json",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.38886,52.517037;13.397634,52.529407",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "180,-90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "181,-90;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,-91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,90;13.38886,52.517037",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "-180,91;13.38886,52.517037",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "coordinates",
+   "input": "+1,+1;13.38886,52.517037",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration,distance",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=true",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=false",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=duration",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=nodes",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=distance",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=weight",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=datasources",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=speed",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "annotations",
+   "input": "13.38886,52.517037;13.397634,52.529407?annotations=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=unrestricted;unrestricted",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=curb;curb",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=opposite;opposite",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407?approaches=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "approaches",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?approaches=curb;",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,20;180,20",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,0;0,0",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=-1,0;-1,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=360,0;360,0",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=361,0;361,0",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,-1;0,-1",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,180;0,180",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=0,181;0,181",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407?bearings=+1,+1;+1,+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "bearings",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?bearings=0,20;180,20",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "exclude",
+   "input": "13.38886,52.517037;13.397634,52.529407?exclude=motorway",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "gaps",
+   "input": "13.38886,52.517037;13.397634,52.529407?gaps=ignore",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "gaps",
+   "input": "13.38886,52.517037;13.397634,52.529407?gaps=split",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "gaps",
+   "input": "13.38886,52.517037;13.397634,52.529407?gaps=split",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "gaps",
+   "input": "13.38886,52.517037;13.397634,52.529407?gaps=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=true",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "generate_hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?generate_hints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=geojson",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=polyline",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=polyline6",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=polyline",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "geometries",
+   "input": "13.38886,52.517037;13.397634,52.529407?geometries=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407?hints=;",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "hints",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?hints=;",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=full",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=simplified",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=false",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=by_legs",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=simplified",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "overview",
+   "input": "13.38886,52.517037;13.397634,52.529407?overview=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=50;20",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=unlimited;unlimited",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407?radiuses=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "radiuses",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?radiuses=50;20",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=true",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "skip_waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?skip_waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=any",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=default",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "snapping",
+   "input": "13.38886,52.517037;13.397634,52.529407?snapping=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=true",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=false",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "steps",
+   "input": "13.38886,52.517037;13.397634,52.529407?steps=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "tidy",
+   "input": "13.38886,52.517037;13.397634,52.529407?tidy=true",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "tidy",
+   "input": "13.38886,52.517037;13.397634,52.529407?tidy=false",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "tidy",
+   "input": "13.38886,52.517037;13.397634,52.529407?tidy=false",
+   "expect": "default",
+   "omitted": "13.38886,52.517037;13.397634,52.529407"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "tidy",
+   "input": "13.38886,52.517037;13.397634,52.529407?tidy=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "timestamps",
+   "input": "13.38886,52.517037;13.397634,52.529407?timestamps=1424684612;1424684616",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "timestamps",
+   "input": "13.38886,52.517037;13.397634,52.529407?timestamps=zzz_undocumented;zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "timestamps",
+   "input": "13.38886,52.517037;13.397634,52.529407?timestamps=0;0",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "timestamps",
+   "input": "13.38886,52.517037;13.397634,52.529407?timestamps=-1;-1",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "timestamps",
+   "input": "13.38886,52.517037;13.397634,52.529407?timestamps=4294967295;4294967295",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "timestamps",
+   "input": "13.38886,52.517037;13.397634,52.529407?timestamps=4294967296;4294967296",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "timestamps",
+   "input": "13.38886,52.517037;13.397634,52.529407?timestamps=+1;+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "timestamps",
+   "input": "13.38886,52.517037;13.397634,52.529407;13.428555,52.523219?timestamps=1424684612;1424684616",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=0;1",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=zzz_undocumented",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=+1",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "get",
+   "parameter": "waypoints",
+   "input": "13.38886,52.517037;13.397634,52.529407?waypoints=2",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "(operation example)",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"timestamps\":[1424684612,1424684616,1424684620],\"gaps\":\"ignore\",\"tidy\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":\"polyline(ofp_Ik_vpAilAyu@te@g`E)\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,-90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-181,-90],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[180,-90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[181,-90],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,-91],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,90],[13.38886,52.517037]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "coordinates",
+   "input": "{\"coordinates\":[[-180,91],[13.38886,52.517037]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":2}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":0}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":-1}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":4294967295}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "alternatives",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"alternatives\":4294967296}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"duration\",\"distance\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"duration\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"nodes\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"distance\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"weight\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"datasources\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"speed\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "annotations",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"annotations\":[\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"curb\",null]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"unrestricted\",\"unrestricted\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"curb\",\"curb\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"opposite\",\"opposite\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"approaches\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "approaches",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"approaches\":[\"curb\",null]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,20],[180,20]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,0],[0,0]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[-1,0],[-1,0]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[360,0],[360,0]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[361,0],[361,0]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,-1],[0,-1]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,180],[0,180]]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"bearings\":[[0,181],[0,181]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "bearings",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"bearings\":[[0,20],[180,20]]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":\"default\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":\"default\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "continue_straight",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"continue_straight\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "exclude",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"exclude\":[\"motorway\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"json\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"flatbuffers\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"json\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "format",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"format\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "gaps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"gaps\":\"ignore\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "gaps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"gaps\":\"split\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "gaps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"gaps\":\"split\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "gaps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"gaps\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":true}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "generate_hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"generate_hints\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"geojson\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"polyline\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"polyline6\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"polyline\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "geometries",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"geometries\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"hints\":[null,null]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "hints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"hints\":[null,null]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"full\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"simplified\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"false\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"by_legs\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"simplified\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "overview",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"overview\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[50,20]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[\"unlimited\",\"unlimited\"]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"radiuses\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "radiuses",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"radiuses\":[50,20]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "skip_waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"skip_waypoints\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"any\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"default\"}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"default\"}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "snapping",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"snapping\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "steps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"steps\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "steps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"steps\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "steps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"steps\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "steps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"steps\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "tidy",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"tidy\":true}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "tidy",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"tidy\":false}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "tidy",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"tidy\":false}",
+   "expect": "default",
+   "omitted": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]]}"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "tidy",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"tidy\":\"zzz_undocumented\"}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "timestamps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"timestamps\":[1424684612,1424684616]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "timestamps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"timestamps\":[\"zzz_undocumented\",\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "timestamps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"timestamps\":[0,0]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "timestamps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"timestamps\":[-1,-1]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "timestamps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"timestamps\":[4294967295,4294967295]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "timestamps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"timestamps\":[4294967296,4294967296]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "timestamps",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407],[13.428555,52.523219]],\"timestamps\":[1424684612,1424684616]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"waypoints\":[0,1]}",
+   "expect": "valid"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"waypoints\":[\"zzz_undocumented\"]}",
+   "expect": "unparsable"
+  },
+  {
+   "service": "match",
+   "method": "post",
+   "parameter": "waypoints",
+   "input": "{\"coordinates\":[[13.38886,52.517037],[13.397634,52.529407]],\"waypoints\":[2]}",
+   "expect": "rejected"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "(operation example)",
+   "input": "tile(1310,3166,13).mvt",
+   "expect": "valid"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "z",
+   "input": "tile(0,0,12).mvt",
+   "expect": "valid"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "z",
+   "input": "tile(0,0,19).mvt",
+   "expect": "valid"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "z",
+   "input": "tile(0,0,11).mvt",
+   "expect": "rejected"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "z",
+   "input": "tile(0,0,20).mvt",
+   "expect": "rejected"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "x",
+   "input": "tile(4095,0,12).mvt",
+   "expect": "valid"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "x",
+   "input": "tile(4096,0,12).mvt",
+   "expect": "rejected"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "x",
+   "input": "tile(524287,0,19).mvt",
+   "expect": "valid"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "x",
+   "input": "tile(524288,0,19).mvt",
+   "expect": "rejected"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "y",
+   "input": "tile(0,4095,12).mvt",
+   "expect": "valid"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "y",
+   "input": "tile(0,4096,12).mvt",
+   "expect": "rejected"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "y",
+   "input": "tile(0,524287,19).mvt",
+   "expect": "valid"
+  },
+  {
+   "service": "tile",
+   "method": "get",
+   "parameter": "y",
+   "input": "tile(0,524288,19).mvt",
+   "expect": "rejected"
+  }
+ ]
+}

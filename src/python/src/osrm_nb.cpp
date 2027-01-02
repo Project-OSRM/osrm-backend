@@ -323,8 +323,10 @@ NB_MODULE(osrm_ext, m)
 
                 return result;
             },
-            "Solves the Traveling Salesman Problem using a greedy heuristic (farthest-insertion "
-            "algorithm).\n\n"
+            "Solves the Traveling Salesman Problem exactly for up to 15 waypoints and with a "
+            "heuristic (farthest-insertion algorithm improved by 2-opt) above that. With "
+            "continue_straight the exact solver is limited to 15 directional states instead of 15 "
+            "waypoints, so the heuristic can be used for fewer waypoints.\n\n"
             "Examples:\n\
                 >>> res = osrm_py.Trip(trip_params)\n\n"
             "Args:\n\

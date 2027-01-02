@@ -498,7 +498,7 @@ All other properties might be undefined.
 ### Match service
 
 Map matching matches/snaps given GPS points to the road network in the most plausible way.
-Please note the request might result in multiple sub-traces. Large jumps in the timestamps (> 60s) or improbable transitions lead to trace splits if a complete matching could not be found.
+Please note the request might result in multiple sub-traces. Large jumps in the timestamps (more than 10 times the median time between points) split the trace even if all points can be matched, unless `gaps=ignore` is set. Improbable transitions lead to trace splits if a complete matching could not be found.
 The algorithm might not be able to match all points. Outliers are removed if they can not be matched successfully.
 
 ```endpoint
@@ -551,8 +551,9 @@ All other properties might be undefined.
 
 ### Trip service
 
-The trip plugin solves the Traveling Salesman Problem using a greedy heuristic (farthest-insertion algorithm) for 10 or more waypoints and uses brute force for less than 10 waypoints.
-The returned path does not have to be the fastest one. As TSP is NP-hard it only returns an approximation.
+The trip plugin solves the Traveling Salesman Problem exactly (dynamic programming) for up to 15 waypoints and with a heuristic (farthest-insertion algorithm improved by 2-opt) for more than 15 waypoints.
+As TSP is NP-hard, the heuristic only returns an approximation: for more than 15 waypoints the returned path does not have to be the fastest one.
+With `continue_straight=true` the exact solver is limited to 15 directional states instead of 15 waypoints, so the heuristic can be used for fewer waypoints; see below.
 Note that all input coordinates have to be connected for the trip service to work.
 
 ```endpoint

@@ -477,7 +477,8 @@ Napi::Value Engine::tile(const Napi::CallbackInfo &info)
 /**
  * Map matching matches given GPS points to the road network in the most plausible way.
  * Please note the request might result multiple sub-traces. Large jumps in the timestamps
- * (>60s) or improbable transitions lead to trace splits if a complete matching could
+ * (more than 10 times the median time between points) split the trace even if all points can be matched,
+ * unless `gaps` is `ignore`. Improbable transitions lead to trace splits if a complete matching could
  * not be found. The algorithm might not be able to match all points. Outliers are removed
  * if they can not be matched successfully.
  *
@@ -539,10 +540,12 @@ Napi::Value Engine::match(const Napi::CallbackInfo &info)
 
 // clang-format off
 /**
- * The trip plugin solves the Traveling Salesman Problem using a greedy heuristic
- * (farthest-insertion algorithm) for 10 or * more waypoints and uses brute force for less than 10
- * waypoints. The returned path does not have to be the shortest path, * as TSP is NP-hard it is
- * only an approximation.
+ * The trip plugin solves the Traveling Salesman Problem exactly (dynamic programming) for up to 15
+ * waypoints and with a heuristic (farthest-insertion algorithm improved by 2-opt) for more than 15
+ * waypoints. As TSP is NP-hard, the heuristic only returns an approximation: for more than 15
+ * waypoints the returned path does not have to be the fastest one. With `continue_straight` the exact
+ * solver is limited to 15 directional states instead of 15 waypoints, so the heuristic can be used for
+ * fewer waypoints.
  *
  * Note that all input coordinates have to be connected for the trip service to work.
  * Currently, not all combinations of `roundtrip`, `source` and `destination` are supported.
@@ -555,8 +558,8 @@ Napi::Value Engine::match(const Napi::CallbackInfo &info)
  * | true | any | last | **yes** |
  * | true | any | any | **yes** |
  * | false | first | last | **yes** |
- * | false | first | any | no |
- * | false | any | last | no |
+ * | false | first | any | **yes** |
+ * | false | any | last | **yes** |
  * | false | any | any | no |
  *
  * @name trip

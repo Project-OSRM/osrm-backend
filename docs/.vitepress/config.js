@@ -36,6 +36,7 @@ export default defineConfig({
         text: 'API Documentation',
         items: [
           { text: 'HTTP API', link: '/http' },
+          { text: 'HTTP API reference (OpenAPI)', link: '/openapi' },
           { text: 'Node.js API', link: '/nodejs/api' },
           { text: 'libosrm C++ API', link: '/libosrm' },
           { text: 'Python API', link: '/python/api' },
