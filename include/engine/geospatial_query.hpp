@@ -1,6 +1,7 @@
 #ifndef GEOSPATIAL_QUERY_HPP
 #define GEOSPATIAL_QUERY_HPP
 
+#include "extractor/intersection/constants.hpp"
 #include "engine/approach.hpp"
 #include "engine/bearing.hpp"
 #include "engine/phantom_node.hpp"
@@ -60,7 +61,7 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
                 const CandidateSegment &segment)
             {
                 auto invalidDistance =
-                    CheckSegmentDistance(input_coordinate, segment, max_distance);
+                    CheckSegmentDistance(input_coordinate, segment, max_distance, true);
                 if (invalidDistance)
                 {
                     return std::make_pair(false, false);
@@ -72,7 +73,9 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
                              (bearing_with_range ? CheckSegmentBearing(segment, *bearing_with_range)
                                                  : std::make_pair(true, true));
                 return valid;
-            });
+            },
+            [this](const EdgeData &edge) { return GetRoadHalfWidth(edge); },
+            datafacade.GetMaxRoadHalfWidth());
         return MakePhantomNodes(input_coordinate, results);
     }
 
@@ -104,7 +107,7 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
             {
                 return (num_results >= max_results) ||
                        (max_distance && max_distance != -1.0 &&
-                        CheckSegmentDistance(input_coordinate, segment, *max_distance));
+                        CheckSegmentDistance(input_coordinate, segment, *max_distance, false));
             });
 
         return MakePhantomNodes(input_coordinate, results);
@@ -541,10 +544,42 @@ template <typename RTreeT, typename DataFacadeT> class GeospatialQuery
                                                                  wsg84_coordinate);
     }
 
+    double GetRoadHalfWidth(const NodeID node_id) const
+    {
+        return 0.5 * std::min(datafacade.GetRoadWidth(node_id),
+                              extractor::intersection::MAX_ROAD_SURFACE_WIDTH);
+    }
+
+    double GetRoadHalfWidth(const EdgeData &edge) const
+    {
+        double half_width = 0.;
+        if (edge.forward_segment_id.enabled && edge.forward_segment_id.id != SPECIAL_SEGMENTID)
+        {
+            half_width = std::max(half_width, GetRoadHalfWidth(edge.forward_segment_id.id));
+        }
+        if (edge.reverse_segment_id.enabled && edge.reverse_segment_id.id != SPECIAL_SEGMENTID)
+        {
+            half_width = std::max(half_width, GetRoadHalfWidth(edge.reverse_segment_id.id));
+        }
+        return half_width;
+    }
+
     bool CheckSegmentDistance(const Coordinate input_coordinate,
                               const CandidateSegment &segment,
-                              const double max_distance) const
-    { return GetSegmentDistance(input_coordinate, segment) > max_distance; }
+                              const double max_distance,
+                              const bool account_road_surface) const
+    {
+        const double distance = GetSegmentDistance(input_coordinate, segment);
+        if (distance <= max_distance)
+        {
+            return false;
+        }
+        if (!account_road_surface)
+        {
+            return true;
+        }
+        return distance > max_distance + GetRoadHalfWidth(segment.data);
+    }
 
     std::pair<bool, bool> CheckSegmentExclude(const CandidateSegment &segment) const
     {

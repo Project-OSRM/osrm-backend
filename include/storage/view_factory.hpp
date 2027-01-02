@@ -89,15 +89,19 @@ inline auto make_turn_lane_description_views(const SharedDataIndex &index, const
 
 inline auto make_ebn_data_view(const SharedDataIndex &index, const std::string &name)
 {
+    util::vector_view<std::uint16_t> road_widths;
+    if (index.HasBlock(name + "/road_widths"))
+        road_widths = make_vector_view<std::uint16_t>(index, name + "/road_widths");
     if (index.HasBlock(name + "/nodes8"))
         return extractor::EdgeBasedNodeDataView{
             make_vector_view<std::uint64_t>(index, name + "/nodes8"),
-            make_vector_view<extractor::NodeBasedEdgeAnnotation>(index, name + "/annotations")};
+            make_vector_view<extractor::NodeBasedEdgeAnnotation>(index, name + "/annotations"),
+            road_widths};
     auto edge_based_node_data = make_vector_view<extractor::EdgeBasedNode>(index, name + "/nodes");
     auto annotation_data =
         make_vector_view<extractor::NodeBasedEdgeAnnotation>(index, name + "/annotations");
 
-    return extractor::EdgeBasedNodeDataView(edge_based_node_data, annotation_data);
+    return extractor::EdgeBasedNodeDataView(edge_based_node_data, annotation_data, road_widths);
 }
 
 inline auto make_turn_data_view(const SharedDataIndex &index, const std::string &name)
@@ -246,6 +250,10 @@ inline auto make_search_tree_view(const SharedDataIndex &index, const std::strin
 
     const auto rtree_level_starts =
         make_vector_view<std::uint64_t>(index, name + "/search_tree_level_starts");
+    util::vector_view<std::uint8_t> max_road_half_widths;
+    if (index.HasBlock(name + "/max_road_half_widths"))
+        max_road_half_widths =
+            make_vector_view<std::uint8_t>(index, name + "/max_road_half_widths");
 
     const auto coordinates = make_spatial_coordinate_view(index, "/common/nbn_data/coordinates");
     const auto endpoint_name = name + "/spatial_endpoints";
@@ -262,7 +270,7 @@ inline auto make_search_tree_view(const SharedDataIndex &index, const std::strin
     }
 
     return util::StaticRTree<RTreeLeaf, storage::Ownership::View>{
-        search_tree, rtree_level_starts, path, coordinates, endpoints};
+        search_tree, rtree_level_starts, path, coordinates, endpoints, max_road_half_widths};
 }
 
 /**

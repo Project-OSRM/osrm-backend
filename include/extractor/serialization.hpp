@@ -259,6 +259,9 @@ inline void read(storage::tar::FileReader &reader,
         storage::serialization::read(reader, name + "/nodes", node_data_container.nodes);
     storage::serialization::read(
         reader, name + "/annotations", node_data_container.annotation_data);
+    if (reader.HasEntry(name + "/road_widths"))
+        storage::serialization::read(
+            reader, name + "/road_widths", node_data_container.annotation_road_widths);
 }
 
 template <storage::Ownership Ownership>
@@ -293,6 +296,11 @@ inline void write(storage::tar::FileWriter &writer,
         storage::serialization::write(writer, name + "/nodes", node_data_container.nodes);
     storage::serialization::write(
         writer, name + "/annotations", node_data_container.annotation_data);
+    if (std::any_of(node_data_container.annotation_road_widths.begin(),
+                    node_data_container.annotation_road_widths.end(),
+                    [](const auto width) { return width > 0; }))
+        storage::serialization::write(
+            writer, name + "/road_widths", node_data_container.annotation_road_widths);
 }
 
 inline void read(storage::io::BufferReader &reader, ConditionalTurnPenalty &turn_penalty)

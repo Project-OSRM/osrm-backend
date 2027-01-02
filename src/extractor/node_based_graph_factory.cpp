@@ -24,9 +24,11 @@ NodeBasedGraphFactory::NodeBasedGraphFactory(
     RecordSpool<NodeBasedEdge> &prepared_edges,
     const std::filesystem::path &geometry_spool_parent,
     std::vector<NodeBasedEdgeAnnotation> &&annotation_data,
+    std::vector<std::uint16_t> &&annotation_road_widths,
     std::span<const JunctionExit> junction_exits)
-    : annotation_data(std::move(annotation_data)), coordinates(std::move(coordinates)),
-      compressed_edge_container(geometry_spool_parent)
+    : annotation_data(std::move(annotation_data)),
+      annotation_road_widths(std::move(annotation_road_widths)),
+      coordinates(std::move(coordinates)), compressed_edge_container(geometry_spool_parent)
 {
     BuildCompressedOutputGraph(prepared_edges);
     prepared_edges.clear();
@@ -102,6 +104,11 @@ void NodeBasedGraphFactory::applyJunctionExits(std::span<const JunctionExit> jun
         auto &edge = graph.GetEdgeData(branch);
         auto copy = annotation_data[edge.annotation_data];
         copy.string_view_id = signage;
+        if (!annotation_road_widths.empty())
+        {
+            const auto width = annotation_road_widths[edge.annotation_data];
+            annotation_road_widths.push_back(width);
+        }
         edge.annotation_data = boost::numeric_cast<AnnotationID>(annotation_data.size());
         annotation_data.push_back(copy);
     }
@@ -159,7 +166,8 @@ void NodeBasedGraphFactory::Compress(ScriptingEnvironment &scripting_environment
                               maneuver_overrides,
                               compressed_output_graph,
                               annotation_data,
-                              compressed_edge_container);
+                              compressed_edge_container,
+                              &annotation_road_widths);
 }
 
 void NodeBasedGraphFactory::CompressGeometry()
@@ -224,20 +232,30 @@ void NodeBasedGraphFactory::CompressAnnotationData()
      */
     struct IndexComparator
     {
-        IndexComparator(const std::vector<NodeBasedEdgeAnnotation> &annotation_data_)
-            : annotation_data(annotation_data_)
+        IndexComparator(const std::vector<NodeBasedEdgeAnnotation> &annotation_data_,
+                        const std::vector<std::uint16_t> &road_widths_)
+            : annotation_data(annotation_data_), road_widths(road_widths_)
         {
         }
 
         bool operator()(AnnotationID a, AnnotationID b) const
-        { return annotation_data[a] < annotation_data[b]; }
+        {
+            if (annotation_data[a] < annotation_data[b])
+                return true;
+            if (annotation_data[b] < annotation_data[a])
+                return false;
+            const auto width_a = road_widths.empty() ? std::uint16_t{0} : road_widths[a];
+            const auto width_b = road_widths.empty() ? std::uint16_t{0} : road_widths[b];
+            return width_a < width_b;
+        }
 
       private:
         const std::vector<NodeBasedEdgeAnnotation> &annotation_data;
+        const std::vector<std::uint16_t> &road_widths;
     };
 
     /** 1 */
-    IndexComparator comparator(annotation_data);
+    IndexComparator comparator(annotation_data, annotation_road_widths);
     std::set<AnnotationID, IndexComparator> unique_annotations(comparator);
 
     // first we mark entries, by setting their mapping to 0
@@ -275,33 +293,21 @@ void NodeBasedGraphFactory::CompressAnnotationData()
         }
     }
 
-    /** 3 */
-    // mark unused references for remove
-    for (AnnotationID id = 0; id < annotation_data.size(); ++id)
-    {
-        auto const it = unique_annotations.find(id);
-        if (it == unique_annotations.end() || *it != id)
-            annotation_data[id].string_view_id = INVALID_STRINGVIEWID;
-    }
-
-    // remove unreferenced entries, shifting other entries to the front
-    const auto new_end = std::remove_if(annotation_data.begin(),
-                                        annotation_data.end(),
-                                        [&](auto const &data)
-                                        {
-                                            // both elements are considered equal (to remove the
-                                            // second one) if the annotation mapping of the second
-                                            // one is invalid
-                                            return data.string_view_id == INVALID_STRINGVIEWID;
-                                        });
-
+    /** 3 & 4 */
     const auto old_size = annotation_data.size();
-    // remove all remaining elements
-    annotation_data.erase(new_end, annotation_data.end());
-
-    // reorder data in the same order
-    /** 4 */
-    std::sort(annotation_data.begin(), annotation_data.end());
+    std::vector<NodeBasedEdgeAnnotation> compacted_annotations;
+    compacted_annotations.reserve(unique_annotations.size());
+    std::vector<std::uint16_t> compacted_road_widths;
+    if (!annotation_road_widths.empty())
+        compacted_road_widths.reserve(unique_annotations.size());
+    for (const auto id : unique_annotations)
+    {
+        compacted_annotations.push_back(annotation_data[id]);
+        if (!annotation_road_widths.empty())
+            compacted_road_widths.push_back(annotation_road_widths[id]);
+    }
+    annotation_data = std::move(compacted_annotations);
+    annotation_road_widths = std::move(compacted_road_widths);
 
     TIMER_STOP(compress_annotation);
     util::Log() << " graph compression removed " << (old_size - annotation_data.size())

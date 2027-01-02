@@ -62,6 +62,7 @@ class Extractor
         DestinationSignMap destination_signs;
         std::vector<util::Coordinate> osm_coordinates;
         std::vector<NodeBasedEdgeAnnotation> annotation_data;
+        std::vector<std::uint16_t> annotation_road_widths;
         std::vector<JunctionExit> junction_exits;
     };
 
@@ -98,7 +99,8 @@ class Extractor
                         const RecordSpool<EdgeBasedNodeSegment> &input_node_segments,
                         EdgeBasedNodeDataContainer &nodes_container) const;
     void BuildRTree(const std::vector<EdgeBasedNodeSegment> &edge_based_node_segments,
-                    const std::vector<util::Coordinate> &coordinates);
+                    const std::vector<util::Coordinate> &coordinates,
+                    const EdgeBasedNodeDataContainer &edge_based_node_data);
 
     /**
      * Write what the engine needs to snap a coordinate that falls inside a meshed area:

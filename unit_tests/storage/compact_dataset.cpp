@@ -1,4 +1,5 @@
 #include "storage/compact_dataset.hpp"
+#include "extractor/serialization.hpp"
 #include "storage/storage.hpp"
 #include "storage/view_factory.hpp"
 
@@ -144,6 +145,77 @@ BOOST_AUTO_TEST_CASE(rejects_invalid_spatial_geometry_metadata)
     BOOST_CHECK_EXCEPTION(osrm::storage::make_segment_data_view(index, "/common/segment_data"),
                           osrm::util::exception,
                           reject("Missing segment geometry index"));
+}
+
+BOOST_AUTO_TEST_CASE(ebn_road_width_packed_and_unpacked)
+{
+    const auto check_layout = [](const GeometryID geometry_id, const bool expect_packed)
+    {
+        TemporaryFile tmp;
+        osrm::extractor::EdgeBasedNodeDataContainer container(
+            std::vector<osrm::extractor::EdgeBasedNode>{{geometry_id, {1, false}, 0, false},
+                                                        {geometry_id, {2, true}, 1, true}},
+            std::vector<osrm::extractor::NodeBasedEdgeAnnotation>{
+                {0, INVALID_LANE_DESCRIPTIONID, 0, osrm::extractor::TRAVEL_MODE_DRIVING, false},
+                {1, INVALID_LANE_DESCRIPTIONID, 0, osrm::extractor::TRAVEL_MODE_DRIVING, false}},
+            std::vector<std::uint16_t>{1300, 1375});
+
+        {
+            osrm::storage::tar::FileWriter writer(
+                tmp.path, osrm::storage::tar::FileWriter::GenerateFingerprint);
+            osrm::extractor::serialization::write(writer, "/common/ebg_node_data", container);
+        }
+
+        osrm::storage::tar::FileReader reader(tmp.path,
+                                              osrm::storage::tar::FileReader::VerifyFingerprint);
+        BOOST_CHECK_EQUAL(reader.HasEntry("/common/ebg_node_data/nodes8"), expect_packed);
+        BOOST_CHECK_EQUAL(reader.HasEntry("/common/ebg_node_data/nodes"), !expect_packed);
+        BOOST_CHECK(reader.HasEntry("/common/ebg_node_data/road_widths"));
+
+        auto layout = std::make_unique<osrm::storage::ContiguousDataLayout>();
+        osrm::storage::populateLayoutFromFile(tmp.path, *layout);
+        std::vector<char> buffer(layout->GetSizeOfLayout());
+        std::vector<osrm::storage::SharedDataIndex::AllocatedRegion> regions;
+        regions.push_back({buffer.data(), std::move(layout)});
+        const osrm::storage::SharedDataIndex index(std::move(regions));
+        std::vector<osrm::storage::tar::FileReader::FileEntry> entries;
+        reader.List(std::back_inserter(entries));
+        for (const auto &entry : entries)
+        {
+            if (entry.name.ends_with(".meta") || !index.HasBlock(entry.name))
+                continue;
+            reader.ReadInto(
+                entry.name, index.GetBlockPtr<char>(entry.name), index.GetBlockSize(entry.name));
+        }
+
+        const auto view = osrm::storage::make_ebn_data_view(index, "/common/ebg_node_data");
+        BOOST_CHECK_CLOSE(view.GetRoadWidth(0), 13.0, 1e-6);
+        BOOST_CHECK_CLOSE(view.GetRoadWidth(1), 13.75, 1e-6);
+        BOOST_CHECK_CLOSE(view.ComputeMaxRoadHalfWidth(), 6.875, 1e-6);
+    };
+
+    check_layout(GeometryID{1, true}, true);
+    check_layout(GeometryID{0x1000000u, true}, false);
+
+    // Zero-width datasets omit /road_widths and still read back as 0.0.
+    TemporaryFile tmp;
+    osrm::extractor::EdgeBasedNodeDataContainer empty_widths(
+        std::vector<osrm::extractor::EdgeBasedNode>{{GeometryID{1, true}, {1, false}, 0, false}},
+        std::vector<osrm::extractor::NodeBasedEdgeAnnotation>{
+            {0, INVALID_LANE_DESCRIPTIONID, 0, osrm::extractor::TRAVEL_MODE_DRIVING, false}},
+        std::vector<std::uint16_t>{0});
+    {
+        osrm::storage::tar::FileWriter writer(tmp.path,
+                                              osrm::storage::tar::FileWriter::GenerateFingerprint);
+        osrm::extractor::serialization::write(writer, "/common/ebg_node_data", empty_widths);
+    }
+    osrm::storage::tar::FileReader reader(tmp.path,
+                                          osrm::storage::tar::FileReader::VerifyFingerprint);
+    BOOST_CHECK(!reader.HasEntry("/common/ebg_node_data/road_widths"));
+    osrm::extractor::EdgeBasedNodeDataContainer roundtrip;
+    osrm::extractor::serialization::read(reader, "/common/ebg_node_data", roundtrip);
+    BOOST_CHECK_EQUAL(roundtrip.GetRoadWidth(0), 0.0);
+    BOOST_CHECK_EQUAL(roundtrip.ComputeMaxRoadHalfWidth(), 0.0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

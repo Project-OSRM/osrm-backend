@@ -13,6 +13,7 @@
 #include "util/log.hpp"
 
 #include <boost/assert.hpp>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace osrm::extractor
@@ -24,8 +25,9 @@ void GraphCompressor::Compress(ScriptingEnvironment &scripting_environment,
                                std::vector<TurnRestriction> &turn_restrictions,
                                std::vector<UnresolvedManeuverOverride> &maneuver_overrides,
                                util::NodeBasedDynamicGraph &graph,
-                               const std::vector<NodeBasedEdgeAnnotation> &node_data_container,
-                               CompressedEdgeContainer &geometry_compressor)
+                               std::vector<NodeBasedEdgeAnnotation> &node_data_container,
+                               CompressedEdgeContainer &geometry_compressor,
+                               std::vector<std::uint16_t> *annotation_road_widths)
 {
     const unsigned original_number_of_nodes = graph.GetNumberOfNodes();
     const unsigned original_number_of_edges = graph.GetNumberOfEdges();
@@ -79,6 +81,16 @@ void GraphCompressor::Compress(ScriptingEnvironment &scripting_environment,
             scripting_environment.GetProfileProperties().GetWeightMultiplier();
         util::UnbufferedLog log;
         util::Percent progress(log, original_number_of_nodes);
+
+        const bool has_road_widths =
+            annotation_road_widths != nullptr && !annotation_road_widths->empty();
+        const auto same_road_width =
+            [has_road_widths, annotation_road_widths](const AnnotationID a, const AnnotationID b)
+        {
+            return !has_road_widths || (*annotation_road_widths)[a] == (*annotation_road_widths)[b];
+        };
+        std::vector<NodeID> width_boundary_order;
+        std::unordered_set<NodeID> width_boundary_set;
 
         for (const NodeID node_v : util::irange(0u, original_number_of_nodes))
         {
@@ -176,6 +188,23 @@ void GraphCompressor::Compress(ScriptingEnvironment &scripting_environment,
             {
                 BOOST_ASSERT(!(graph.GetEdgeData(forward_e1).reversed &&
                                graph.GetEdgeData(reverse_e1).reversed));
+
+                // we cannot handle this as node penalty, if it depends on turn direction
+                if (fwd_edge_data1.flags.restricted != fwd_edge_data2.flags.restricted)
+                    continue;
+
+                // Keep road widths local by not compressing across width changes. Defer turn-lane
+                // propagation until compression finishes so multi-hop chains work regardless of
+                // node ID order.
+                if (!same_road_width(fwd_edge_data1.annotation_data,
+                                     fwd_edge_data2.annotation_data) ||
+                    !same_road_width(rev_edge_data1.annotation_data,
+                                     rev_edge_data2.annotation_data))
+                {
+                    width_boundary_order.push_back(node_v);
+                    width_boundary_set.insert(node_v);
+                    continue;
+                }
                 /*
                  * Remember Lane Data for compressed parts. This handles scenarios where lane-data
                  * is only kept up until a traffic light.
@@ -221,10 +250,6 @@ void GraphCompressor::Compress(ScriptingEnvironment &scripting_environment,
                     fwd_edge_data2.annotation_data, fwd_edge_data1.annotation_data);
                 graph.GetEdgeData(reverse_e2).annotation_data = selectAnnotation(
                     rev_edge_data2.annotation_data, rev_edge_data1.annotation_data);
-
-                // we cannot handle this as node penalty, if it depends on turn direction
-                if (fwd_edge_data1.flags.restricted != fwd_edge_data2.flags.restricted)
-                    continue;
 
                 // Get weights before graph is modified
                 const auto forward_weight1 = fwd_edge_data1.weight;
@@ -366,6 +391,68 @@ void GraphCompressor::Compress(ScriptingEnvironment &scripting_environment,
                                                  reverse_duration2,
                                                  backward_penalties.weight,
                                                  backward_penalties.duration);
+            }
+        }
+
+        if (!width_boundary_order.empty())
+        {
+            std::unordered_map<std::uint64_t, AnnotationID> propagated_annotations;
+            const auto propagate_chain = [&](NodeID prev, NodeID curr)
+            {
+                const EdgeID in_edge = graph.FindEdge(prev, curr);
+                BOOST_ASSERT(in_edge != SPECIAL_EDGEID);
+                if (graph.GetEdgeData(in_edge).reversed)
+                    return;
+                const auto active_lane =
+                    node_data_container[graph.GetEdgeData(in_edge).annotation_data]
+                        .lane_description_id;
+                if (active_lane == INVALID_LANE_DESCRIPTIONID)
+                    return;
+
+                while (width_boundary_set.contains(curr))
+                {
+                    BOOST_ASSERT(graph.GetOutDegree(curr) == 2);
+                    const EdgeID begin = graph.BeginEdges(curr);
+                    BOOST_ASSERT(graph.GetTarget(begin) != graph.GetTarget(begin + 1));
+                    const EdgeID out_edge = (graph.GetTarget(begin) == prev) ? (begin + 1) : begin;
+                    if (graph.GetEdgeData(out_edge).reversed)
+                        break;
+
+                    const auto down_id = graph.GetEdgeData(out_edge).annotation_data;
+                    if (node_data_container[down_id].lane_description_id !=
+                        INVALID_LANE_DESCRIPTIONID)
+                        break;
+
+                    const auto cache_key =
+                        (static_cast<std::uint64_t>(down_id) << 32) | active_lane;
+                    auto [it, inserted] = propagated_annotations.emplace(
+                        cache_key, static_cast<AnnotationID>(node_data_container.size()));
+                    if (inserted)
+                    {
+                        auto updated = node_data_container[down_id];
+                        updated.lane_description_id = active_lane;
+                        node_data_container.push_back(updated);
+                        if (has_road_widths)
+                        {
+                            const auto width = (*annotation_road_widths)[down_id];
+                            annotation_road_widths->push_back(width);
+                        }
+                    }
+                    graph.GetEdgeData(out_edge).annotation_data = it->second;
+
+                    prev = curr;
+                    curr = graph.GetTarget(out_edge);
+                }
+            };
+
+            for (const NodeID node_v : width_boundary_order)
+            {
+                BOOST_ASSERT(graph.GetOutDegree(node_v) == 2);
+                const EdgeID begin = graph.BeginEdges(node_v);
+                const NodeID n0 = graph.GetTarget(begin);
+                const NodeID n1 = graph.GetTarget(begin + 1);
+                propagate_chain(n0, node_v);
+                propagate_chain(n1, node_v);
             }
         }
     }

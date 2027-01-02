@@ -10,6 +10,7 @@
 #include "extractor/extractor_callbacks.hpp"
 #include "extractor/files.hpp"
 #include "extractor/heap_pages.hpp"
+#include "extractor/intersection/constants.hpp"
 #include "extractor/maneuver_override_relation_parser.hpp"
 #include "extractor/node_based_graph_factory.hpp"
 #include "extractor/node_locations_for_ways.hpp"
@@ -257,14 +258,16 @@ int Extractor::run(ScriptingEnvironment &scripting_environment)
     std::uint32_t ebg_connectivity_checksum = 0;
 
     // Create a node-based graph from the OSRM file
-    NodeBasedGraphFactory node_based_graph_factory(scripting_environment,
-                                                   parsed_osm_data.turn_restrictions,
-                                                   parsed_osm_data.unresolved_maneuver_overrides,
-                                                   std::move(parsed_osm_data.osm_coordinates),
-                                                   prepared_edges,
-                                                   config.GetPath(".osrm.geometry").parent_path(),
-                                                   std::move(parsed_osm_data.annotation_data),
-                                                   parsed_osm_data.junction_exits);
+    NodeBasedGraphFactory node_based_graph_factory(
+        scripting_environment,
+        parsed_osm_data.turn_restrictions,
+        parsed_osm_data.unresolved_maneuver_overrides,
+        std::move(parsed_osm_data.osm_coordinates),
+        prepared_edges,
+        config.GetPath(".osrm.geometry").parent_path(),
+        std::move(parsed_osm_data.annotation_data),
+        std::move(parsed_osm_data.annotation_road_widths),
+        parsed_osm_data.junction_exits);
 
     util::Log() << "Writing segment geometry before edge expansion";
     node_based_graph_factory.GetCompressedEdges().writeGeometryAndReleaseCosts(
@@ -298,7 +301,9 @@ int Extractor::run(ScriptingEnvironment &scripting_environment)
 
     // stealing the annotation data from the node-based graph
     edge_based_nodes_container =
-        EdgeBasedNodeDataContainer({}, std::move(node_based_graph_factory.GetAnnotationData()));
+        EdgeBasedNodeDataContainer({},
+                                   std::move(node_based_graph_factory.GetAnnotationData()),
+                                   std::move(node_based_graph_factory.GetAnnotationRoadWidths()));
 
     parsed_osm_data.turn_restrictions =
         removeInvalidTurnPaths(std::move(parsed_osm_data.turn_restrictions), node_based_graph);
@@ -373,7 +378,7 @@ int Extractor::run(ScriptingEnvironment &scripting_environment)
 
     util::Log() << "Building r-tree ...";
     TIMER_START(rtree);
-    BuildRTree(edge_based_node_segments.takeVector(), coordinates);
+    BuildRTree(edge_based_node_segments.takeVector(), coordinates, edge_based_nodes_container);
 
     TIMER_STOP(rtree);
 
@@ -867,6 +872,7 @@ Extractor::ParsedOSMData Extractor::ParseOSMData(ScriptingEnvironment &scripting
                          std::move(extraction_containers.destination_signs),
                          std::move(osm_coordinates),
                          std::move(extraction_containers.all_edges_annotation_data_list),
+                         std::move(extraction_containers.all_edges_road_width_list),
                          std::move(extraction_containers.junction_exits)};
 }
 
@@ -1150,14 +1156,34 @@ void Extractor::WriteOpenAreas(const std::vector<area::PolygonRecord> &polygons)
     Saves tree into '.ramIndex' and leaves into '.fileIndex'.
  */
 void Extractor::BuildRTree(const std::vector<EdgeBasedNodeSegment> &edge_based_node_segments,
-                           const std::vector<util::Coordinate> &coordinates)
+                           const std::vector<util::Coordinate> &coordinates,
+                           const EdgeBasedNodeDataContainer &edge_based_node_data)
 {
     util::Log() << "Constructing r-tree of " << edge_based_node_segments.size()
                 << " segments build on-top of " << coordinates.size() << " coordinates";
 
     TIMER_START(construction);
-    util::StaticRTree<EdgeBasedNodeSegment> rtree(
-        edge_based_node_segments, coordinates, config.GetPath(".osrm.fileIndex"));
+    const auto get_segment_half_width = [&edge_based_node_data](const EdgeBasedNodeSegment &segment)
+    {
+        double half_width = 0.;
+        if (segment.forward_segment_id.enabled &&
+            segment.forward_segment_id.id != SPECIAL_SEGMENTID)
+        {
+            half_width = std::max(
+                half_width, 0.5 * edge_based_node_data.GetRoadWidth(segment.forward_segment_id.id));
+        }
+        if (segment.reverse_segment_id.enabled &&
+            segment.reverse_segment_id.id != SPECIAL_SEGMENTID)
+        {
+            half_width = std::max(
+                half_width, 0.5 * edge_based_node_data.GetRoadWidth(segment.reverse_segment_id.id));
+        }
+        return std::min(half_width, 0.5 * intersection::MAX_ROAD_SURFACE_WIDTH);
+    };
+    util::StaticRTree<EdgeBasedNodeSegment> rtree(edge_based_node_segments,
+                                                  coordinates,
+                                                  config.GetPath(".osrm.fileIndex"),
+                                                  get_segment_half_width);
 
     files::writeRamIndex(config.GetPath(".osrm.ramIndex"), rtree);
 
