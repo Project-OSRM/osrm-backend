@@ -4,7 +4,7 @@ import test from 'tape';
 import { OSRM, FBResult, data_path, mld_data_path, three_test_coordinates, two_test_coordinates } from './constants.js';
 
 test('match: match in Monaco with flatbuffers format', (assert) => {
-  assert.plan(2);
+  assert.plan(3);
   const osrm = new OSRM(data_path);
   const options = {
     coordinates: three_test_coordinates,
@@ -15,6 +15,7 @@ test('match: match in Monaco with flatbuffers format', (assert) => {
     assert.ifError(err);
     const fb = FBResult.getRootAsFBResult(new flatbuffers.ByteBuffer(response));
     assert.equal(fb.routesLength(), 1);
+    assert.ok(fb.routes(0).confidence() > 0, 'has confidence');
   });
 });
 

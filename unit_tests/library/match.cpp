@@ -185,6 +185,40 @@ void test_match_split(bool use_json_only_api)
 BOOST_AUTO_TEST_CASE(test_match_split_old_api) { test_match_split(true); }
 BOOST_AUTO_TEST_CASE(test_match_split_new_api) { test_match_split(false); }
 
+BOOST_AUTO_TEST_CASE(test_match_fb_confidence)
+{
+    const auto engine = getOSRM(OSRM_TEST_DATA_DIR "/ch/monaco.osrm");
+    osrm::MatchParameters params;
+    params.coordinates = get_split_trace_locations();
+    params.timestamps = {1, 2, 1700, 1800};
+
+    osrm::json::Object json;
+    BOOST_REQUIRE(engine.Match(params, json) == osrm::Status::Ok);
+    const auto &matchings = std::get<osrm::json::Array>(json.values.at("matchings")).values;
+    BOOST_REQUIRE_EQUAL(matchings.size(), 2);
+
+    for (const bool skip_waypoints : {false, true})
+    {
+        params.skip_waypoints = skip_waypoints;
+        osrm::engine::api::ResultT result = flatbuffers::FlatBufferBuilder();
+        BOOST_REQUIRE(engine.Match(params, result) == osrm::Status::Ok);
+        const auto &buffer = std::get<flatbuffers::FlatBufferBuilder>(result);
+        const auto fb = osrm::engine::api::fbresult::GetFBResult(buffer.GetBufferPointer());
+        BOOST_CHECK(!fb->error());
+        BOOST_CHECK_EQUAL(fb->waypoints() == nullptr, skip_waypoints);
+        BOOST_REQUIRE(fb->routes());
+        BOOST_REQUIRE_EQUAL(fb->routes()->size(), matchings.size());
+        for (std::size_t i = 0; i < matchings.size(); ++i)
+        {
+            const auto &matching = std::get<osrm::json::Object>(matchings[i]);
+            const auto confidence =
+                std::get<osrm::json::Number>(matching.values.at("confidence")).value;
+            BOOST_CHECK_GT(confidence, 0.);
+            BOOST_CHECK_EQUAL(fb->routes()->Get(i)->confidence(), static_cast<float>(confidence));
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(test_match_fb_serialization)
 {
     using namespace osrm;
