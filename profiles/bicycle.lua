@@ -221,6 +221,8 @@ function setup()
 
     -- Which classes should be excludable
     -- This increases memory usage so its disabled by default.
+    -- Default build supports 6 non-empty combinations (OSRM_EXCLUDE_CLASSES_MASK_BITS=8).
+    -- To support more, configure cmake -DOSRM_EXCLUDE_CLASSES_MASK_BITS=16 (8/16/32/64), rebuild, and reprocess data.
     excludable = Sequence {
 --        Set {'ferry'}
     },

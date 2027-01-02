@@ -40,4 +40,24 @@ function Utils.is_number(str)
   return (tonumber(str) ~= nil)
 end
 
+-- returns all non-empty subsets of the given set as a Sequence of Sets
+function Utils.powerset(set)
+  local subsets = { {} }
+  local result = {}
+
+  for _, class in ipairs(set) do
+    -- extend every existing subset with the current class
+    for i = 1, #subsets do
+      local subset = { class }
+      for _, other in ipairs(subsets[i]) do
+        subset[#subset + 1] = other
+      end
+      subsets[#subsets + 1] = subset
+      result[#result + 1] = Set(subset)
+    end
+  end
+
+  return Sequence(result)
+end
+
 return Utils

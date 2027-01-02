@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdint>
+#include <limits>
 #include <numeric>
 #include <vector>
 
@@ -20,8 +21,18 @@ namespace osrm::contractor
 struct ContractedEdgeContainer
 {
   private:
+#if OSRM_EXCLUDE_CLASSES_MASK_BITS == 8
     using MergedFlags = std::uint8_t;
-    static constexpr auto ALL_FLAGS = 0xFF;
+#elif OSRM_EXCLUDE_CLASSES_MASK_BITS == 16
+    using MergedFlags = std::uint16_t;
+#elif OSRM_EXCLUDE_CLASSES_MASK_BITS == 32
+    using MergedFlags = std::uint32_t;
+#elif OSRM_EXCLUDE_CLASSES_MASK_BITS == 64
+    using MergedFlags = std::uint64_t;
+#else
+#error "OSRM_EXCLUDE_CLASSES_MASK_BITS must be 8, 16, 32, or 64"
+#endif
+    static constexpr auto ALL_FLAGS = std::numeric_limits<MergedFlags>::max();
 
     static bool mergeCompare(const QueryEdge &lhs, const QueryEdge &rhs)
     {
