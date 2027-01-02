@@ -12,7 +12,9 @@
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_pipeline.h>
 
+#include <algorithm>
 #include <thread>
+#include <utility>
 
 namespace osrm::guidance
 {
@@ -202,10 +204,39 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                                       intersection,
                                       buffer->signs);
 
-                        // the entry class depends on the turn, so we have to classify the
-                        // interesction for every edge
-                        const auto turn_classification =
-                            classifyIntersection(intersection, node_coordinates[intersection_node]);
+                        // A permitted turn close to a U-turn can displace the prohibited
+                        // reverse arm from this view. Keep its slot in the node's bearing
+                        // order so entry flags still refer to the same roads.
+                        auto classification_view = intersection;
+                        double incoming_bearing = intersection[0].perceived_bearing;
+                        bool known_arm =
+                            intersection.size() == outgoing_edges.size() &&
+                            node_based_graph.GetTarget(intersection[0].eid) == incoming_edge.node;
+                        if (intersection.size() + 1 == outgoing_edges.size())
+                        {
+                            const auto reverse =
+                                node_based_graph.FindEdge(intersection_node, incoming_edge.node);
+                            const auto is_reverse = [reverse](const auto &road)
+                            { return road.eid == reverse; };
+                            if (!merged_edge_ids.contains(reverse) &&
+                                std::none_of(intersection.begin(), intersection.end(), is_reverse))
+                            {
+                                const auto geometry = std::find_if(
+                                    edge_geometries.begin(), edge_geometries.end(), is_reverse);
+                                if (geometry != edge_geometries.end())
+                                {
+                                    classification_view.emplace_back(
+                                        extractor::intersection::IntersectionViewData{
+                                            *geometry, false, 0.},
+                                        TurnInstruction::INVALID(),
+                                        INVALID_LANE_DATAID);
+                                    incoming_bearing = geometry->perceived_bearing;
+                                    known_arm = true;
+                                }
+                            }
+                        }
+                        const auto turn_classification = classifyIntersection(
+                            std::move(classification_view), node_coordinates[intersection_node]);
 
                         const auto entry_class_id =
                             entry_class_hash.ConcurrentFindOrAdd(turn_classification.first);
@@ -222,6 +253,10 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                         const auto is_restriction_via_edge =
                             way_restriction_map.IsViaWayEdge(incoming_edge.node, intersection_node);
 
+                        const auto pre_turn =
+                            known_arm ? guidance::TurnBearing::ForIntersection(
+                                            incoming_bearing, turn_classification.second)
+                                      : guidance::TurnBearing(incoming_bearing);
                         for (const auto &outgoing_edge : outgoing_edges)
                         {
                             auto is_turn_allowed =
@@ -248,12 +283,14 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                             OSRM_ASSERT(turn != intersection.end(),
                                         node_coordinates[intersection_node]);
 
-                            buffer->continuous_turn_data.push_back(guidance::TurnData{
-                                turn->instruction,
-                                turn->lane_data_id,
-                                entry_class_id,
-                                guidance::TurnBearing(intersection[0].perceived_bearing),
-                                guidance::TurnBearing(turn->perceived_bearing)});
+                            const auto post_turn = guidance::TurnBearing::ForIntersection(
+                                turn->perceived_bearing, turn_classification.second);
+                            buffer->continuous_turn_data.push_back(
+                                guidance::TurnData{turn->instruction,
+                                                   turn->lane_data_id,
+                                                   entry_class_id,
+                                                   pre_turn,
+                                                   post_turn});
 
                             // When on the edge of a via-way turn restriction, we need to not only
                             // handle the normal edges for the way, but also add turns for every
@@ -290,23 +327,21 @@ void annotateTurns(const util::NodeBasedDynamicGraph &node_based_graph,
                                         if (has_unconditional)
                                             continue;
 
-                                        buffer->delayed_turn_data.push_back(guidance::TurnData{
-                                            turn->instruction,
-                                            turn->lane_data_id,
-                                            entry_class_id,
-                                            guidance::TurnBearing(
-                                                intersection[0].perceived_bearing),
-                                            guidance::TurnBearing(turn->perceived_bearing)});
+                                        buffer->delayed_turn_data.push_back(
+                                            guidance::TurnData{turn->instruction,
+                                                               turn->lane_data_id,
+                                                               entry_class_id,
+                                                               pre_turn,
+                                                               post_turn});
                                     }
                                     else
                                     {
-                                        buffer->delayed_turn_data.push_back(guidance::TurnData{
-                                            turn->instruction,
-                                            turn->lane_data_id,
-                                            entry_class_id,
-                                            guidance::TurnBearing(
-                                                intersection[0].perceived_bearing),
-                                            guidance::TurnBearing(turn->perceived_bearing)});
+                                        buffer->delayed_turn_data.push_back(
+                                            guidance::TurnData{turn->instruction,
+                                                               turn->lane_data_id,
+                                                               entry_class_id,
+                                                               pre_turn,
+                                                               post_turn});
                                     }
                                 }
                             }

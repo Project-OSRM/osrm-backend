@@ -101,3 +101,42 @@ Feature: Features related to bugs
         And the data has been saved to disk
         When I try to run "osrm-extract {osm_file} --profile {profile_file}"
         Then it should exit successfully
+
+    @7117
+    Scenario: Preserve incoming and outgoing indices at narrow forks
+        Given the node locations
+            | node | id | lon       | lat      |
+            | a    |  1 | 15.0      | 1.0      |
+            | b    |  2 | 14.987998 | 1.0      |
+            | c    |  3 | 15.006884 | 1.00983  |
+            | d    |  4 | 15.007323 | 1.009507 |
+            | e    |  5 | 15.007553 | 1.009326 |
+            | f    | 11 | 15.04     | 1.0      |
+            | g    | 12 | 15.027998 | 1.0      |
+            | h    | 13 | 15.046884 | 1.00983  |
+            | i    | 14 | 15.047323 | 1.009507 |
+            | j    | 15 | 15.047553 | 1.009326 |
+            | k    | 21 | 10.105    | 1.0      |
+            | l    | 22 | 10.096999 | 1.0      |
+            | m    | 23 | 10.10514  | 1.007999 |
+            | n    | 24 | 10.105558 | 1.007981 |
+
+        And the ways
+            | nodes | highway     | name      | oneway |
+            | ab    | residential | Approach  |        |
+            | ca    | residential | Adjacent  | yes    |
+            | ad    | residential | Chosen    |        |
+            | ae    | residential | Rightmost |        |
+            | fg    | residential | Approach  |        |
+            | hf    | residential | Adjacent  | yes    |
+            | fi    | residential | Chosen    |        |
+            | jf    | residential | Rightmost | yes    |
+            | kl    | residential | Approach  |        |
+            | mk    | residential | Adjacent  | yes    |
+            | kn    | residential | Chosen    |        |
+
+        When I check the intersection indices on these routes
+            | from | to | via | in | out |
+            | d    | b  | a   | 1  | 3   |
+            | g    | i  | f   | 3  | 1   |
+            | l    | n  | k   | 2  | 1   |
