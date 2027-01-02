@@ -12,9 +12,13 @@
 #include <boost/spirit/home/x3.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 BOOST_FUSION_ADAPT_STRUCT(osrm::engine::Bearing, bearing, range)
@@ -28,18 +32,22 @@ namespace x3 = boost::spirit::x3;
 struct params_tag;
 
 // Custom real parser policy: prevents interpreting ".json"/".flatbuffers" as decimal point
-template <typename T, char... Fmt> struct no_trailing_dot_policy : x3::real_policies<T>
+template <typename T> struct no_trailing_dot_policy : x3::real_policies<T>
 {
+    static constexpr std::array<std::string_view, 2> formats = {"json", "flatbuffers"};
+
     template <typename Iterator> static bool parse_dot(Iterator &first, Iterator const &last)
     {
         auto diff = std::distance(first, last);
         if (diff <= 0 || *first != '.')
             return false;
 
-        static const constexpr char fmt[sizeof...(Fmt)] = {Fmt...};
-
-        if (sizeof(fmt) < static_cast<size_t>(diff) &&
-            std::equal(fmt, fmt + sizeof(fmt), first + 1u))
+        const auto follows = [&](const std::string_view format)
+        {
+            return format.size() < static_cast<std::size_t>(diff) &&
+                   std::equal(format.begin(), format.end(), first + 1);
+        };
+        if (std::ranges::any_of(formats, follows))
             return false;
 
         ++first;
@@ -65,7 +73,7 @@ template <typename T, char... Fmt> struct no_trailing_dot_policy : x3::real_poli
 namespace base_grammar
 {
 
-using json_policy = no_trailing_dot_policy<double, 'j', 's', 'o', 'n'>;
+using json_policy = no_trailing_dot_policy<double>;
 inline const x3::real_parser<double, json_policy> json_double{};
 
 // --- Primitive character parsers ---

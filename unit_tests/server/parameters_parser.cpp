@@ -532,6 +532,38 @@ BOOST_AUTO_TEST_CASE(valid_route_urls)
     CHECK_EQUAL_RANGE(reference_21.exclude, result_21->exclude);
 }
 
+BOOST_AUTO_TEST_CASE(format_suffix_after_whole_number)
+{
+    using OutputFormatType = BaseParameters::OutputFormatType;
+    const std::vector<std::pair<std::string, OutputFormatType>> suffixes = {
+        {".json", OutputFormatType::JSON}, {".flatbuffers", OutputFormatType::FLATBUFFERS}};
+
+    for (const auto &[suffix, format] : suffixes)
+    {
+        for (const std::string latitude : {"4", "4.", "4.0"})
+        {
+            const auto coordinates = "1,2;3," + latitude + suffix;
+            for (const auto &url : {coordinates, coordinates + "?generate_hints=false"})
+            {
+                const auto check = [&, expected = format](const auto &result)
+                {
+                    BOOST_REQUIRE_MESSAGE(result, "cannot parse " << url);
+                    BOOST_CHECK(result->format == expected);
+                    BOOST_REQUIRE_EQUAL(result->coordinates.size(), 2);
+                    BOOST_CHECK_EQUAL(
+                        result->coordinates.back(),
+                        util::Coordinate(util::FloatLongitude{3}, util::FloatLatitude{4}));
+                };
+                check(parseParameters<RouteParameters>(url));
+                check(parseParameters<TableParameters>(url));
+                check(parseParameters<NearestParameters>(url));
+                check(parseParameters<MatchParameters>(url));
+                check(parseParameters<TripParameters>(url));
+            }
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(valid_table_urls)
 {
     std::vector<util::Coordinate> coords_1 = {{util::FloatLongitude{1}, util::FloatLatitude{2}},
