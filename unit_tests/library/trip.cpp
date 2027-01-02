@@ -507,9 +507,10 @@ BOOST_AUTO_TEST_CASE(test_roundtrip_response_fb_serialization)
     const auto waypoints = fb->waypoints();
     BOOST_CHECK(waypoints->size() == params.coordinates.size());
 
-    BOOST_CHECK(fb->routes() != nullptr);
+    BOOST_REQUIRE(fb->routes() != nullptr);
     const auto trips = fb->routes();
-    BOOST_CHECK_EQUAL(trips->size(), 1);
+    BOOST_REQUIRE_EQUAL(trips->size(), 1);
+    BOOST_CHECK_EQUAL(trips->Get(0)->confidence(), 0.f);
 
     for (const auto waypoint : *waypoints)
     {

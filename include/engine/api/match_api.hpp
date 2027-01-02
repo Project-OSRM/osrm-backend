@@ -29,7 +29,6 @@ class MatchAPI final : public RouteAPI
                       const std::vector<InternalRouteResult> &sub_routes,
                       osrm::engine::api::ResultT &response) const
     {
-        BOOST_ASSERT(sub_matchings.size() == sub_routes.size());
         if (std::holds_alternative<flatbuffers::FlatBufferBuilder>(response))
         {
             auto &fb_result = std::get<flatbuffers::FlatBufferBuilder>(response);
@@ -45,6 +44,8 @@ class MatchAPI final : public RouteAPI
                       const std::vector<InternalRouteResult> &sub_routes,
                       flatbuffers::FlatBufferBuilder &fb_result) const
     {
+        BOOST_ASSERT(sub_matchings.size() == sub_routes.size());
+
         auto data_timestamp = facade.GetTimestamp();
         flatbuffers::Offset<flatbuffers::String> data_version_string;
         if (!data_timestamp.empty())
@@ -52,10 +53,13 @@ class MatchAPI final : public RouteAPI
             data_version_string = fb_result.CreateString(data_timestamp);
         }
 
-        auto response = MakeFBResponse(sub_routes,
-                                       fb_result,
-                                       [this, &fb_result, &sub_matchings]()
-                                       { return MakeTracepoints(fb_result, sub_matchings); });
+        auto response = MakeFBResponse(
+            sub_routes,
+            fb_result,
+            [this, &fb_result, &sub_matchings]()
+            { return MakeTracepoints(fb_result, sub_matchings); },
+            [&sub_matchings](std::size_t index)
+            { return static_cast<float>(sub_matchings[index].confidence); });
 
         if (!data_timestamp.empty())
         {
@@ -68,6 +72,8 @@ class MatchAPI final : public RouteAPI
                       const std::vector<InternalRouteResult> &sub_routes,
                       util::json::Object &response) const
     {
+        BOOST_ASSERT(sub_matchings.size() == sub_routes.size());
+
         auto number_of_routes = sub_matchings.size();
         util::json::Array routes;
         routes.values.reserve(number_of_routes);

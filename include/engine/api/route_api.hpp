@@ -24,12 +24,14 @@
 #include "guidance/turn_instruction.hpp"
 
 #include "util/coordinate.hpp"
+#include "util/function_ref.hpp"
 #include "util/integer_range.hpp"
 #include "util/json_util.hpp"
 
 #include <bitset>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace osrm::engine::api
@@ -78,7 +80,7 @@ class RouteAPI : public BaseAPI
         }
 
         auto response =
-            MakeFBResponse(raw_routes,
+            MakeFBResponse(raw_routes.routes,
                            fb_result,
                            [this, &waypoint_candidates, &fb_result]()
                            { return BaseAPI::MakeWaypoints(&fb_result, waypoint_candidates); });
@@ -174,15 +176,17 @@ class RouteAPI : public BaseAPI
     }
 
     template <typename GetWptsFn>
-    std::unique_ptr<fbresult::FBResultBuilder>
-    MakeFBResponse(const InternalManyRoutesResult &raw_routes,
-                   flatbuffers::FlatBufferBuilder &fb_result,
-                   GetWptsFn getWaypoints) const
+    std::unique_ptr<fbresult::FBResultBuilder> MakeFBResponse(
+        const std::vector<InternalRouteResult> &raw_routes,
+        flatbuffers::FlatBufferBuilder &fb_result,
+        GetWptsFn getWaypoints,
+        util::FunctionRef<std::optional<float>(std::size_t)> getConfidence = [](std::size_t)
+        { return std::nullopt; }) const
     {
-
         std::vector<flatbuffers::Offset<fbresult::RouteObject>> routes;
-        for (const auto &raw_route : raw_routes.routes)
+        for (const auto index : util::irange<std::size_t>(0, raw_routes.size()))
         {
+            const auto &raw_route = raw_routes[index];
             if (!raw_route.is_valid())
                 continue;
 
@@ -190,7 +194,8 @@ class RouteAPI : public BaseAPI
                                        raw_route.leg_endpoints,
                                        raw_route.unpacked_path_segments,
                                        raw_route.source_traversed_in_reverse,
-                                       raw_route.target_traversed_in_reverse));
+                                       raw_route.target_traversed_in_reverse,
+                                       getConfidence(index)));
         }
 
         auto routes_vector = fb_result.CreateVector(routes);
@@ -392,7 +397,8 @@ class RouteAPI : public BaseAPI
               const std::vector<PhantomEndpoints> &leg_endpoints,
               const std::vector<std::vector<PathData>> &unpacked_path_segments,
               const std::vector<bool> &source_traversed_in_reverse,
-              const std::vector<bool> &target_traversed_in_reverse) const
+              const std::vector<bool> &target_traversed_in_reverse,
+              std::optional<float> confidence) const
     {
         auto legs_info = MakeLegs(leg_endpoints,
                                   unpacked_path_segments,
@@ -500,6 +506,10 @@ class RouteAPI : public BaseAPI
         routeObject.add_duration(route.duration);
         routeObject.add_weight(route.weight);
         routeObject.add_weight_name(weight_name_string);
+        if (confidence)
+        {
+            routeObject.add_confidence(*confidence);
+        }
         routeObject.add_legs(legs_vector);
         if (overview)
         {

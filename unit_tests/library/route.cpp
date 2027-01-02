@@ -612,6 +612,7 @@ BOOST_AUTO_TEST_CASE(test_route_serialize_fb)
 
     for (const auto route : *routes)
     {
+        BOOST_CHECK_EQUAL(route->confidence(), 0.f);
         BOOST_CHECK_EQUAL(route->distance(), 0);
         BOOST_CHECK_EQUAL(route->duration(), 0);
 
